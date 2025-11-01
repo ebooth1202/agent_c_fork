@@ -8,12 +8,13 @@ from datetime import datetime
 from functools import singledispatchmethod
 from typing import List, Optional, Any, Dict, AsyncIterator, Union, TYPE_CHECKING
 
+from agent_c.config.agent_config_loader import AgentConfigLoader
 from agent_c.prompting.basic_sections.markdown import MarkdownFormatting
 from agent_c_api.core.commands.handler import ChatCommandHandler
 from agent_c_api.models.user_runtime_cache_entry import UserRuntimeCacheEntry
 from fastapi import WebSocket, WebSocketDisconnect
 from starlette.websockets import WebSocketState
-
+from agent_c.config.user_loader import UserLoader
 from agent_c.chat import ChatSessionManager
 
 from agent_c.models import ChatSession, ChatUser
@@ -104,6 +105,10 @@ class RealtimeBridge(ClientEventHandler):
         self.audio_inputs: List[AudioInput] = []
 
         self.command_handler =  ChatCommandHandler()
+
+    @property
+    def agent_config_loader(self) -> AgentConfigLoader:
+        return self.ui_session_manager.agent_config_loader
 
     @property
     def websocket(self) -> Optional[WebSocket]:
@@ -515,6 +520,20 @@ class RealtimeBridge(ClientEventHandler):
 
     async def send_user_info(self) -> None:
         await self.send_event(ChatUserDataEvent(user=self.chat_user))
+
+    async def refresh_user_info(self) -> None:
+        if UserLoader.instance().user_changed_on_disk(self.chat_user):
+            self.chat_user = UserLoader.instance().refresh_user(self.chat_user)
+            await self.send_event(ChatUserDataEvent(user=self.chat_user))
+            await self.send_system_message(f"User data for '{self.chat_user.user_id}' reloaded from disk.", severity="info")
+
+    async def refresh_current_agent_config(self) -> None:
+        if self.agent_config_loader.agent_changed_on_disk(self.chat_session.agent_config):
+            self.chat_session.agent_config = self.agent_config_loader.refresh_agent(self.chat_session.agent_config)
+            await self.send_event(AgentConfigurationChangedEvent(agent_config=self.chat_session.agent_config))
+            await self.tool_chest.activate_toolset(self.chat_session.agent_config.tools)
+            await self.send_system_message(f"Agent configuration '{self.chat_session.agent_config.name}' reloaded from disk.", severity="info")
+
 
     async def set_session_messages(self, messages: List[Dict[str, Any]]) -> None:
         """Set the messages for the current chat session"""
@@ -997,6 +1016,8 @@ class RealtimeBridge(ClientEventHandler):
             await self.chat_session_manager.update()
             self.chat_session.touch()
             await self.send_to_all_user_sessions(ChatSessionAddedEvent(chat_session=self.chat_session.as_index_entry()))
+            await self.refresh_current_agent_config()
+            await self.refresh_user_info()
 
             agent_runtime = self.runtime_cache.runtime_for_agent(self.chat_session.agent_config)
             file_inputs = []
