@@ -1,11 +1,10 @@
-import datetime
 from typing import Optional, Dict, Any, List, Annotated
-from pydantic import Field, model_validator, BeforeValidator
+from pydantic import Field, model_validator, BeforeValidator, field_serializer
 from agent_c.util import MnemonicSlugs
-from agent_c.models.base import BaseModel
+from agent_c.models.base import UpdatableModel
 
 
-class ChatUser(BaseModel):
+class ChatUser(UpdatableModel):
     version: int = Field(1, description="The version of the user model. This is used to track changes in the user model.")
     user_id: Optional[str] = Field(
         default_factory=lambda: MnemonicSlugs.generate_slug(2),
@@ -16,18 +15,9 @@ class ChatUser(BaseModel):
     email: Optional[str] = Field(None, description="The email of the user, used for notifications and account management.")
     first_name: Optional[str] = Field("New", description="The first name of the user, used for personalization.")
     last_name: Optional[str] = Field("User", description="The last name of the user, used for personalization.")
-    created_at: str = Field(default_factory=lambda: datetime.datetime.now().isoformat(),
-                            description="The timestamp when the user was created, used for tracking changes.")
-    updated_at: Optional[str] = Field(None, description="The timestamp when the user was last updated, used for tracking changes.")
-    deleted_at: Optional[str] = Field(None, description="The timestamp when the user was deleted, used for tracking changes.")
     roles: List[str] = Field(default_factory=list, description="Roles associated with the user.")
     groups: List[str] = Field(default_factory=list, description="Groups associated with the user.")
     meta: Dict[str, Any] = Field(default_factory=dict, description="Arbitrary user metadata.")
-    
-    # Authentication fields
-    password_hash: Optional[str] = Field(None, description="Hashed password for authentication")
-    is_active: bool = Field(True, description="Whether the user account is active")
-    last_login: Optional[str] = Field(None, description="ISO timestamp of last login")
 
     @model_validator(mode='after')
     def post_init(self):
@@ -43,6 +33,15 @@ class ChatUser(BaseModel):
 
     def set_agent_memory_store(self, memory_store: Dict[str, Any]) -> None:
         self.meta["_agent_memory"] = memory_store
+        self.touch()
+
+    def save(self):
+        from agent_c.config.user_loader import UserLoader
+        UserLoader.instance().save_user(self)
+
+    def changed_on_disk(self) -> bool:
+        from agent_c.config.user_loader import UserLoader
+        return UserLoader.instance().user_changed_on_disk(self)
 
 
 def _ensure_chat_user(v):
@@ -52,10 +51,8 @@ def _ensure_chat_user(v):
     if isinstance(v, dict):
         return ChatUser(**v)
     if isinstance(v, str):
-        # For string input, we need to load from repository
-        # This will be implemented in the API layer with proper dependency injection
-        # For now, we'll raise a clear error with the user_id
-        raise NotImplementedError(f"Loading user by ID string '{v}' requires repository access - implement at application level")
+        from agent_c.config.user_loader import UserLoader
+        return UserLoader.instance().load_user_id(v)
     raise TypeError(f"Expected ChatUser, dict, or str, got {type(v)}")
 
 
