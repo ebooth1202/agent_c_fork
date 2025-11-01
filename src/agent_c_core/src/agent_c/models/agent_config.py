@@ -2,7 +2,7 @@ from fnmatch import fnmatch
 from typing import Optional, List, Any, Union, Literal, Dict
 from pydantic import Field, ConfigDict, computed_field
 
-from agent_c.models.base import BaseModel
+from agent_c.models.base import BaseModel, PersistedModel
 from agent_c.models.completion import CompletionParams
 
 class AgentCatalogEntry(BaseModel):
@@ -13,7 +13,7 @@ class AgentCatalogEntry(BaseModel):
     category: List[str] = Field(default_factory=list, alias="categories", description="A list of categories this agent belongs to from most to least general")
     toolsets: List[str] = Field(default_factory=list, alias="tools", description="List of enabled toolset names the agent can use")
 
-class AgentConfigurationBase(BaseModel):
+class AgentConfigurationBase(PersistedModel):
     version: int = Field(..., description="Configuration version")
     name: str = Field(..., description="Name of the agent")
     agent_description: Optional[str] = Field(None, description="A description of the agent's purpose and capabilities")

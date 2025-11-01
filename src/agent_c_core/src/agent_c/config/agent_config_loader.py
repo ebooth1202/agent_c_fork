@@ -1,6 +1,7 @@
 import os
 import glob
 import yaml
+from datetime import datetime
 from pathlib import Path
 from typing import Dict, Any, Optional, List, TypeVar
 
@@ -82,6 +83,35 @@ class AgentConfigLoader(ConfigLoader, metaclass=SingletonCacheMeta):
             except Exception as e:
                 self.logger.exception(f"Failed to read block file {file_path}: {e}", exc_info=True)
 
+    def agent_changed_on_disk_by_key(self, agent_key: str) -> bool:
+        """Check if an agent configuration has changed on disk."""
+        cached_config = self._agent_config_cache.get(agent_key)
+        if not cached_config:
+            return True  # Not cached, so considered changed
+
+        agent_config_path = os.path.join(self.agent_config_folder, f"{agent_key}.yaml")
+        if not os.path.exists(agent_config_path):
+            return False
+
+        file_modified_time = datetime.fromtimestamp(Path(agent_config_path).stat().st_mtime)
+
+        return file_modified_time > cached_config.saved_at
+
+    def agent_changed_on_disk(self, agent_config: CurrentAgentConfiguration) -> bool:
+        return self.agent_changed_on_disk_by_key(agent_config.key)
+
+    def refresh_agent_by_key(self, agent_key: str) -> CurrentAgentConfiguration:
+        if not self.agent_changed_on_disk_by_key(agent_key):
+            return self._agent_config_cache[agent_key]
+
+        agent_config = self._load_agent(agent_key)
+        if agent_config is None:
+            raise Exception(f"Agent {agent_key} configuration could not be loaded.")
+
+        return self._fetch_agent_config(agent_key, reload=True)
+
+    def refresh_agent(self, agent_config: CurrentAgentConfiguration) -> CurrentAgentConfiguration:
+        return self.refresh_agent_by_key(agent_config.key)
 
     def load_agents(self):
         """Load all agent configurations with caching."""
@@ -90,9 +120,9 @@ class AgentConfigLoader(ConfigLoader, metaclass=SingletonCacheMeta):
         for file_path in file_paths:
             self.load_agent_config_file(file_path)
 
-    def _load_agent(self, agent_config_name: str) -> Optional[AgentConfiguration]:
+    def _load_agent(self, agent_key: str) -> Optional[AgentConfiguration]:
         """Load an agent configuration from disk."""
-        agent_config_path = os.path.join(self.agent_config_folder, f"{agent_config_name}.yaml")
+        agent_config_path = os.path.join(self.agent_config_folder, f"{agent_key}.yaml")
         return self.load_agent_config_file(agent_config_path)
 
     def add_agent_config(self, agent_config: AgentConfiguration) -> None:
@@ -166,7 +196,8 @@ class AgentConfigLoader(ConfigLoader, metaclass=SingletonCacheMeta):
                 'final_version': final_version,
                 'file_path': agent_config_path
             }
-
+        file_modified_time = datetime.fromtimestamp(Path(agent_config_path).stat().st_mtime)
+        config.saved_at = file_modified_time
         self._agent_config_cache[config.key] = config
         return config
 
@@ -227,18 +258,18 @@ class AgentConfigLoader(ConfigLoader, metaclass=SingletonCacheMeta):
 
         return config
 
-    def _fetch_agent_config(self, agent_name: str) -> AgentConfiguration:
+    def _fetch_agent_config(self, agent_key: str, reload: bool = False) -> AgentConfiguration:
         """Fetch agent configuration, using cache if available."""
-        if agent_name in self._agent_config_cache:
-            agent_config = self._agent_config_cache[agent_name]
+        if agent_key in self._agent_config_cache and not reload:
+            agent_config = self._agent_config_cache[agent_key]
         else:
             try:
-                agent_config = self._load_agent(agent_name)
+                agent_config = self._load_agent(agent_key)
                 if agent_config is None:
-                    raise Exception(f"Agent {agent_name} configuration could not be loaded.")
-                self._agent_config_cache[agent_name] = agent_config
+                    raise Exception(f"Agent {agent_key} configuration could not be loaded.")
+                self._agent_config_cache[agent_key] = agent_config
             except FileNotFoundError:
-                raise Exception(f"Agent {agent_name} not found.")
+                raise Exception(f"Agent {agent_key} not found.")
 
         return agent_config
 
