@@ -4,10 +4,11 @@ Loader class for model configuration data.
 This module provides a loader class to handle loading, parsing, and saving
 of model configurations from JSON files.
 """
-import datetime
+
 import json
 from pathlib import Path
 from typing import Optional, List, Dict
+from datetime import datetime
 
 from sqlalchemy import String, Text, Index, select, delete, func
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
@@ -151,8 +152,8 @@ class SavedChatLoader(ConfigLoader):
             index_record = ChatSessionIndex(
                 session_id=index_entry.session_id,
                 session_name=index_entry.session_name,
-                created_at=index_entry.created_at,
-                updated_at=index_entry.updated_at,
+                created_at=index_entry.created_at.isoformat(),
+                updated_at=index_entry.updated_at.isoformat(),
                 user_id=index_entry.user_id,
                 agent_key = index_entry.agent_key,
                 agent_name = index_entry.agent_name
@@ -548,7 +549,10 @@ class SavedChatLoader(ConfigLoader):
             self.logger.error(f"Failed to decode JSON from {session_file}: {e}")
             raise
 
-        return ChatSession.model_validate(session_data)
+        sess = ChatSession.model_validate(session_data)
+        file_modified_time = datetime.fromtimestamp(Path(session_file).stat().st_mtime)
+        sess.saved_at = file_modified_time
+        return sess
 
     async def save_session(self, session: ChatSession) -> None:
         """
@@ -591,7 +595,7 @@ class SavedChatLoader(ConfigLoader):
             raise FileNotFoundError(f"Session file not found: {session_file}")
 
         session: ChatSession = self.load_session_id(session_id, user_id)
-        session.deleted_at = datetime.datetime.now().isoformat()
+        session.deleted_at = datetime.now().isoformat()
         await self.save_session(session)
         # move the file to a deleted folder within the user's folder
         deleted_folder = user_folder / "deleted"
