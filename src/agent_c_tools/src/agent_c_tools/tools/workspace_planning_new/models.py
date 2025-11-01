@@ -1,0 +1,66 @@
+from typing import Dict, List, Literal, Optional
+from typing import Dict, List, Literal, Optional
+from datetime import datetime
+from pydantic import BaseModel, Field, field_serializer
+
+from agent_c.util import MnemonicSlugs
+
+# Task Priority type
+PriorityType = Literal["low", "medium", "high"]
+
+
+class TaskListing(BaseModel):
+    """Lightweight model for listing tasks in a hierarchical structure."""
+    task_id: str = Field(..., description="The id field from the TaskModel")
+    title: str = Field(..., description="The title field from the TaskModel")
+    completed: bool = Field(..., description="The completed field from the TaskModel")
+    child_tasks: List['TaskListing'] = Field(default_factory=list, description="Child tasks in hierarchical structure")
+
+
+class TaskModel(BaseModel):
+    """Model for a task or subtask within a plan."""
+    id: str = Field(default_factory=lambda: MnemonicSlugs.generate_slug(2))
+    title: str
+    description: str = ""
+    priority: PriorityType = "medium"
+    completed: bool = False
+    parent_id: Optional[str] = None
+    context: str = ""
+    child_tasks: List[str] = Field(default_factory=list)
+    created_at: datetime = Field(default_factory=datetime.now)
+    updated_at: datetime = Field(default_factory=datetime.now)
+    completion_report: Optional[str] = None  # Report on task completion
+    completion_signoff_by: Optional[str] = None
+    requires_completion_signoff: Optional[str] = Field(default="true", description="Whether task requires signoff.  Maye be one of 'true', false' of 'human_required'")
+
+    @field_serializer('created_at', 'updated_at')
+    def serialize_datetime(self, dt: datetime) -> str:
+        return dt.isoformat()
+
+
+class LessonLearnedModel(BaseModel):
+    """Model for a lesson learned within a plan."""
+    id: str = Field(default_factory=lambda: MnemonicSlugs.generate_slug(1))
+    lesson: str
+    learned_task_id: str
+    created_at: datetime = Field(default_factory=datetime.now)
+    
+    @field_serializer('created_at')
+    def serialize_datetime(self, dt: datetime) -> str:
+        return dt.isoformat()
+
+
+class PlanModel(BaseModel):
+    """Model for a plan that contains tasks and lessons learned."""
+    id: str = Field(default_factory=lambda: MnemonicSlugs.generate_slug(2))
+    title: str = Field(..., description="Title of the plan")
+    description: str = Field("", description="Description of the plan")
+    phases: List[str] = Field(default_factory=list)
+    tasks: Dict[str, TaskModel] = Field(default_factory=dict)
+    lessons_learned: List[LessonLearnedModel] = Field(default_factory=list)
+    created_at: datetime = Field(default_factory=datetime.now)
+    updated_at: datetime = Field(default_factory=datetime.now)
+    
+    @field_serializer('created_at', 'updated_at')
+    def serialize_datetime(self, dt: datetime) -> str:
+        return dt.isoformat()
