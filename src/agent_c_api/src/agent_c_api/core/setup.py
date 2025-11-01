@@ -94,6 +94,9 @@ def create_application(router: APIRouter, **kwargs) -> FastAPI:
 
         # Initialize authentication database
         logger.info("🔐 Initializing auth")
+        from agent_c.config.user_loader import UserLoader
+        lifespan_app.state.user_loader = UserLoader().instance()
+
         from agent_c_api.config.database import initialize_database
         await initialize_database()
         logger.info("✅  Authentication database initialized")
