@@ -5,17 +5,12 @@ These models extend the core ChatUser model with authentication-specific fields
 and provide SQLAlchemy database models for persistence.
 """
 
-from datetime import datetime
+
 from typing import Optional, List
 from sqlalchemy import Column, String, Boolean, Text, JSON, Integer
 from sqlalchemy.ext.declarative import declarative_base
 from pydantic import BaseModel, Field, EmailStr
-
-from agent_c.models.agent_config import CurrentAgentConfiguration, AgentCatalogEntry
-from agent_c.models.chat_history.chat_session import ChatSessionQueryResponse
-from agent_c.models.client_tool_info import ClientToolInfo
-from agent_c.models.heygen import Avatar
-from agent_c_api.core.voice.models import AvailableVoiceModel
+from agent_c.config.user_loader import UserLoader
 
 Base = declarative_base()
 
@@ -66,24 +61,7 @@ class ChatUserTable(Base):
     
     def to_chat_user(self):
         """Convert table row to ChatUser model."""
-        from agent_c.models.chat_history.user import ChatUser
-        return ChatUser(
-            user_id=self.user_id,
-            user_name=self.user_name,
-            email=self.email,
-            first_name=self.first_name,
-            last_name=self.last_name,
-            password_hash=self.password_hash,
-            is_active=self.is_active,
-            roles=self.roles or [],
-            groups=self.groups or [],
-            meta=self.meta or {},
-            created_at=self.created_at,
-            updated_at=self.updated_at,
-            deleted_at=self.deleted_at,
-            last_login=self.last_login,
-            version=self.version
-        )
+        return UserLoader.instance().load_user_id(self.user_id)
 
 
 # Pydantic models for API requests/responses

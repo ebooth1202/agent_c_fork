@@ -6,13 +6,15 @@ and session handling for the Avatar API.
 """
 
 import time
+import structlog
+
 from datetime import datetime
 from typing import Optional, List
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 from sqlalchemy.exc import IntegrityError
-import structlog
 
+from agent_c.config.user_loader import UserLoader
 from agent_c.models.chat_history.user import ChatUser
 from agent_c.util import MnemonicSlugs
 from agent_c_api.models.auth_models import ChatUserTable
@@ -72,15 +74,15 @@ class AuthRepository:
                 user_id=user_id,
                 user_name=username,
                 email=email,
-                password_hash=password_hash,
                 first_name=first_name or "New",
                 last_name=last_name or "User",
                 roles=roles or [],
                 groups=[],
                 meta={},
-                is_active=True,
                 created_at=datetime.now().isoformat()
             )
+
+            UserLoader.instance().save_user(chat_user)
             
             # Convert to table model and save
             table_user = ChatUserTable.from_chat_user(chat_user)
