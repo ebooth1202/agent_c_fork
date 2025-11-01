@@ -8,13 +8,13 @@ from agent_c.util.uncish_path import UNCishPath
 from agent_c.toolsets.json_schema import json_schema
 from agent_c_tools.tools.workspace.tool import WorkspaceTools
 from agent_c_tools.helpers.validate_kwargs import validate_required_fields
-from agent_c_tools.tools.workspace_planning.prompt import WorkspacePlanSection
+from .prompt import PlanningSection
 from agent_c_tools.tools.workspace_planning.html_converter import PlanHTMLConverter
 from agent_c_tools.helpers.path_helper import ensure_file_extension, os_file_system_path
-from agent_c_tools.tools.workspace_planning.models import PlanModel, TaskModel, LessonLearnedModel, PriorityType, TaskListing
+from agent_c.models.planning.planning_models import PlanModel, TaskModel, LessonLearnedModel, TaskListing
 
 
-class WorkspacePlanningTools(Toolset):
+class PlanningTools(Toolset):
     """
     Enables your agent to create and manage detailed project plans, break down complex goals into manageable tasks,
     track progress, and learn from experiences. Your agent can organize work hierarchically, set priorities,
@@ -22,8 +22,8 @@ class WorkspacePlanningTools(Toolset):
     """
 
     def __init__(self, **kwargs: Any):
-        super().__init__(name='wsp', **kwargs)
-        self.section = WorkspacePlanSection()
+        super().__init__(name='plan', **kwargs)
+        self.section = PlanningSection()
         self.workspace_tool: Optional[WorkspaceTools] = None
 
     async def post_init(self):
@@ -1073,4 +1073,4 @@ class WorkspacePlanningTools(Toolset):
         lines.append("")
 
 
-Toolset.register(WorkspacePlanningTools, required_tools=['WorkspaceTools'])
+Toolset.register(PlanningTools, required_tools=['WorkspaceTools'])

@@ -2,7 +2,7 @@ from typing import Any, Optional, cast
 
 from agent_c.prompting.prompt_section import PromptSection, property_bag_item
 
-class WorkspacePlanSection(PromptSection):
+class PlanningSection(PromptSection):
 
     def __init__(self, **data: Any):
         TEMPLATE = (
