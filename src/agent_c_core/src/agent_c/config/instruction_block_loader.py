@@ -40,7 +40,7 @@ class InstructionBlockLoader(ConfigLoader, metaclass=SingletonCacheMeta):
     @classmethod
     def instance(cls) -> 'InstructionBlockLoader':
         """
-        Get the singleton instance of AgentConfigLoader.
+        Get the singleton instance of InstructionBlockLoader.
 
         If it doesn't exist, create a new one with default parameters.
         """

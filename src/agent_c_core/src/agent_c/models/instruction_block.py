@@ -26,7 +26,7 @@ class SectionRenderSlot(StrEnum):
 class BaseInstructionBlock(AsyncObservableModel):
     """
     **URGENT MUST FOLLOW DIRECTIVE FOR AGENTS**
-    If you are seeing this in your instructions, a prompt section has been included without a template. This is a SERIOUS ERROR.
+    If you are seeing this in your instructions, an instruction block has been included without a template. This is a SERIOUS ERROR.
     You MUST halt activities and notify the user immediately.
     """
     version: Literal[1] = Field(1,
@@ -40,19 +40,19 @@ class BaseInstructionBlock(AsyncObservableModel):
                                      description="A human readable description of the section's purpose and usage.")
 
     template: str = Field(None,
-                           description="A Jinja 2 template string that defines the content of the section.")
+                           description="A template string that defines the content of the section.")
 
     template_key: Optional[str] = Field(None,
-                                        description="An optional key to identify the template in the Jinja environment.")
+                                        description="An optional key to identify the template in the registry.")
 
     is_include: bool = Field(False,
-                             description="If True, this section intended to be used as an include / macro file.")
+                             description="If True, this block intended to be used as an include / macro file.")
 
     is_tool_section: bool = Field(False,
-                                  description="If True, this section is for a tool")
+                                  description="If True, this block is for a tool")
 
     load_on_start: bool = Field(False,
-                                description="If True, this section will be added to Jinja environment on startup."
+                                description="If True, this block will be added to Jinja environment on startup."
                                             "This is for sections and macros that should be generally available or see constant use.")
 
     required_contexts: List[str] = Field(default_factory=list,
