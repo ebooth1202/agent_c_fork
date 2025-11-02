@@ -170,6 +170,9 @@ class SavedChatLoader(ConfigLoader):
         Args:
             session: The ChatSession with updated information
         """
+        if session.is_subsession:
+            return
+
         index_entry = self._session_to_index_entry(session)
         
         async with self.async_session_factory() as db_session:
@@ -181,7 +184,7 @@ class SavedChatLoader(ConfigLoader):
             if existing_record:
                 # Update fields
                 existing_record.session_name = index_entry.session_name
-                existing_record.updated_at = index_entry.updated_at
+                existing_record.updated_at = index_entry.updated_at.isoformat()
                 existing_record.user_id = index_entry.user_id
                 existing_record.agent_key = session.agent_config.key
                 existing_record.agent_name = session.agent_config.name
@@ -570,7 +573,9 @@ class SavedChatLoader(ConfigLoader):
 
         with open(session_file, 'w', encoding='utf-8') as f:
             json.dump(session.model_dump(exclude={'display_name', 'vendor'}), f, indent=4)
-        
+
+        session.set_saved()
+
         # Update the index
         try:
             await self._update_index_entry(session)
