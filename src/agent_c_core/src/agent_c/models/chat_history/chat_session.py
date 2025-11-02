@@ -1,3 +1,4 @@
+from copy import copy
 from datetime import datetime
 from pydantic import Field, computed_field, field_serializer, field_validator
 from typing import Optional, Dict, Any, List, TYPE_CHECKING
@@ -8,6 +9,7 @@ from agent_c.models.agent_config import CurrentAgentConfiguration
 
 if TYPE_CHECKING:
     from agent_c.models.chat_history.user import ChatUser
+    from agent_c.chat.session_manager import ChatSessionManager
 
 
 class ChatSessionIndexEntry(BaseModel):
@@ -34,7 +36,6 @@ class ChatSessionIndexEntry(BaseModel):
         return value
 
 
-
 class ChatSessionQueryResponse(BaseModel):
     """
     Response model for paginated chat session queries.
@@ -59,8 +60,153 @@ class ChatSession(UpdatableModel):
     metadata: Optional[Dict[str, Any]] = Field(default_factory=dict, description="Metadata associated with the session")
     messages: List[dict[str, Any]] = Field(default_factory=list, description="List of messages in the session")
     agent_config: Optional[CurrentAgentConfiguration] = Field(None, description="Configuration for the agent associated with the session")
-
     __chat_user: Optional['ChatUser'] = None
+
+    @property
+    def parent_session_id(self) -> Optional[str]:
+        return self.metadata.get("parent_session_id")
+
+    @property
+    def is_subsession(self) -> bool:
+        return self.parent_session_id is not None
+
+    @property
+    def parent_agent_key(self) -> Optional[str]:
+        return self.metadata.get("parent_agent_key")
+
+    @property
+    def user_session_id(self) -> Optional[str]:
+        return self.metadata.get("user_session_id", self.session_id)
+
+    @property
+    def sub_session_ids(self) -> List[str]:
+        return self.metadata.get("sub_session_ids", [])
+
+    @property
+    def sub_session_type(self) -> Optional[str]:
+        return self.metadata.get("sub_session_type")
+
+    def remove_sub_session_id(self, session_id: str) -> None:
+        ids = self.sub_session_ids
+        if session_id in ids:
+            ids.remove(session_id)
+            self.metadata["sub_session_ids"] = ids
+            self.touch()
+
+    async def get_parent_session(self) -> Optional['ChatSession']:
+        """
+        Loads and returns the parent session if this is a sub-session.
+        """
+        if not self.is_subsession:
+            return None
+
+        return await self.csm.get_session(self.parent_session_id, user_id=self.user_id)
+
+    @property
+    def parent_session(self) -> Optional['ChatSession']:
+        """
+        Synchronous version to load and return the parent session if this is a sub-session.
+        """
+        if not self.is_subsession:
+            return None
+
+        return self.csm.get_session_from_cache(self.parent_session_id, user_id=self.user_id)
+
+    @property
+    def csm(self) -> 'ChatSessionManager':
+        from agent_c.chat.session_manager import ChatSessionManager
+        return ChatSessionManager.instance()
+
+    async def get_sub_session(self, session_id: str) -> Optional['ChatSession']:
+        """
+        Loads and returns the parent session if this is a sub-session.
+        """
+        return await self.csm.get_session(session_id, user_id=self.user_id)
+
+    async def load_subsessions(self) -> List['ChatSession']:
+        """
+        Loads and returns all sub-sessions linked to this session.
+        """
+        subsessions = []
+        for sub_id in self.sub_session_ids:
+            sub_session = await self.csm.get_session(sub_id, user_id=self.user_id)
+            if sub_session:
+                await sub_session.load_subsessions()
+                subsessions.append(sub_session)
+
+        return subsessions
+
+    @property
+    def sub_sessions(self) -> List['ChatSession']:
+        """
+        Synchronous version to load and return all sub-sessions linked to this session.
+        """
+        subsessions = []
+        for sub_id in self.sub_session_ids:
+            sub_session = self.csm.get_session_from_cache(sub_id, user_id=self.user_id)
+            if sub_session:
+                subsessions.append(sub_session)
+
+        return subsessions
+
+
+    def new_subsession(self, sub_session_type: str, new_agent_config: Optional[CurrentAgentConfiguration] = None, session_id: Optional[str] = None,
+                       new_session_name: Optional[str] = None) -> 'ChatSession':
+        """
+        Creates a new sub-session linked to this session.
+        """
+        if new_agent_config is None:
+            new_agent_config = self.agent_config
+
+        if session_id is None:
+            session_id = f"{self.user_id}-sub-{MnemonicSlugs.generate_slug(2)}"
+
+        if new_session_name is None:
+            new_session_name = f"Chat with {new_agent_config.name if new_agent_config else 'Clone'}"
+
+        new_meta = copy(self.metadata)
+        new_meta["parent_session_id"] = self.session_id
+        new_meta["parent_agent_key"] = self.agent_config.key if self.agent_config else None
+        new_meta["user_session_id"] = self.user_session_id
+        new_meta["sub_session_type"] = sub_session_type
+
+        sub_session = ChatSession(
+            session_id=session_id,
+            session_name=new_session_name,
+            user_id=self.user_id,
+            agent_config=new_agent_config,
+            metadata=new_meta
+        )
+
+        return sub_session
+
+    def on_subsession_saved(self, subsession: 'ChatSession') -> None:
+        """
+        Callback when a sub-session is saved to update the parent session's sub-session list.
+        """
+        ids = self.sub_session_ids
+        if subsession.session_id not in ids:
+            ids.append(subsession.session_id)
+            self.metadata["sub_session_ids"] = ids
+            self.touch()
+
+    async def on_released(self) -> None:
+        for session in self.sub_sessions:
+            await self.csm.release_session(session.session_id, user_id=session.user_id)
+
+    async def on_delete(self) -> None:
+        for session in self.sub_sessions:
+            await self.csm.delete_session(session.session_id, user_id=session.user_id)
+
+        self.parent_session.remove_sub_session_id(self.session_id)
+
+    def set_saved(self) -> None:
+        super().set_saved()
+        if self.is_subsession:
+            parent = self.parent_session
+            if parent:
+                parent.on_subsession_saved(self)
+
 
     @property
     def chat_user(self) -> 'ChatUser':
