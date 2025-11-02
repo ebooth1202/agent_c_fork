@@ -1,12 +1,10 @@
-import json
-import yaml
-
 from typing import Optional, Dict, List
 
 from agent_c.config.saved_chat import SavedChatLoader
 from agent_c.models.chat_history.chat_session import ChatSession, ChatSessionQueryResponse, ChatSessionIndexEntry
 from agent_c.util.logging_utils import LoggingManager
 
+_singleton_instance = None
 
 
 class ChatSessionManager:
@@ -27,6 +25,24 @@ class ChatSessionManager:
         # User-based cache: {user_id: {session_id: ChatSession}}
         self._session_cache: Dict[str, Dict[str, ChatSession]] = {}
         self.logger = LoggingManager(__name__).get_logger()
+
+        global _singleton_instance
+        if _singleton_instance is None:
+            _singleton_instance = self
+        else:
+            self.logger.warning("ChatSessionManager instance already exists!")
+
+    @classmethod
+    def instance(cls) -> 'ChatSessionManager':
+        """
+        Get the singleton instance of ChatSessionManager.
+
+        If it doesn't exist, create a new one with default parameters.
+        """
+        global _singleton_instance
+        if _singleton_instance is None:
+            _singleton_instance = cls()
+        return _singleton_instance
 
     async def initialize(self) -> dict:
         """
@@ -49,6 +65,9 @@ class ChatSessionManager:
             user_id (str): The user ID who owns the session.
         """
         # Remove from user's cache if present
+        session = await self.get_session(session_id, user_id)
+        await session.on_deleted()
+
         if user_id in self._session_cache and session_id in self._session_cache[user_id]:
             del self._session_cache[user_id][session_id]
             # Clean up empty user cache
@@ -74,6 +93,22 @@ class ChatSessionManager:
         self._session_cache[user_id][session.session_id] = session
         session.touch()
 
+    def get_session_from_cache(self, session_id: str, user_id: str) -> Optional[ChatSession]:
+        """
+        Retrieves a chat session from cache by its ID.
+
+        Args:
+            session_id (str): The ID of the session to retrieve.
+            user_id (str): The user ID who owns the session.
+        Returns:
+            Optional[ChatSession]: The chat session if found in cache, otherwise None.
+        """
+        # Check user's cache first
+        if user_id in self._session_cache and session_id in self._session_cache[user_id]:
+            return self._session_cache[user_id][session_id]
+
+        return None
+
     async def get_session(self, session_id: str, user_id: str) -> Optional[ChatSession]:
         """
         Retrieves a chat session by its ID.
@@ -97,7 +132,7 @@ class ChatSessionManager:
             if user_id not in self._session_cache:
                 self._session_cache[user_id] = {}
             self._session_cache[user_id][session_id] = session
-            
+            await session.load_subsessions()
             return session
         except FileNotFoundError:
             return None
@@ -110,6 +145,8 @@ class ChatSessionManager:
 
     async def release_session(self, session_id: str, user_id: str):
         if user_id in self._session_cache and session_id in self._session_cache[user_id]:
+            session = self._session_cache[user_id][session_id]
+            await session.on_released()
             del self._session_cache[user_id][session_id]
 
     async def flush(self, session_id: str, user_id: str) -> None:
@@ -302,174 +339,4 @@ class ChatSessionManager:
             "sessions_per_user": {user_id: len(sessions) for user_id, sessions in self._session_cache.items()}
         }
 
-    def filtered_session_meta(self, prefix: str) -> Dict:
-        """
-        Returns session meta information filtered by the specified prefix.
 
-        Args:
-            prefix (str): The prefix to filter for.
-
-        Returns:
-            Dict: Dictionary containing filtered session metadata.
-        """
-        return self.get_session_meta_meta(prefix)
-
-    def filtered_user_meta(self, prefix: str) -> Dict:
-        """
-        Returns user meta information filtered by the specified prefix.
-
-        Args:
-            prefix (str): The prefix to filter for.
-
-        Returns:
-            Dict: Dictionary containing filtered user metadata.
-        """
-        return self.get_user_meta_meta(prefix)
-
-    def get_user_meta_meta(self, prefix: str) -> Dict:
-        """
-        Retrieves 'metameta' user metadata associated with the given prefix.
-
-        Args:
-            prefix (str): The desired metadata prefix.
-
-        Returns:
-            Dict: A dictionary containing the desired user metadata.
-
-        Raises:
-            Exception: If metadata cannot be decoded properly.
-        """
-        json_str = self.user.metadata.get('metameta', {}).get(prefix, '{}')
-        try:
-            return json.loads(json_str)
-        except Exception as e:
-            self.logger.exception(f"Failed to decode metameta for {prefix}")
-            return {}
-
-    def set_user_meta_meta(self, prefix: str, metameta: Dict) -> None:
-        """
-        Sets 'metameta' user metadata under the specified prefix.
-
-        Args:
-            prefix (str): The prefix under which metadata should be stored.
-            metameta (Dict): The metadata to set.
-
-        Raises:
-            Exception: If metadata cannot be encoded into JSON.
-        """
-        try:
-            json_str = json.dumps(metameta)
-        except Exception as e:
-            self.logger.exception(f"Failed to encode metameta for {prefix}")
-            raise
-
-        if not self.user.metadata.get('metameta'):
-            self.user.metadata['metameta'] = {prefix: json_str}
-        else:
-            self.user.metadata['metameta'][prefix] = json_str
-
-    def get_session_meta_meta(self, session_id: str, user_id: str, prefix: str) -> Dict:
-        """
-        Retrieves 'metameta' session metadata associated with the given prefix.
-
-        Args:
-            session_id (str): The ID of the session to retrieve metadata from.
-            user_id (str): The user ID who owns the session.
-            prefix (str): The desired metadata prefix.
-
-        Returns:
-            Dict: A dictionary containing the desired session metadata.
-
-        Raises:
-            Exception: If metadata cannot be decoded properly.
-        """
-        chat_session = None
-        if user_id in self._session_cache and session_id in self._session_cache[user_id]:
-            chat_session = self._session_cache[user_id][session_id]
-            
-        if chat_session is None:
-            self.logger.warning(f"Session {session_id} for user {user_id} not found in cache")
-            return {}
-            
-        json_str = chat_session.metadata.get('metameta', {}).get(prefix, '{}')
-        try:
-            return json.loads(json_str)
-        except Exception:
-            self.logger.exception(f"Failed to decode session metameta for {prefix}")
-            return {}
-
-    def set_session_meta_meta(self, session_id: str, user_id: str, prefix: str, metameta: Dict) -> None:
-        """
-        Sets 'metameta' session metadata under the specified prefix.
-
-        Args:
-            session_id (str): The ID of the session to set metadata for.
-            user_id (str): The user ID who owns the session.
-            prefix (str): The prefix under which the metadata should be stored.
-            metameta (Dict): The metadata to store.
-
-        Raises:
-            Exception: If metadata cannot be encoded into JSON.
-        """
-        try:
-            json_str = json.dumps(metameta)
-        except Exception as e:
-            self.logger.exception(f"Failed to encode session metameta for {prefix}")
-            raise
-
-        chat_session = None
-        if user_id in self._session_cache and session_id in self._session_cache[user_id]:
-            chat_session = self._session_cache[user_id][session_id]
-            
-        if chat_session is None:
-            self.logger.warning(f"Session {session_id} for user {user_id} not found in cache")
-            return
-            
-        if not chat_session.metadata.get('metameta'):
-            chat_session.metadata['metameta'] = {prefix: json_str}
-        else:
-            chat_session.metadata['metameta'][prefix] = json_str
-
-
-    def dict_to_yaml(self, data_dict: Dict) -> str:
-        """
-        Converts a dictionary into YAML format.
-
-        Args:
-            data_dict (Dict): The dictionary to convert.
-
-        Returns:
-            str: The YAML string representation of the dictionary.
-
-        Raises:
-            yaml.YAMLError: If an error occurs during YAML conversion.
-        """
-        try:
-            return yaml.dump(data_dict)
-        except yaml.YAMLError as exc:
-            self.logger.error(f"Error serializing to YAML: {exc}")
-            return ""
-
-    def filtered_session_meta_string(self, prefix: str) -> str:
-        """
-        Returns filtered session meta information as a YAML string.
-
-        Args:
-            prefix (str): The prefix to filter session meta information for.
-
-        Returns:
-            str: YAML string representation of the filtered session meta.
-        """
-        return self.dict_to_yaml(self.filtered_session_meta(prefix))
-
-    def filtered_user_meta_string(self, prefix: str) -> str:
-        """
-        Returns filtered user meta information as a YAML string.
-
-        Args:
-            prefix (str): The prefix to filter user meta information for.
-
-        Returns:
-            str: YAML string representation of the filtered user meta.
-        """
-        return self.dict_to_yaml(self.filtered_user_meta(prefix))
