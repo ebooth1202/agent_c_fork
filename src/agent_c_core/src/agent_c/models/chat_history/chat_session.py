@@ -149,6 +149,11 @@ class ChatSession(UpdatableModel):
 
         return subsessions
 
+    def sub_session_of_type(self, sub_session_type: str) -> List['ChatSession']:
+        """
+        Returns all sub-sessions of a specific type linked to this session.
+        """
+        return [s for s in self.sub_sessions if s.sub_session_type == sub_session_type]
 
     def new_subsession(self, sub_session_type: str, new_agent_config: Optional[CurrentAgentConfiguration] = None, session_id: Optional[str] = None,
                        new_session_name: Optional[str] = None) -> 'ChatSession':
@@ -156,7 +161,7 @@ class ChatSession(UpdatableModel):
         Creates a new sub-session linked to this session.
         """
         if new_agent_config is None:
-            new_agent_config = self.agent_config
+            new_agent_config = copy(self.agent_config)
 
         if session_id is None:
             session_id = f"{self.user_id}-sub-{MnemonicSlugs.generate_slug(2)}"
