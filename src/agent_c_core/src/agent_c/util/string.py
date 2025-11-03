@@ -2,6 +2,8 @@ import fnmatch
 import os
 import re
 from typing import List
+import datetime
+import platform
 
 DEFAULT_TREE_IGNORE_PATTERNS = [".git", "__pycache__", "*.pyc", "node_modules", ".venv"]
 
@@ -66,3 +68,24 @@ def generate_path_tree(start_path: str, prefix: str = "", ignore_patterns: List[
             tree_structure.extend(generate_path_tree(path, prefix + extension, ignore_patterns))
 
     return tree_structure
+
+def platform_timestamp() -> str:
+    """
+    Retrieves the current local timestamp formatted according to the OS platform.
+
+    Returns:
+        str: Formatted timestamp.
+
+    Raises:
+        Logs an error if formatting the timestamp fails, returning an error message.
+    """
+    try:
+
+        local_time_with_tz = datetime.datetime.now(datetime.timezone.utc).astimezone()
+        if platform.system() == "Windows":
+            formatted_timestamp = local_time_with_tz.strftime('%A %B %#d, %Y %#I:%M%p (%Z %z)')
+        else:
+            formatted_timestamp = local_time_with_tz.strftime('%A %B %-d, %Y %-I:%M%p (%Z %z)')
+        return formatted_timestamp
+    except Exception:
+        return 'Warn the user that there was an error formatting the timestamp.'
