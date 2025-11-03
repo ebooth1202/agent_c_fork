@@ -12,11 +12,20 @@ class ToolChest:
         self.logger = LoggingManager(__name__).get_logger()
         self.__toolset_instances: dict[str, Toolset] = {}  # All instantiated toolsets
         self.__available_toolset_classes = Toolset.tool_registry
-
         self.__toolsets_awaiting_init = {}
-        self.__tool_opts = tool_opts
+        self.tool_opts = tool_opts
+        self.__tool_opts['tool_chest'] = self
         self._tool_name_to_instance_map: Dict[str, Toolset] = {}
         self.tool_cache = tool_opts.get('tool_cache')
+
+    @property
+    def tool_opts(self) -> Dict[str, any]:
+        return self.__tool_opts
+
+    @tool_opts.setter
+    def tool_opts(self, value: Dict[str, any]):
+        self.__tool_opts = copy.copy(value)
+        self.__tool_opts['tool_chest'] = self
 
 
     @property
