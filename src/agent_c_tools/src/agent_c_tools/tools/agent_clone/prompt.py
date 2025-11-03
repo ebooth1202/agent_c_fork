@@ -1,7 +1,8 @@
-from csv import DictReader
-from typing import Any, Optional, Dict, List
-
+from typing import Any, Optional, Dict, List, TYPE_CHECKING
 from agent_c.prompting.prompt_section import PromptSection, property_bag_item
+
+if TYPE_CHECKING:
+    from agent_c.models import ChatSession
 
 class CloneBehaviorSection(PromptSection):
     def __init__(self, **data: Any):
@@ -16,8 +17,20 @@ class CloneBehaviorSection(PromptSection):
                 - Focus on delivering complete, actionable results within your assigned scope
                 - Do not attempt to expand beyond your delegated responsibilities
                 - Provide thorough, high-quality output that addresses the specific request
+                \n\n${agent_process_directive}\n\n
                 """
         super().__init__(template=TEMPLATE, required=True, name="CLONE MODE ACTIVE", render_section_header=True, **data)
+
+        @property_bag_item
+        async def agent_process_directive(self, prompt_context: Dict[str, Any]) -> str:
+            """
+            Returns the agent process directive from the prompt context.
+            """
+            context_str: Optional[str] = prompt_context.get('process_context', None)
+            if context_str:
+                return f"# Critical Process Context:\n\n{context_str.replace('$', '$$')}\n\n"
+
+            return ""
 
 class AgentCloneSection(PromptSection):
     tool: Any
@@ -32,15 +45,23 @@ class AgentCloneSection(PromptSection):
                     "- The context information you provide will be used as part of the cloned agent's instructions.\n"
                     "  - You can include explicit process instructions for the cloned agent to follow when responding to your chat.\n"
                     "- In order to maximize the output quality and effectiveness of the cloned agents, use a new session for each discrete task or step.\n\n"
-                    "\n$clone_sessions\n\n**IMPORTANT**: You may only have one active clone session at a time.\n")
+                    "\n${clone_session_list}\n\n**IMPORTANT**: You may only have one active clone session at a time.\n")
         super().__init__(template=TEMPLATE, required=True, name="Agent Clone Toolset", render_section_header=True, **data)
 
+
     @property_bag_item
-    async def clone_sessions(self, prompt_context: Dict[str, Any]) -> str:
-        session_id = prompt_context.get('user_session_id', prompt_context.get('session_id', None))
-        agent_sessions: List[Dict[str, Any]] = self.tool.list_active_sessions(session_id)
+    async def clone_session_list(self, prompt_context: Dict[str, Any]) -> str:
+        chat_session: Optional["ChatSession"] = prompt_context['chat_session']
+        agent_sessions: List['ChatSession'] = chat_session.sub_session_of_type('clone')
+        sess_list = []
+
         if len(agent_sessions):
-            sess_list = "\n".join([f"- {ses['agent_session_id']} {ses['message_count']} messages" for ses in agent_sessions])
-            return f"\n\n## Active Clone Sessions:\n{sess_list}\n\n"
+            for ses in agent_sessions:
+                try:
+                    sess_list.append(f"- `{ses.session_id}`: \"{ses.display_name}\"")
+                except Exception:
+                    pass
+
+            return f"\n\n## Active Clone Sessions:\n\n{"\n".join(sess_list)}\n\n"
 
         return ""

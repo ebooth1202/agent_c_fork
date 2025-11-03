@@ -1,22 +1,24 @@
-from csv import DictReader
-from typing import Any, Optional, Dict, List
+from typing import Any, Optional, Dict, List, TYPE_CHECKING
 
-from agent_c.models.agent_config import AgentConfigurationV2, AgentConfiguration
+from agent_c.models.agent_config import  CurrentAgentConfiguration
 from agent_c.prompting.prompt_section import PromptSection, property_bag_item
+
+if TYPE_CHECKING:
+    from agent_c.models import ChatSession
 
 class AssistantBehaviorSection(PromptSection):
     def __init__(self, **data: Any):
         TEMPLATE = """**Important**: Agent Assist mode has been activated.\n\n# Assistant Operating Context\n\n
                 You are being contacted via the Agent Assist Tool by another agent  to handle a specific delegated task. Important operating guidelines:\n\n
 
-                - You are operating as a specialized clone with focused responsibilities\n
+                - You are operating as a specialized assistant with focused responsibilities\n
                 - Your role is to complete the specific task assigned by your requesting agent\n
                 - Limit your actions and responses to the directives and scope provided\n
                 - Only your final response will be relayed back to the requesting agent\n
                 - Focus on delivering complete, actionable results within your assigned scope\n
                 - Do not attempt to expand beyond your delegated responsibilities\n
                 - Provide thorough, high-quality output that addresses the specific request\n
-                \n\n$agent_process_directive\n\n                
+                \n\n${agent_process_directive}\n\n                
                 """
         super().__init__(template=TEMPLATE, required=True, name="AGENT ASSIST MODE ACTIVE", render_section_header=True, **data)
 
@@ -27,7 +29,8 @@ class AssistantBehaviorSection(PromptSection):
         """
         context_str: Optional[str]  = prompt_context.get('process_context', None)
         if context_str:
-            return f"# Critical Process Context:\n\n{context_str.replace('$', '$$')}\n\n"
+            return f"## Critical Process Context:\n\n{context_str.replace('$', '$$')}\n\n"
+
         return ""
 
 
@@ -37,35 +40,32 @@ class AgentAssistSection(PromptSection):
 
     def __init__(self, **data: Any):
 
-        TEMPLATE = ("The Agent Assist Toolset (aa) allows you to leverage other agents to perform tasks, answer questions "
+        TEMPLATE = ("The Agent Assist delegation tools (aa) allow you to leverage other agents to perform tasks, answer questions "
                     "on behalf of the user or to execute your plans..These are highly capable agents with very specialized knowledge, they will allow "
                     "you to ensure both high quality and token efficiency by offloading the 'heavy lifting' to subject matter experts.\n\n"
-                    "## Available Agent IDS:\n\n${agent_ids}\n\n"
+                    "## Available Agent IDS:\n\n${assistant_agent_list}\n\n"
                     "## Interaction Guidelines:\n\n"
                     "- The user will often use casual languages such as `ask cora to do X`.\n"
                     "  - If only one agent persona matches that name than use that agent ID to make an`aa_` tool call.\n"
                     "  - If more than one name matches, inform the user of the ambiguity and list the roles available.\n"
                     "    - For example: I'm sorry, do you mean 'Cora the Agent C core dev' or 'Cora the Fast API dev'?\n"
-                    "$aa_sessions\n\n**IMPORTANT**: You may only use one delegation tool at a time.\n\n")
+                    "${agent_assist_session_list}\n\n**IMPORTANT**: You may only use one delegation tool at a time.\n\n")
         super().__init__(template=TEMPLATE, required=True, name="Agent Assist", render_section_header=True, **data)
 
     @property_bag_item
-    async def agent_ids(self, prompt_context: Dict[str, Any]) -> str:
-        agent_config = prompt_context.get('active_agent', prompt_context.get('agent_config', None))
-        available = self._filter_agent_catalog(agent_config)
+    async def assistant_agent_list(self) -> str:
+        available = self._filter_agent_catalog()
         agent_descriptions = []
         for sub_agent in available:
             tool_list = ", ".join(sub_agent.tools) if sub_agent.tools else "None"
             agent_descriptions.append(f"**{sub_agent.name}**\n\nAgent Key: `{sub_agent.key}`\n\nTools: {tool_list}\n\n{sub_agent.agent_description}\n\n")
 
-        return "\n".join(agent_descriptions)
+        return "\n\n".join(agent_descriptions)
 
-    def _filter_agent_catalog(self, agent: Optional[AgentConfiguration]) -> List[AgentConfiguration]:
+    def _filter_agent_catalog(self) -> List[CurrentAgentConfiguration]:
         catalog = self.tool.agent_loader.catalog
         available = []
         valid_keys = ["agent_assist"]
-        if agent is not None:
-            valid_keys.append(agent.key)
 
         for key, agent_config in catalog.items():
             if any(valid_key in agent_config.category for valid_key in valid_keys):
@@ -74,19 +74,19 @@ class AgentAssistSection(PromptSection):
         return available
 
     @property_bag_item
-    async def aa_sessions(self, prompt_context: Dict[str, Any]) -> str:
-        session_id = prompt_context.get('user_session_id', prompt_context.get('session_id', None))
-        agent_sessions: List[Dict[str, Any]] = self.tool.list_active_sessions(session_id)
+    async def agent_assist_session_list(self, prompt_context: Dict[str, Any]) -> str:
+        chat_session: Optional["ChatSession"] = prompt_context['chat_session']
+        agent_sessions: List['ChatSession'] = chat_session.sub_session_of_type('assist')
         sess_list = []
 
         if len(agent_sessions):
             for ses in agent_sessions:
-                agent: AgentConfigurationV2 = self.tool.agent_loader.catalog.get(ses['agent_key'])
+                agent: CurrentAgentConfiguration  = ses.agent_config
                 try:
-                    sess_list.append(f"- `{ses['session_id']}` with {agent.name}. {len(ses['messages'])} messages")
+                    sess_list.append(f"- `{ses.session_id}`: \"{ses.display_name}\" with \"{agent.name}\" ({agent.key}).")
                 except Exception:
                     pass
 
-            return f"\n\n## Active Agent Sessions:\n\n{"\n".join(sess_list)}\n\n"
+            return f"\n\n## Active Agent Assist Sessions:\n\n{"\n".join(sess_list)}\n\n"
 
-        return "\n"
+        return ""
