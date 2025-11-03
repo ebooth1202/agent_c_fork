@@ -27,7 +27,10 @@ class UpdatableModel(PersistedModel):
     updated_at: datetime = Field(default_factory=lambda: datetime.now())
 
     @field_serializer('created_at', 'updated_at')
-    def serialize_datetime(self, dt: datetime) -> str:
+    def serialize_datetime(self, dt: datetime) -> Optional[str]:
+        if dt is None:
+            return None
+
         return dt.isoformat()
 
     @field_validator('created_at', 'updated_at', mode='before')
@@ -35,6 +38,7 @@ class UpdatableModel(PersistedModel):
     def parse_datetime(cls, value):
         if isinstance(value, str):
             return datetime.fromisoformat(value)
+
         return value
 
     def touch(self) -> None:
