@@ -2,6 +2,7 @@ import re
 from typing import List, Dict, Any, Set, Optional, TYPE_CHECKING
 from agent_c.prompting.prompt_section import PromptSection
 from agent_c.util.logging_utils import LoggingManager
+from agent_c.util.string import platform_timestamp
 
 if TYPE_CHECKING:
     from agent_c.models.chat_history import ChatSession
@@ -110,6 +111,7 @@ class PromptBuilder:
         chat_session: 'ChatSession' = data.get("chat_session")
         chat_meta = chat_session.metadata
         all_sections = self.sections + tool_sections
+        data['timestamp'] = platform_timestamp()
 
         for section in all_sections:
             try:
@@ -124,9 +126,10 @@ class PromptBuilder:
 
                 await self.notifier.send_system_message(f"Error loading blocks for section '{section.section_type}': {e}", "warning")
 
+        prompt_section_blocks = chat_meta.get("prompt_section_blocks", '')
         for section in all_sections:
             try:
-                if section.section_type in chat_meta.get("prompt_section_blocks", ''):
+                if section.section_type in prompt_section_blocks:
                     data[f"blocks_{section.section_type}_section"] = section.render(data)
             except Exception as e:
                 self.logger.exception(f"Error preparing block for section '{section.section_type}': {e}")
