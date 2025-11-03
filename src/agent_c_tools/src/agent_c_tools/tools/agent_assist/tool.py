@@ -6,11 +6,10 @@ import json
 
 from agent_c.models.agent_config import CurrentAgentConfiguration
 from agent_c.models.events import SystemMessageEvent
-from agent_c.models.events.chat import SubsessionStartedEvent, SubsessionEndedEvent
 from agent_c.toolsets import Toolset, json_schema
 from agent_c.util import MnemonicSlugs
 from .base import AgentAssistToolBase
-from .prompt import AgentAssistSection
+from .prompt import AgentAssistSection, AssistantBehaviorSection
 
 class AgentAssistTools(AgentAssistToolBase):
     """
@@ -22,8 +21,20 @@ class AgentAssistTools(AgentAssistToolBase):
         if not 'name' in kwargs:
             kwargs['name'] = 'aa'
 
+        if 'delegation_type' not in kwargs:
+            kwargs['delegation_type'] = 'team'
+
+        if 'delegation_type' not in kwargs:
+            kwargs['delegation_type'] = 'clone'
+
+        if 'section' not in kwargs:
+            kwargs['section'] = AgentAssistSection(tool=self)
+
+        if 'behavior_section' not in kwargs:
+            kwargs['behavior_section'] = AssistantBehaviorSection()
+
         super().__init__( **kwargs)
-        self.section = AgentAssistSection(tool=self)
+        self.section = kwargs.get('section', AgentAssistSection(tool=self))
 
 
 
