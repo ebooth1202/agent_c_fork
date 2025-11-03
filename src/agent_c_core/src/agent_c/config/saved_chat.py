@@ -572,7 +572,7 @@ class SavedChatLoader(ConfigLoader):
         session_file = user_folder / f"{session.session_id}.json"
 
         with open(session_file, 'w', encoding='utf-8') as f:
-            json.dump(session.model_dump(exclude={'display_name', 'vendor'}), f, indent=4)
+            json.dump(session.model_dump(exclude={'display_name', 'vendor'}, mode='json'), f, indent=4)
 
         session.set_saved()
 
