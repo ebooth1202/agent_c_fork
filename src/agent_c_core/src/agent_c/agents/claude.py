@@ -299,7 +299,8 @@ class ClaudeChatAgent(BaseAgent):
 
     async def _raise_user_message(self, message, **opts):
         streaming_callback = opts.pop('streaming_callback', None)
-
+        if message == 'preview_system_prompt':
+            return
         try:
             event = AnthropicUserMessageEvent(message=message, **opts)
         except Exception as e:
