@@ -184,7 +184,7 @@ class UserLoader(ConfigLoader):
         user_file = self.save_file_folder.joinpath(f"{user.user_id}.yaml")
 
         with open(user_file, 'w', encoding='utf-8') as f:
-            f.write(yaml.dump(user.model_dump(), allow_unicode=True, sort_keys=False))
+            f.write(yaml.dump(user.model_dump(mode='json'), allow_unicode=True, sort_keys=False))
 
         self._user_cache[user.user_id].set_saved()
 

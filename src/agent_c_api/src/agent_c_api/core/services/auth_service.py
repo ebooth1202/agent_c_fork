@@ -21,7 +21,7 @@ from agent_c_api.models.auth_models import (
     UserUpdateRequest,
     PasswordChangeRequest,
     ChatUserResponse,
-    LoginResponse
+    LoginResponse, ChatUserTable
 )
 
 
@@ -207,7 +207,7 @@ class AuthService:
             )
             raise
     
-    async def authenticate_user(self, username: str, password: str) -> Optional[ChatUser]:
+    async def authenticate_user(self, username: str, password: str) -> Optional[ChatUserTable]:
         """
         Authenticate a user with username and password.
         
@@ -237,18 +237,7 @@ class AuthService:
                     duration_ms=round(duration * 1000, 2)
                 )
                 return None
-            
-            # Check if user is active
-            if not user.is_active:
-                duration = time.time() - start_time
-                self.logger.warning(
-                    "auth_user_inactive",
-                    username=username,
-                    user_id=user.user_id,
-                    duration_ms=round(duration * 1000, 2)
-                )
-                return None
-            
+
             # Verify password
             if not self._verify_password(password, user.password_hash):
                 duration = time.time() - start_time
@@ -261,7 +250,7 @@ class AuthService:
                 return None
             
             # Update last login time
-            await self.auth_repo.update_last_login(user.user_id)
+            await self.auth_repo.update_last_login(user)
             
             duration = time.time() - start_time
             self.logger.info(

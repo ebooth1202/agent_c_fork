@@ -39,7 +39,7 @@ class ChatUserTable(Base):
     version = Column(Integer, default=1)
 
     @classmethod
-    def from_chat_user(cls, chat_user) -> "ChatUserTable":
+    def from_chat_user(cls, chat_user, password_hash) -> "ChatUserTable":
         """Create table row from ChatUser model."""
         return cls(
             user_id=chat_user.user_id,
@@ -47,8 +47,8 @@ class ChatUserTable(Base):
             email=chat_user.email,
             first_name=chat_user.first_name,
             last_name=chat_user.last_name,
-            password_hash=chat_user.password_hash,
-            is_active=chat_user.is_active,
+            password_hash=password_hash,
+            is_active=True,
             roles=chat_user.roles,
             groups=chat_user.groups,
             meta=chat_user.meta,
@@ -122,7 +122,7 @@ class ChatUserResponse(BaseModel):
             email=chat_user.email,
             first_name=chat_user.first_name,
             last_name=chat_user.last_name,
-            is_active=chat_user.is_active,
+            is_active=True,
             roles=chat_user.roles,
             groups=chat_user.groups,
             created_at=chat_user.created_at,

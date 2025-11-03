@@ -19,6 +19,16 @@ class ChatUser(UpdatableModel):
     groups: List[str] = Field(default_factory=list, description="Groups associated with the user.")
     meta: Dict[str, Any] = Field(default_factory=dict, description="Arbitrary user metadata.")
 
+    __password_hash: Optional[str] = None  # Internal use only, not serialized
+
+    @property
+    def password_hash(self) -> Optional[str]:
+        return self.__password_hash
+
+    @password_hash.setter
+    def password_hash(self, value: str) -> None:
+        self.__password_hash = value
+
     @model_validator(mode='after')
     def post_init(self):
         if not self.user_id:
