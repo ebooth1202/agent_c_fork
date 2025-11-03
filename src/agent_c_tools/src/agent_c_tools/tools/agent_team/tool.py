@@ -2,7 +2,7 @@ from typing import Any
 from agent_c.toolsets.tool_set import Toolset
 from agent_c_tools.tools.agent_assist.tool import AgentAssistTools
 
-from .prompt import AgentTeamSection
+from .prompt import AgentTeamSection, AgentTeamBehaviorSection
 
 class AgentTeamTools(AgentAssistTools):
     """
@@ -14,8 +14,20 @@ class AgentTeamTools(AgentAssistTools):
         if not 'name' in kwargs:
             kwargs['name'] = 'ateam'
 
-        super().__init__( **kwargs)
-        self.section = AgentTeamSection(tool=self)
+        if 'delegation_type' not in kwargs:
+            kwargs['delegation_type'] = 'team'
+
+        if 'delegation_type' not in kwargs:
+            kwargs['delegation_type'] = 'clone'
+
+        if 'section' not in kwargs:
+            kwargs['section'] = AgentTeamSection(tool=self)
+
+        if 'behavior_section' not in kwargs:
+            kwargs['behavior_section'] = AgentTeamBehaviorSection()
+
+        super().__init__(section=AgentTeamSection(tool=self), **kwargs)
+
 
 # Register the toolset
 Toolset.register(AgentTeamTools, required_tools=['WorkspaceTools'])
