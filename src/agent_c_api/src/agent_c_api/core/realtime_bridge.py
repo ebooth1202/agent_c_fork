@@ -601,7 +601,7 @@ class RealtimeBridge(ClientEventHandler):
         if self.websocket is None or self.websocket.client_state != WebSocketState.CONNECTED:
             return
 
-        model_dump = event.model_dump()
+        model_dump = event.model_dump(mode="json")
         if 'session_id' in model_dump:
             if self.chat_session.session_id not in [model_dump['session_id'], model_dump.get('user_session_id', "nousersession")]:
                 return
@@ -613,7 +613,6 @@ class RealtimeBridge(ClientEventHandler):
 
             #if event.type not in ["ping", "pong"]:
             #    self.logger.info(f"Sent event {event.type} to {self.chat_session.session_id}")
-                # self.logger.info(event_str)
         except RuntimeError as e:
             # Race condition: websocket closed between check and send
             # This is expected during disconnection, don't spam logs or stop interaction
