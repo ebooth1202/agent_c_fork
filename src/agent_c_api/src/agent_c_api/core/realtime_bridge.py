@@ -9,6 +9,7 @@ from functools import singledispatchmethod
 from typing import List, Optional, Any, Dict, AsyncIterator, Union, TYPE_CHECKING
 
 from agent_c.config.agent_config_loader import AgentConfigLoader
+from agent_c.prompting.basic_sections.agent_instruction import AgentInstructionSection
 from agent_c.prompting.basic_sections.markdown import MarkdownFormatting
 from agent_c_api.core.commands.handler import ChatCommandHandler
 from agent_c_api.models.user_runtime_cache_entry import UserRuntimeCacheEntry
@@ -882,12 +883,10 @@ class RealtimeBridge(ClientEventHandler):
             "session_id": self.chat_session.session_id,
             "user_id": self.chat_session.user_id,
             "user_name": self.chat_user.user_name,
-            "persona_prompt": self.chat_session.agent_config.persona,
             "agent_config": self.chat_session.agent_config,
             "agent_long_name": self.chat_session.agent_config.name,
             "agent_name": self.chat_session.agent_config.short_name,
             "agent_key": self.chat_session.agent_config.key,
-            "timestamp": datetime.now().isoformat(),
             "env_name": os.getenv('ENV_NAME', "development"),
             "user_session_id": self.chat_session.session_id,
             "chat_session": self.chat_session,
@@ -908,17 +907,19 @@ class RealtimeBridge(ClientEventHandler):
         if prompt_metadata is None:
             prompt_metadata = await self._build_prompt_metadata()
 
-        return {'active_agent': self.chat_session.agent_config,
+        return {'chat_session': self.chat_session,
+                "prompt_metadata": prompt_metadata,
+                'active_agent': self.chat_session.agent_config,
                 'bridge': self,
+                "streaming_callback": on_event if on_event is not None else self.runtime_callback,
+                'agent_runtime': self.runtime_cache.runtime_for_agent(self.chat_session.agent_config),
                 'parent_session_id': None,
                 'user_session_id': self.chat_session.session_id,
                 'user_id': self.chat_session.user_id,
                 'session_id': self.chat_session.session_id,
                 "client_wants_cancel": self.client_wants_cancel,
-                "env_name": os.getenv('ENV_NAME', 'development'),
-                "streaming_callback": on_event if on_event is not None else self.runtime_callback,
-                "prompt_metadata": prompt_metadata,
-                'agent_runtime': self.runtime_cache.runtime_for_agent(self.chat_session.agent_config)}
+                "env_name": os.getenv('ENV_NAME', 'development')
+                }
 
     def get_active_workspace(self) -> Optional[BaseWorkspace]:
         workspace_name = self.chat_session.metadata.get('active_workspace', None)
@@ -953,12 +954,10 @@ class RealtimeBridge(ClientEventHandler):
                 tool_params['schemas'] = self.chat_session.agent_config.filter_allowed_tools(tool_params['schemas'])
                 tool_params["toolsets"] = self.chat_session.agent_config.tools
 
-            agent_prompt = self.chat_session.agent_config.persona
-
             if "ThinkTools" in self.chat_session.agent_config.tools:
-                agent_sections = [ThinkSection(), EnvironmentInfoSection(), DynamicPersonaSection(template=agent_prompt), MarkdownFormatting()]
+                agent_sections = [ThinkSection(), EnvironmentInfoSection(), AgentInstructionSection(), MarkdownFormatting()]
             else:
-                agent_sections = [EnvironmentInfoSection(), DynamicPersonaSection(template=agent_prompt), MarkdownFormatting()]
+                agent_sections = [EnvironmentInfoSection(), AgentInstructionSection(), MarkdownFormatting()]
 
             chat_params: Dict[str, Any] = {
                 "user_id": self.chat_session.user_id,
@@ -1038,12 +1037,10 @@ class RealtimeBridge(ClientEventHandler):
                 tool_params['schemas'] = self.chat_session.agent_config.filter_allowed_tools(tool_params['schemas'])
                 tool_params["toolsets"] = self.chat_session.agent_config.tools
 
-            agent_prompt = self.chat_session.agent_config.persona
-
             if "ThinkTools" in self.chat_session.agent_config.tools:
-                agent_sections = [ThinkSection(), EnvironmentInfoSection(),  DynamicPersonaSection(template=agent_prompt), MarkdownFormatting()]
+                agent_sections = [ThinkSection(), EnvironmentInfoSection(), AgentInstructionSection(), MarkdownFormatting()]
             else:
-                agent_sections = [EnvironmentInfoSection(), DynamicPersonaSection(template=agent_prompt), MarkdownFormatting()]
+                agent_sections = [EnvironmentInfoSection(), AgentInstructionSection(), MarkdownFormatting()]
 
             chat_params: Dict[str, Any] = {
                 "user_id": self.chat_session.user_id,
