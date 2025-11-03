@@ -1,47 +1,34 @@
-import threading
+import traceback
+from copy import copy
+from typing import Any, Dict, List, Optional, cast,  Callable
 
-from datetime import datetime
-from functools import partial
-from typing import Any, Dict, List, Optional, cast, Tuple, Literal
-
+from agent_c.chat import ChatSessionManager
+from agent_c.models import ChatSession
+from agent_c.prompting import EnvironmentInfoSection
+from agent_c.prompting.basic_sections.agent_instruction import AgentInstructionSection
 from agent_c.prompting.prompt_section import PromptSection
 from agent_c.config.model_config_loader import ModelConfigurationLoader
 from agent_c.config.agent_config_loader import AgentConfigLoader
 from agent_c.models.events import SessionEvent
-from agent_c.models.events.chat import  SubsessionEndedEvent, SubsessionStartedEvent
-from agent_c.util.slugs import MnemonicSlugs
+from agent_c.models.events.chat import SubsessionEndedEvent, SubsessionStartedEvent, HistoryDeltaEvent, HistoryEvent
 from agent_c.toolsets.tool_set import Toolset
-from agent_c.models.agent_config import AgentConfiguration
-from agent_c_tools.tools.agent_assist.expiring_session_cache import AsyncExpiringCache
-from agent_c_tools.tools.think.prompt import ThinkSection
 from agent_c.prompting.prompt_builder import PromptBuilder
+from agent_c_tools.tools.think.prompt import ThinkSection
 from agent_c_tools.tools.workspace.tool import WorkspaceTools
-from agent_c.agents.gpt import BaseAgent, GPTChatAgent, AzureGPTChatAgent
-from agent_c.agents.claude import ClaudeChatAgent, ClaudeBedrockChatAgent
-from agent_c.prompting.basic_sections.persona import DynamicPersonaSection
-from agent_c_tools.tools.agent_assist.prompt import AssistantBehaviorSection
-
 
 class AgentAssistToolBase(Toolset):
-    __vendor_agent_map = {
-        "azure_openai": AzureGPTChatAgent,
-        "openai": GPTChatAgent,
-        "claude": ClaudeChatAgent,
-        "claude_aws": ClaudeBedrockChatAgent
-    }
-
-    def __init__(self, **kwargs: Any):
+    def __init__(self, agent_config_loader: AgentConfigLoader, chat_session_manager: ChatSessionManager, model_config_loader: ModelConfigurationLoader, runtime_factory_with_tools: Callable, behavior_section: PromptSection, **kwargs: Any):
         if not 'name' in kwargs:
             kwargs['name'] = 'aa'
         super().__init__( **kwargs)
-        self.agent_loader = AgentConfigLoader()
-        self.model_config_loader = ModelConfigurationLoader()
-        self.session_cache = AsyncExpiringCache(default_ttl=kwargs.get('agent_session_ttl', 300))
-        self.model_configs: Dict[str, Any] = self.model_config_loader.flattened_config()
-        self.runtime_cache: Dict[str, BaseAgent] = {}
-        self._model_name = kwargs.get('agent_assist_model_name', 'claude-3-7-sonnet-latest')
-        self.persona_cache: Dict[str, AgentConfiguration] = {}
+        self.agent_loader = agent_config_loader
+        self.chat_session_manager = chat_session_manager
+        self.runtime_for_agent = runtime_factory_with_tools
+        self.model_config_loader = model_config_loader
+        self._model_name = kwargs.get('agent_assist_model_name', 'claude-sonnet-4-20250514')
         self.workspace_tool: Optional[WorkspaceTools] = None
+        self.behavior_section: PromptSection = behavior_section
+
 
     async def _raise_event(self, event: SessionEvent, streaming_callback):
         if streaming_callback:
@@ -54,238 +41,125 @@ class AgentAssistToolBase(Toolset):
     async def _raise_subsession_end(self, event: SubsessionEndedEvent, streaming_callback):
         await self._raise_event(event, streaming_callback)
 
-    async def _streaming_callback_for_subagent(self,  parent_streaming_callback, parent_session_id, event: SessionEvent):
-        if event.type not in [ 'history_delta', 'history'] and parent_streaming_callback is not None:
-            await parent_streaming_callback(event)
+    @staticmethod
+    def streaming_callback_for_subsession(parent_streaming_callback, sub_session: ChatSession):
+        async def callback_handler(event: SessionEvent):
+            if event.type not in [ 'history_delta', 'history'] and parent_streaming_callback is not None:
+                await parent_streaming_callback(event)
+
+            if event.session_id != sub_session.session_id:
+                return
+
+            if event.type == 'history_delta':
+                event: HistoryDeltaEvent = cast(HistoryDeltaEvent, event)
+                sub_session.messages.extend(event.messages)
+            elif event.type == 'history':
+                event: HistoryEvent = cast(HistoryEvent, event)
+                sub_session.messages = event.messages
+
+        return callback_handler
 
     async def post_init(self):
         self.workspace_tool = cast(WorkspaceTools, self.tool_chest.available_tools.get('WorkspaceTools'))
 
-    async def runtime_for_agent(self, agent_config: AgentConfiguration):
-        if agent_config.name in self.runtime_cache:
-            return self.runtime_cache[agent_config.name]
+    def _build_chat_params(self, user_message: str, chat_session: ChatSession, tool_context: Dict[str, Any], prompt_metadata: Dict[str, Any], agent_sections: List) -> Dict[str, Any]:
+        if not agent_sections:
+            if "ThinkTools" in chat_session.agent_config.tools:
+                agent_sections = [ThinkSection(), self.behavior_section, AgentInstructionSection(), EnvironmentInfoSection()]
+            else:
+                agent_sections = [self.behavior_section, AgentInstructionSection(), EnvironmentInfoSection()]
+
+        return {
+            "user_id": chat_session.user_id,
+            "user_message": user_message,
+            "chat_session": chat_session,
+            "tool_chest": self.tool_chest,
+            "prompt_metadata": prompt_metadata,
+            "client_wants_cancel": tool_context['client_wants_cancel'],
+            "streaming_callback": tool_context['streaming_callback'],
+            'tool_context': tool_context,
+            'prompt_builder': PromptBuilder(self, self, sections=agent_sections),
+        }
+
+    async def _agent_chat(self, tool_context: Dict[str, Any], user_message: str, sub_session_type: str, with_agent_key: Optional[str] = None, agent_session_id: Optional[str] = None, one_shot: bool = False, session_name: Optional[str] = None, process_context: Optional[str] = "", sections: Optional[List[PromptSection]] = None):
+        parent_chat_session: ChatSession = tool_context['chat_session']
+        agent_session: Optional[ChatSession] = None
+        if with_agent_key is None:
+            new_agent_config = parent_chat_session.agent_config
         else:
-            self.runtime_cache[agent_config.name] = await self._runtime_for_agent(agent_config)
-            return self.runtime_cache[agent_config.name]
+            new_agent_config = await self.agent_loader.duplicate(with_agent_key)
 
-    async def _runtime_for_agent(self, agent_config: AgentConfiguration) -> BaseAgent:
-        model_config = self.model_configs[agent_config.model_id]
-        runtime_cls = self.__vendor_agent_map[model_config["vendor"]]
+        if agent_session_id and not one_shot:
+            agent_session = await self.chat_session_manager.get_session(agent_session_id, parent_chat_session.user_session_id)
 
-        auth_info = agent_config.agent_params.auth.model_dump() if agent_config.agent_params.auth is not None else  {}
-        client = runtime_cls.client(**auth_info)
-        await self.tool_chest.activate_toolset(agent_config.tools)
+        if agent_session is None:
+            agent_session = parent_chat_session.new_subsession(sub_session_type, new_agent_config, new_session_name=session_name)
 
-        return runtime_cls(model_name=model_config["id"], client=client)
+        prompt_metadata = copy(tool_context['prompt_metadata'])
+        prompt_metadata = prompt_metadata | agent_session.metadata | { "active_agent": agent_session.agent_config,
+                                                                       "agent_long_name": agent_session.agent_config.name,
+                                                                       "agent_name": agent_session.agent_config.short_name,
+                                                                       "agent_key": agent_session.agent_config.key,
+                                                                       "chat_session": agent_session,
+                                                                       "process_context": process_context}
 
-    async def __chat_params(self,
-                            agent: AgentConfiguration,
-                            agent_runtime: BaseAgent,
-                            agent_session_id: str,
-                            parent_session_id: str,
-                            user_session_id: str,
-                            parent_tool_context: Dict[str, any],
-                            client_wants_cancel: threading.Event,  **opts) -> Dict[str, Any]:
+        new_tool_context = copy(tool_context)
+        new_tool_context['chat_session'] = agent_session
+        new_tool_context['prompt_metadata'] = prompt_metadata
+        new_tool_context['parent_session_id'] = parent_chat_session.session_id
+        new_tool_context['streaming_callback'] = self.streaming_callback_for_subsession(tool_context['streaming_callback'], agent_session)
+
+        chat_params = self._build_chat_params(user_message, agent_session, new_tool_context, prompt_metadata, sections)
+
+        agent_runtime = await self.runtime_for_agent(agent_session.agent_config)
+
         tool_params = {}
-        parent_streaming_callback = parent_tool_context['streaming_callback']
-        tool_context = parent_tool_context.copy()
+        if len(agent_session.agent_config.tools):
+            await self.tool_chest.activate_toolset(agent_session.agent_config.tools)
+            tool_params = self.tool_chest.get_inference_data(agent_session.agent_config.tools, agent_runtime.tool_format)
+            tool_params['schemas'] = agent_session.agent_config.filter_allowed_tools(tool_params['schemas'])
+            tool_params["toolsets"] = agent_session.agent_config.tools
 
-        tool_context['active_agent'] = agent
-        tool_context['client_wants_cancel'] = client_wants_cancel
-        tool_context['streaming_callback'] = parent_streaming_callback
-        tool_context["session_id"] = agent_session_id
-        tool_context["parent_session_id"] =  parent_session_id
-        tool_context["user_session_id"] =  user_session_id
+        full_params = chat_params | tool_params
 
-        prompt_metadata = await self.__build_prompt_metadata(agent, user_session_id, **opts)
+        chat_type = "one-shot" if one_shot else "chat"
 
-        self.sections: List[PromptSection] = [ThinkSection(), AssistantBehaviorSection(), DynamicPersonaSection(template=agent.persona)]
+        await tool_context['bridge'].send_system_message(f"{sub_session_type.title()} {chat_type} interaction started by {parent_chat_session.agent_config.key} with {new_agent_config.key}.", "info")
 
-        chat_params = {"prompt_metadata": prompt_metadata, "output_format": 'raw',
-                       "streaming_callback": partial(self._streaming_callback_for_subagent, parent_streaming_callback, user_session_id),
-                       "client_wants_cancel": client_wants_cancel, "tool_chest": self.tool_chest,
-                       "prompt_builder": PromptBuilder(parent_tool_context['bridge'], parent_tool_context['bridge'], sections=self.sections),
-                       "session_id": agent_session_id, "parent_session_id": parent_session_id,
-                       "user_session_id": user_session_id, 'tool_context': tool_context
-                       }
+        await self._raise_event(SubsessionStartedEvent(session_id=agent_session.session_id,
+                                                       user_session_id=parent_chat_session.user_session_id,
+                                                       parent_session_id=parent_chat_session.session_id,
+                                                       sub_agent_type=sub_session_type,
+                                                       sub_session_type="oneshot" if one_shot else "chat",
+                                                       prime_agent_key=parent_chat_session.agent_config.key,
+                                                       sub_agent_key=new_agent_config.key),tool_context['streaming_callback'])
 
-        if len(agent.tools):
-            await self.tool_chest.activate_toolset(agent.tools)
-            tool_params = self.tool_chest.get_inference_data(agent.tools, agent_runtime.tool_format)
-            tool_params["toolsets"] = agent.tools
+        end_event = SubsessionEndedEvent(session_id=agent_session.session_id,
+                                         user_session_id=parent_chat_session.user_session_id,
+                                         parent_session_id=parent_chat_session.session_id)
 
-        agent_params = agent.agent_params.model_dump(exclude_none=True)
-        if "model_name" not in agent_params:
-            agent_params["model_name"] = agent.model_id
 
-        return chat_params | tool_params | agent_params
-
-    @staticmethod
-    async def __build_prompt_metadata(agent_config: AgentConfiguration, user_session_id: Optional[str] = None, **opts) -> Dict[str, Any]:
-        agent_props = agent_config.prompt_metadata if agent_config.prompt_metadata else {}
-        agent_session_id = opts.get('agent_session_id', MnemonicSlugs.generate_id_slug(2))
-        parent_session_id = opts.get('parent_session_id', None)
-        return {"session_id": agent_session_id, "persona_prompt": agent_config.persona,
-                "agent_config": agent_config, "user_session_id": user_session_id, "parent_session_id": parent_session_id,
-                "timestamp": datetime.now().isoformat(),
-                "agent_name": agent_config.short_name,
-                "agent_long_name": agent_config.name,
-                "agent_key": agent_config.key} | agent_props | opts
-
-    async def agent_oneshot(self,
-                            user_message: str,
-                            agent: AgentConfiguration,
-                            parent_session_id: str,
-                            user_session_id: str,
-                            parent_tool_context: Dict[str, Any],
-                            agent_session_id: Optional[str] = None,
-                            prime_agent_key: Optional[str] = None,
-                            sub_agent_type: Literal["clone", "team", "assist", "tool"] = "assist",
-                            **additional_metadata) -> Optional[List[Dict[str, Any]]]:
-
-        self.logger.info(f"Running one-shot with persona: {agent.key}, user session: {user_session_id}")
-        agent_runtime = await self.runtime_for_agent(agent)
-
-        if agent_session_id is None:
-            agent_session_id =  f"oneshot-{MnemonicSlugs.generate_slug(2)}"
-
-        chat_params = await self.__chat_params(agent,
-                                               agent_runtime,
-                                               agent_session_id,
-                                               parent_session_id,
-                                               user_session_id,
-                                               parent_tool_context,
-                                               sub_session_type="chat",
-                                               sub_agent_type=sub_agent_type,
-                                               prime_agent_key=prime_agent_key,
-                                               **additional_metadata)
         try:
-            await self._raise_subsession_start(SubsessionStartedEvent(session_id=agent_session_id,
-                                                                      user_session_id=user_session_id,
-                                                                      parent_session_id=user_session_id,
-                                                                      sub_session_type="oneshot",
-                                                                      sub_agent_type=sub_agent_type,
-                                                                      prime_agent_key=prime_agent_key,
-                                                                      sub_agent_key=agent.key,
-                                                                      role="system"),
-                                               chat_params['streaming_callback'])
-            messages = await agent_runtime.one_shot(user_message=user_message, **chat_params)
-
-            await self._raise_subsession_end(SubsessionEndedEvent(session_id=agent_session_id, user_session_id=user_session_id,
-                                                                  parent_session_id=user_session_id, role="system"),
-                                             chat_params['streaming_callback'])
-
-            return messages
+            await agent_runtime.chat(**full_params)
         except Exception as e:
-            self.logger.exception(f"Error during one-shot with persona {agent.name}: {e}", exc_info=True)
-            await self._raise_subsession_end(SubsessionEndedEvent(session_id=agent_session_id, user_session_id=user_session_id,
-                                                                  parent_session_id=user_session_id, role="system"),
-                                             chat_params['streaming_callback'])
+            error_type = type(e).__name__
+            error_traceback = traceback.format_exc()
+            self.logger.error(f"Error in agent_runtime.chat: {error_type}: {str(e)}\n{error_traceback}")
+            await tool_context['bridge'].send_error(f"Error in agent_runtime.chat: {error_type}: {str(e)}\n{error_traceback}")
+            await tool_context['bridge'].send_system_message(f"{sub_session_type.title()} {chat_type} interaction between {parent_chat_session.agent_config.key} with {new_agent_config.key} FAILED!.", "error")
+            await self._raise_event(end_event, tool_context['streaming_callback'])
             return None
 
-    async def _new_agent_session(self, agent: AgentConfiguration, user_session_id: str, agent_session_id: str) -> Dict[str, Any]:
-        metadata = {'persona_name': agent.name}
-        session = {'user_session_id': user_session_id, 'messages': [], 'metadata': metadata,
-                   'created_at': datetime.now(), 'agent_key': agent.key, 'session_id': agent_session_id}
+        await tool_context['bridge'].send_system_message(f"{sub_session_type.title()} {chat_type} interaction between {parent_chat_session.agent_config.key} with {new_agent_config.key} complete.", "info")
+        await self._raise_event(end_event, tool_context['streaming_callback'])
 
-        await self.session_cache.set(agent_session_id, session)
-        return  session
+        if not one_shot:
+            try:
+                await self.chat_session_manager.flush_session(agent_session)
+            except Exception as e:
+                error_type = type(e).__name__
+                error_traceback = traceback.format_exc()
+                self.logger.error(f"Error flushing session manager: {error_type}: {str(e)}\n{error_traceback}")
+                await tool_context['bridge'].send_error(f"Error flushing session manager: {error_type}: {str(e)}\n{error_traceback}")
 
-    async def agent_chat(self,
-                         user_message: str,
-                         agent: AgentConfiguration,
-                         parent_session_id: str,
-                         user_session_id: str,
-                         tool_context: Dict[str, Any],
-                         agent_session_id: Optional[str] = None,
-                         prime_agent_key: Optional[str] = None,
-                         sub_agent_type: Literal["clone", "team", "assist", "tool"] = "assist",
-                         **additional_metadata) -> Tuple[str, List[Dict[str, Any]]]:
-        """
-        Chat with a persona, maintaining conversation history.
-        """
-        self.logger.info(f"Running chat with persona: {agent.name}, user session: {user_session_id}")
-        agent_runtime = await self.runtime_for_agent(agent)
-
-
-        if agent_session_id is None:
-            agent_session_id = MnemonicSlugs.generate_slug(2)
-
-        session = self.session_cache.get(agent_session_id)
-        if session is None:
-            session = await self._new_agent_session(agent, user_session_id, agent_session_id=agent_session_id)
-
-
-        chat_params = await self.__chat_params(agent,
-                                               agent_runtime,
-                                               agent_session_id,
-                                               parent_session_id,
-                                               user_session_id,
-                                               tool_context,
-                                               sub_session_type="chat",
-                                               sub_agent_type=sub_agent_type,
-                                               prime_agent_key=prime_agent_key,
-                                               sub_agent_key=agent.key,
-                                               **additional_metadata)
-
-        chat_params['messages'] = session['messages']
-
-        try:
-            await self._raise_subsession_start(SubsessionStartedEvent(session_id=agent_session_id,
-                                                                      user_session_id=user_session_id,
-                                                                      parent_session_id=user_session_id,
-                                                                      sub_session_type="chat",
-                                                                      sub_agent_type=sub_agent_type,
-                                                                      prime_agent_key=prime_agent_key,
-                                                                      sub_agent_key=agent.key,
-                                                                      role="system"),
-                                                chat_params['streaming_callback'])
-
-            messages = await agent_runtime.chat(user_message=user_message, **chat_params)
-            if messages is not None:
-                session['messages'] = messages
-                await self.session_cache.set(agent_session_id, session)
-
-        except Exception as e:
-            self.logger.exception(f"Error during chat with persona {agent.name}: {e}", exc_info=True)
-            await self._raise_subsession_end(SubsessionEndedEvent(session_id=agent_session_id, user_session_id=user_session_id,
-                                                                  parent_session_id=user_session_id, role="system"),
-                                             chat_params['streaming_callback'])
-
-            return agent_session_id, [{'role': 'error', 'content': str(e)}]
-
-        await self._raise_subsession_end(SubsessionEndedEvent(session_id=agent_session_id, user_session_id=user_session_id,
-                                                              parent_session_id=user_session_id, role="system"),
-                                         chat_params['streaming_callback'])
-
-        if messages is None or len(messages) == 0:
-            self.logger.error(f"No messages returned from chat with persona {agent.name}.")
-            return agent_session_id, [{'role': 'error', 'content': "No response from agent."}]
-
-        return agent_session_id, messages
-
-    def get_session_info(self, agent_session_id: str) -> Optional[Dict[str, Any]]:
-        return self.session_cache.get(agent_session_id)
-
-    def list_active_sessions(self, user_session_id: Optional[str] = None) -> List[Dict[str, Any]]:
-        """List all active sessions."""
-        active_ids = self.session_cache.list_active()
-        sessions = []
-
-        for agent_session_id in active_ids:
-            session = self.session_cache.get(agent_session_id)
-            if session:  # Just in case it expired between list and get
-                if session['user_session_id'] == user_session_id or user_session_id is None:
-                    sessions.append({
-                        'agent_session_id': agent_session_id,
-                        'user_session_id': session['user_session_id'],
-                        'created_at': session.get('created_at'),
-                        'last_activity': session.get('last_activity', session.get('created_at')),
-                        'message_count': len(session.get('messages', [])),
-                        'agent_key': session.get('agent_key'),
-                        'metadata': session.get('metadata', {}),
-                        'messages': session.get('messages', []),
-                    })
-
-        return sessions
-
+        return agent_session
