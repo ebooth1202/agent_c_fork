@@ -176,7 +176,7 @@ class RealtimeSessionManager:
 
         self._locks[ui_session_id] = asyncio.Lock()
 
-        runtime_cache_entry = await self.create_user_runtime_cache_entry(user.user_id)
+        runtime_cache_entry = await self.create_user_runtime_cache_entry(user)
 
         async with self._locks[ui_session_id]:
             agent_bridge = RealtimeBridge(self, user, ui_session_id, self.chat_session_manager, runtime_cache_entry)
@@ -275,18 +275,18 @@ class RealtimeSessionManager:
         return True
 
 
-    async def create_user_runtime_cache_entry(self, user_id: str, hotload_toolsets: Optional[Union[str, List[str]]] = None) -> UserRuntimeCacheEntry:
+    async def create_user_runtime_cache_entry(self, user: ChatUser, hotload_toolsets: Optional[Union[str, List[str]]] = None) -> UserRuntimeCacheEntry:
         """
         Create or retrieve a runtime cache entry for a user.
 
         Args:
-            user_id (str): The user ID to create the cache entry for
+            user (ChatUser): The user for whom to create the cache entry
             hotload_toolsets (Optional[Union[str, List[str]]]): Toolsets to hotload; if None, defaults are used
         Returns:
             UserRuntimeCacheEntry: The created or existing cache entry
         """
-        if user_id in self.user_runtime_cache:
-            return self.user_runtime_cache[user_id]
+        if user.user_id in self.user_runtime_cache:
+            return self.user_runtime_cache[user.user_id]
 
         if hotload_toolsets is None:
             hotload_toolsets = os.environ.get("HOTLOAD_TOOLSETS", DEFAULT_TOOLSETS)
@@ -295,26 +295,34 @@ class RealtimeSessionManager:
         if isinstance(hotload_toolsets, str):
             hotload_toolsets = [ts.strip() for ts in hotload_toolsets.split(",")]
 
-        self.user_workspaces[user_id] = self._init__user_workspaces(user_id)
+        self.user_workspaces[user.user_id] = self._init__user_workspaces(user.user_id)
         tool_cache = ToolCache(cache_dir=self.tool_cache_dir)
 
         tool_opts = {
             'tool_cache': tool_cache,
-            'session_manager': self.chat_session_manager,
-            'workspaces': self.user_workspaces[user_id],
-            'model_configs': self.model_config_loader.get_cached_config()
+            'ui_session_manager': self,
+            'config_path': locate_config_path(),
+            'workspaces': self.user_workspaces[user.user_id],
+            'model_configs': self.model_config_loader.get_cached_config(),
+            'agent_config_loader': self.agent_config_loader,
+            'model_config_loader': self.model_config_loader,
+            'chat_session_manager': self.chat_session_manager,
+            'chat_user': user
         }
 
         tool_chest = ToolChest(tool_opts)
-        await tool_chest.activate_toolset(hotload_toolsets)
-
         cache_entry = UserRuntimeCacheEntry(
-            user_id=user_id,
+            user=user,
             tool_chest=tool_chest,
             tool_cache=tool_cache,
             model_configs=self.model_configs,
-            workspaces=self.user_workspaces[user_id]
+            workspaces=self.user_workspaces[user.user_id]
         )
 
-        self.user_runtime_cache[user_id] = cache_entry
+        tool_chest.tool_opts['runtime_factory'] = cache_entry.runtime_for_agent
+        tool_chest.tool_opts['runtime_factory_with_tools'] = cache_entry.runtime_and_tools_for_agent
+
+        await tool_chest.activate_toolset(hotload_toolsets)
+
+        self.user_runtime_cache[user.user_id] = cache_entry
         return cache_entry

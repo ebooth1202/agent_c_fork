@@ -3,7 +3,7 @@ from typing import Dict, Any, List
 from agent_c_tools.tools.workspace.base import BaseWorkspace
 from pydantic import Field
 
-from agent_c.models import BaseModel
+from agent_c.models import BaseModel, ChatUser
 from agent_c.toolsets import ToolChest, ToolCache
 from agent_c.agents import ClaudeChatAgent, BaseAgent
 from agent_c.agents.claude import ClaudeBedrockChatAgent
@@ -20,7 +20,7 @@ class UserRuntimeCacheEntry(BaseModel):
         "bedrock": ClaudeBedrockChatAgent
     }
 
-    user_id: str = Field(..., description="The user ID associated with the cache entry")
+    user: ChatUser = Field(..., description="The user ID associated with the cache entry")
     tool_chest: ToolChest = Field(..., description="The tool chest instance for the user")
     tool_cache: ToolCache = Field(..., description="The tool cache instance for the user")
     model_configs: Dict[str, Any] = Field(..., description="The model configurations available to the user")
@@ -33,6 +33,11 @@ class UserRuntimeCacheEntry(BaseModel):
         else:
             self.runtime_cache[agent_config.model_id] = self._runtime_for_agent(agent_config)
             return self.runtime_cache[agent_config.model_id]
+
+    async def runtime_and_tools_for_agent(self, agent_config: CurrentAgentConfiguration):
+        runtime = self.runtime_for_agent(agent_config)
+        await self.tool_chest.activate_toolset(agent_config.tools)
+        return runtime
 
 
     def _runtime_for_agent(self, agent_config: CurrentAgentConfiguration) -> BaseAgent:
