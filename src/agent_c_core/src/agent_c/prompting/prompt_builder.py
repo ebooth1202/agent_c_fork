@@ -180,7 +180,7 @@ class PromptBuilder:
         template_vars = self._get_template_variables(template)
         for var in template_vars:
             if var.startswith("block_") or var.startswith("blocks_") and var not in data:
-                val = await self.block_loader.get_block(var)
+                val = await self.block_loader.get_block(var, data['chat_session'])
 
                 if val is not None:
                     data[var] = val

@@ -921,8 +921,8 @@ class RealtimeBridge(ClientEventHandler):
                 "env_name": os.getenv('ENV_NAME', 'development')
                 }
 
-    def get_active_workspace(self) -> Optional[BaseWorkspace]:
-        workspace_name = self.chat_session.metadata.get('active_workspace', None)
+    def get_active_workspace(self, chat_session) -> Optional[BaseWorkspace]:
+        workspace_name = chat_session.metadata.get('active_workspace', None)
         if workspace_name is None:
             return None
 
@@ -933,8 +933,8 @@ class RealtimeBridge(ClientEventHandler):
 
         return None
 
-    async def get_block(self, block_key: str) -> Optional[str]:
-        workspace = self.get_active_workspace()
+    async def get_block(self, block_key: str, chat_session) -> Optional[str]:
+        workspace = self.get_active_workspace(chat_session)
         if workspace is not None:
             block = await workspace.get_block(block_key)
             if block is not None:
