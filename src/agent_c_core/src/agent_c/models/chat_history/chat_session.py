@@ -55,7 +55,7 @@ class ChatSession(UpdatableModel):
     token_count: int = Field(0, description="The number of tokens used in the session")
     context_window_size: int = Field(0, description="The number of tokens in the context window")
     session_name: Optional[str] = Field(None, description="The name of the session, if any")
-    deleted_at: datetime= Field(None, description="Timestamp when the session was deleted")
+    deleted_at: Optional[datetime] = Field(None, description="Timestamp when the session was deleted")
     user_id: Optional[str] = Field("admin", description="The user ID associated with the session")
     metadata: Optional[Dict[str, Any]] = Field(default_factory=dict, description="Metadata associated with the session")
     messages: List[dict[str, Any]] = Field(default_factory=list, description="List of messages in the session")
@@ -218,7 +218,10 @@ class ChatSession(UpdatableModel):
         return self.__chat_user
 
     @field_serializer('deleted_at')
-    def serialize_datetime(self, dt: datetime) -> str:
+    def serialize_datetime(self, dt: datetime) -> Optional[str]:
+        if dt is None:
+            return None
+
         return dt.isoformat()
 
     @field_validator('deleted_at', mode='before')
