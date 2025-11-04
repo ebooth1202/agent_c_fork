@@ -235,9 +235,7 @@ class ToolChest:
             Any: The result of the function call.
         """
         try:
-            full_args = copy.deepcopy(function_args)
-            full_args['tool_context'] = tool_context
-            return await self._execute_tool_call(function_id, full_args)
+            return await self._execute_tool_call(function_id, tool_context, function_args)
         except Exception as e:
             self.logger.exception(f"Failed calling {function_id}. {e}", stacklevel=2)
             await tool_context['bridge'].send_system_message(f"# CRITICAL ERROR\n\nFailed calling {function_id}.\n{e}\n", "error")
@@ -280,10 +278,9 @@ class ToolChest:
                 }
                 
             try:
-
-                full_args = copy.deepcopy(args)
-                full_args['tool_context'] = tool_context
-                function_response = await self._execute_tool_call(fn, full_args)
+                args['tool_context'] = tool_context
+                function_response = await self._execute_tool_call(fn, args)
+                args.pop('tool_context', None)
                 
                 if format_type == "claude":
                     call_resp = {
@@ -333,7 +330,7 @@ class ToolChest:
                 {'role': 'assistant', 'tool_calls': list(ai_calls), 'content': ''}
             ] + list(results)
             
-    async def _execute_tool_call(self, function_id: str, function_args: Dict) -> Any:
+    async def _execute_tool_call(self, function_id: str, function_args: Dict[str, Any]) -> Any:
         """
         Execute a single tool call.
         This method is similar to BaseAgent._call_function but lives in ToolChest.
