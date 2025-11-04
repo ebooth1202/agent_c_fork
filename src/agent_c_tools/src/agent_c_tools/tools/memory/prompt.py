@@ -7,7 +7,7 @@ if TYPE_CHECKING:
 
 class MemorySection(PromptSection):
     def __init__(self, **data: Any):
-        TEMPLATE = ("This section displays memory information you have stored for the current session and user. \n"
+        TEMPLATE = ("This section displays memory non-biographic information you have stored for the current session and user. \n"
                     "Use `memory_store` to update this information, either by user request or when you have a need to store something outside of the chat log.\n"
                     "The data has have been converted to YAML below for readability\n\n"
                     "### Memory data (Session):\n"

@@ -11,7 +11,7 @@ class UserBioSection(PromptSection):
     def __init__(self, **data: Any):
         TEMPLATE = ("This section provides information about the user that you can use to customize your responses.\n"
                     "It includes information from the user database as well as any biodata you have recorded about the user.\n"
-                    "\n### System provided data (User)\n- Username: ${user_username}\n- First Name: ${user_first_name}\n- Last Name: ${user_last_name}\n- Email: ${user_email}\n\n"
+                    "\n### System provided data (Use `user_update_info` to change)\n- Username: ${user_username}\n- First Name: ${user_first_name}\n- Last Name: ${user_last_name}\n- Email: ${user_email}\n\n"
                     "${user_additional_bio_data}")
         data['template'] = data.get('template', TEMPLATE)
         super().__init__(required=True, name="User Information", render_section_header=True, **data)
@@ -19,7 +19,7 @@ class UserBioSection(PromptSection):
     @property_bag_item
     async def user_additional_bio_data(self, data: Dict[str, Any]) -> str:
         user: 'ChatUser' = data.get('chat_user')
-        header = "\n### Additional User Bio Data\n"
+        header = "\n### Additional User Bio Data (Use `user_set_user_bio_data` to change)\n"
         if len(user.biodata.keys()) == 0:
             return header + "No additional bio data saved.\n"
 
