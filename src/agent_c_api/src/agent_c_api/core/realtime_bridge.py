@@ -190,10 +190,19 @@ class RealtimeBridge(ClientEventHandler):
     async def flush_session(self, touch: bool = True, chat_session: Optional[ChatSession] = None) -> None:
         """Flush the current chat session to persistent storage"""
         chat_session = chat_session or self.chat_session
-        if chat_session:
-            await self.chat_session_manager.flush_session(chat_session, touch)
-            if touch:
-                await self.send_to_all_user_sessions(ChatSessionAddedEvent(chat_session=chat_session.as_index_entry()))
+        try:
+            if chat_session:
+                await self.chat_session_manager.flush_session(chat_session, touch)
+                if touch and not chat_session.is_subsession:
+                    await self.send_to_all_user_sessions(ChatSessionAddedEvent(chat_session=chat_session.as_index_entry()))
+        except Exception as e:
+            self.logger.error(f"Failed to flush chat session {chat_session.session_id}: {e}\n{traceback.format_exc()}")
+
+        try:
+            if self.chat_user.dirty:
+                UserLoader.instance().save_user(self.chat_user)
+        except Exception as e:
+            self.logger.error(f"Failed to save chat user {self.chat_user.user_id}: {e}\n{traceback.format_exc()}")
 
     async def send_tool_error(self, tool_name: str, error: str) -> None:
         """Report a tool error to the client"""
@@ -1046,6 +1055,7 @@ class RealtimeBridge(ClientEventHandler):
             chat_params: Dict[str, Any] = {
                 "user_id": self.chat_session.user_id,
                 "chat_session": self.chat_session,
+                "messages": self.chat_session.messages,
                 "tool_chest": self.tool_chest,
                 "user_message": user_message,
                 "prompt_metadata": prompt_metadata,

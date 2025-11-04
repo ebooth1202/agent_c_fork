@@ -75,6 +75,7 @@ class AgentAssistToolBase(Toolset):
             "user_id": chat_session.user_id,
             "user_message": user_message,
             "chat_session": chat_session,
+            "messages": chat_session.messages,
             "tool_chest": self.tool_chest,
             "prompt_metadata": prompt_metadata,
             "client_wants_cancel": tool_context['client_wants_cancel'],
