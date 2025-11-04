@@ -17,7 +17,7 @@ from agent_c_tools.tools.think.prompt import ThinkSection
 from agent_c_tools.tools.workspace.tool import WorkspaceTools
 
 class AgentAssistToolBase(Toolset):
-    def __init__(self, agent_config_loader: AgentConfigLoader, chat_session_manager: ChatSessionManager, model_config_loader: ModelConfigurationLoader, runtime_factory_with_tools: Callable, behavior_section: PromptSection, message_prefix: str, **kwargs: Any):
+    def __init__(self, agent_config_loader: AgentConfigLoader, chat_session_manager: ChatSessionManager, model_config_loader: ModelConfigurationLoader, runtime_factory_with_tools: Callable, behavior_section: PromptSection, message_prefix: str, delegation_type: str, **kwargs: Any):
         if not 'name' in kwargs:
             kwargs['name'] = 'aa'
         super().__init__( **kwargs)
@@ -25,10 +25,11 @@ class AgentAssistToolBase(Toolset):
         self.chat_session_manager = chat_session_manager
         self.runtime_for_agent = runtime_factory_with_tools
         self.model_config_loader = model_config_loader
-        self._model_name = kwargs.get('agent_assist_model_name', 'claude-sonnet-4-20250514')
+        self._model_name = kwargs.get('agent_assist_model_name', 'claude-sonnet-4-5')
         self.workspace_tool: Optional[WorkspaceTools] = None
         self.behavior_section: PromptSection = behavior_section
         self.message_prefix = message_prefix
+        self.delegation_type = delegation_type
 
 
     async def _raise_event(self, event: SessionEvent, streaming_callback):
@@ -82,19 +83,23 @@ class AgentAssistToolBase(Toolset):
             'prompt_builder': PromptBuilder(self, self, sections=agent_sections),
         }
 
-    async def _agent_chat(self, tool_context: Dict[str, Any], user_message: str, sub_session_type: str, with_agent_key: Optional[str] = None, agent_session_id: Optional[str] = None, one_shot: bool = False, session_name: Optional[str] = None, process_context: Optional[str] = "", sections: Optional[List[PromptSection]] = None):
+    async def _agent_chat(self, tool_context: Dict[str, Any], user_message: str, with_agent_key: Optional[str] = None, agent_session_id: Optional[str] = None, one_shot: bool = False, session_name: Optional[str] = None, process_context: Optional[str] = "", sections: Optional[List[PromptSection]] = None):
         parent_chat_session: ChatSession = tool_context['chat_session']
         agent_session: Optional[ChatSession] = None
-        if with_agent_key is None:
-            new_agent_config = parent_chat_session.agent_config
-        else:
-            new_agent_config = await self.agent_loader.duplicate(with_agent_key)
 
         if agent_session_id and not one_shot:
             agent_session = await self.chat_session_manager.get_session(agent_session_id, parent_chat_session.user_session_id)
+            if process_context is None or process_context.strip() == "":
+                process_context = agent_session.metadata.get('process_context', '')
 
         if agent_session is None:
-            agent_session = parent_chat_session.new_subsession(sub_session_type, new_agent_config, new_session_name=session_name)
+            if with_agent_key is None:
+                new_agent_config = self.agent_loader.copy_agent(parent_chat_session.agent_config)
+            else:
+                new_agent_config = self.agent_loader.duplicate(with_agent_key)
+
+            agent_session = parent_chat_session.new_subsession(self.delegation_type, new_agent_config, new_session_name=session_name)
+            agent_session.metadata['process_context'] = process_context
 
         prompt_metadata = copy(tool_context['prompt_metadata'])
         prompt_metadata = prompt_metadata | agent_session.metadata | { "active_agent": agent_session.agent_config,
@@ -102,7 +107,8 @@ class AgentAssistToolBase(Toolset):
                                                                        "agent_name": agent_session.agent_config.short_name,
                                                                        "agent_key": agent_session.agent_config.key,
                                                                        "chat_session": agent_session,
-                                                                       "process_context": process_context}
+                                                                       "process_context": process_context,
+                                                                       "delegation_type": self.delegation_type,}
 
         new_tool_context = copy(tool_context)
         new_tool_context['chat_session'] = agent_session
@@ -124,14 +130,14 @@ class AgentAssistToolBase(Toolset):
         full_params = chat_params | tool_params
 
         chat_type = "one-shot" if one_shot else "chat"
-        notification: str = f"{sub_session_type.title()} {chat_type} interaction started by {parent_chat_session.agent_config.key} with {new_agent_config.key}.\n\n"
+        notification: str = f"{self.delegation_type.title()} {chat_type} interaction started by {parent_chat_session.agent_config.key} with {new_agent_config.key}.\n\n"
         summary = f"<details>\n<summary>Click to expand - Context information</summary>\n\n{process_context}\n\n</details>"
         await tool_context['bridge'].send_system_message(f"{notification}{summary}", "info")
 
         await self._raise_event(SubsessionStartedEvent(session_id=agent_session.session_id,
                                                        user_session_id=parent_chat_session.user_session_id,
                                                        parent_session_id=parent_chat_session.session_id,
-                                                       sub_agent_type=sub_session_type,
+                                                       sub_agent_type=self.delegation_type,
                                                        sub_session_type="oneshot" if one_shot else "chat",
                                                        prime_agent_key=parent_chat_session.agent_config.key,
                                                        sub_agent_key=new_agent_config.key),tool_context['streaming_callback'])
@@ -148,11 +154,11 @@ class AgentAssistToolBase(Toolset):
             error_traceback = traceback.format_exc()
             self.logger.error(f"Error in agent_runtime.chat: {error_type}: {str(e)}\n{error_traceback}")
             await tool_context['bridge'].send_error(f"Error in agent_runtime.chat: {error_type}: {str(e)}\n{error_traceback}")
-            await tool_context['bridge'].send_system_message(f"{sub_session_type.title()} {chat_type} interaction between {parent_chat_session.agent_config.key} with {new_agent_config.key} FAILED!.", "error")
+            await tool_context['bridge'].send_system_message(f"{self.delegation_type.title()} {chat_type} interaction between {parent_chat_session.agent_config.key} with {new_agent_config.key} FAILED!.", "error")
             await self._raise_event(end_event, tool_context['streaming_callback'])
             return None
 
-        await tool_context['bridge'].send_system_message(f"{sub_session_type.title()} {chat_type} interaction between {parent_chat_session.agent_config.key} with {new_agent_config.key} complete.", "info")
+        await tool_context['bridge'].send_system_message(f"{self.delegation_type.title()} {chat_type} interaction between {parent_chat_session.agent_config.key} with {new_agent_config.key} complete.", "info")
         await self._raise_event(end_event, tool_context['streaming_callback'])
 
         if not one_shot:
