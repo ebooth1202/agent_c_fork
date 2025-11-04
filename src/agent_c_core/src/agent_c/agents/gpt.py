@@ -128,7 +128,7 @@ class GPTChatAgent(BaseAgent):
 
         return [{"role": "user", "content": contents}]
 
-    async def __interaction_setup(self, **kwargs) -> dict[str, Any]:
+    async def __interaction_setup(self, user_message: str,  **kwargs) -> dict[str, Any]:
         """
         Set up the interaction parameters for the OpenAI API request.
         """
@@ -145,8 +145,8 @@ class GPTChatAgent(BaseAgent):
         voice: Optional[str] = kwargs.get("voice", None)
         tool_chest = kwargs.get("tool_chest", self.tool_chest)
 
-        messages = await self._construct_message_array(system_prompt=sys_prompt, **kwargs)
-        functions: List[Dict[str, Any]] = tool_chest.active_open_ai_schemas
+        messages = await self._construct_message_array(user_message, system_prompt=sys_prompt, **kwargs)
+        functions: List[Dict[str, Any]] = kwargs['schemas']
 
         # Configure completion options based on model type
         if model_name in self.__class__.REASONING_MODELS:

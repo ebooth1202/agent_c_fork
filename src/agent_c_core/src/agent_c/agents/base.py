@@ -316,41 +316,14 @@ class BaseAgent:
         """
         await asyncio.sleep(min(2 * delay, self.max_delay))
 
-    async def _construct_message_array(self, **kwargs) -> List[dict[str, Any]]:
-        """
-        Constructs a message array for LLM interaction, handling various input types.
 
-        This method retrieves messages from session manager if available, and adds
-        the current user message (including any multimodal content) to the array.
-
-        Args:
-            **kwargs: Keyword arguments including:
-                - session_manager (ChatSessionManager): For retrieving session messages
-                - messages (List[Dict[str, Any]]): Pre-existing messages
-                - user_message (str): Text message from user
-                - images (List[ImageInput]): Image inputs
-                - audio (List[AudioInput]): Audio inputs
-                - files (List[FileInput]): File inputs
-
-        Returns:
-            List[dict[str, Any]]: Formatted message array for LLM API
-        """
-        messages: Optional[List[Dict[str, Any]]] = kwargs.get("messages", None)
-        if messages is None:
-            chat_session: Optional[ChatSession] = kwargs.get("chat_session", None)
-            messages = chat_session.messages if chat_session is not None else []
-            kwargs["messages"] = messages
-
-        return await self.__construct_message_array(**kwargs)
-
-
-    async def _generate_multi_modal_user_message(self, user_input: str,  images: List[ImageInput], audio: List[AudioInput], files: List[FileInput]) -> Union[List[dict[str, Any]], None]:
+    async def _generate_multi_modal_user_message(self, user_input: str,  images: List[ImageInput], audio: List[AudioInput], files: List[FileInput]) -> Optional[List[dict[str, Any]]]:
         """
         Subclasses will implement this method to generate a multimodal user message.
         """
         return None
 
-    async def __construct_message_array(self, **kwargs) -> List[dict[str, Any]]:
+    async def _construct_message_array(self, user_message: str, messages: Optional[List[Dict[str, Any]]] = None, **kwargs) -> List[dict[str, Any]]:
         """
        Construct a message using an array of messages.
 
@@ -362,30 +335,26 @@ class BaseAgent:
 
        Returns: Message array as a list.
        """
-        user_message: str = kwargs.get("user_message")
-        messages: Union[List[dict[str, str]], None] = kwargs.get("messages", None)
         sys_prompt: Union[str, None] = kwargs.get("system_prompt", None)
         images: List[ImageInput] = kwargs.get("images") or []
         audio_clips: List[AudioInput] = kwargs.get("audio") or []
         files: List[FileInput] = kwargs.get("files") or []
 
-        message_array: List[dict[str, Any]] = []
+        if messages is None:
+            messages = []
 
         if sys_prompt is not None:
-            if messages is not None and len(messages) > 0 and messages[0]["role"] == self.root_message_role:
+            if len(messages) > 0 and messages[0]["role"] == self.root_message_role:
                 messages[0]["content"] = sys_prompt
             else:
-                message_array.append({"role": self.root_message_role, "content": sys_prompt})
-
-        if messages is not None:
-            message_array += messages
+                messages.append({"role": self.root_message_role, "content": sys_prompt})
 
         if len(images) > 0 or len(audio_clips) > 0 or len(files) > 0:
             multimodal_user_message = await self._generate_multi_modal_user_message(user_message, images, audio_clips, files)
-            message_array += multimodal_user_message
+            messages.extend(multimodal_user_message)
         else:
             msg = {"role": "user", "content": user_message}
-            message_array.append(msg)
+            messages.append(msg)
 
-        return message_array
+        return messages
 

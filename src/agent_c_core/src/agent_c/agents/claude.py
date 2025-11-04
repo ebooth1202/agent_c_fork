@@ -8,8 +8,7 @@ import yaml
 import base64
 import threading
 from enum import Enum, auto
-from typing import Any, List, Union, Dict, Tuple
-
+from typing import Any, List, Union, Dict, Tuple, Optional
 
 from anthropic import AsyncAnthropic, APITimeoutError, Anthropic, RateLimitError, AsyncAnthropicBedrock
 
@@ -120,14 +119,15 @@ class ClaudeChatAgent(BaseAgent):
             }
         return opts
 
-    async def __interaction_setup(self, **kwargs) -> dict[str, Any]:
+    async def __interaction_setup(self, user_message: str, messages: Optional[List[Dict[str, Any]]] = None,  **kwargs) -> dict[str, Any]:
         model_name: str = kwargs.get("model_name", self.model_name)
         if model_name is None:
             raise ValueError('Claude agent is missing a model_name')
 
         callback_opts = self._callback_opts(**kwargs)
-        messages = await self._construct_message_array(**kwargs)
-        await self._raise_user_message(messages[-1], **callback_opts)
+        messages = await self._construct_message_array(user_message, messages, **kwargs)
+        if user_message != 'preview_system_prompt':
+            await self._raise_user_message(messages[-1], **callback_opts)
 
         temperature: float = kwargs.get("temperature", self.temperature)
         max_tokens: int = self.CLAUDE_MAX_TOKENS
