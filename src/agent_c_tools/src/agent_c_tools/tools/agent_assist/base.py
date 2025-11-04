@@ -17,7 +17,7 @@ from agent_c_tools.tools.think.prompt import ThinkSection
 from agent_c_tools.tools.workspace.tool import WorkspaceTools
 
 class AgentAssistToolBase(Toolset):
-    def __init__(self, agent_config_loader: AgentConfigLoader, chat_session_manager: ChatSessionManager, model_config_loader: ModelConfigurationLoader, runtime_factory_with_tools: Callable, behavior_section: PromptSection, **kwargs: Any):
+    def __init__(self, agent_config_loader: AgentConfigLoader, chat_session_manager: ChatSessionManager, model_config_loader: ModelConfigurationLoader, runtime_factory_with_tools: Callable, behavior_section: PromptSection, message_prefix: str, **kwargs: Any):
         if not 'name' in kwargs:
             kwargs['name'] = 'aa'
         super().__init__( **kwargs)
@@ -28,6 +28,7 @@ class AgentAssistToolBase(Toolset):
         self._model_name = kwargs.get('agent_assist_model_name', 'claude-sonnet-4-20250514')
         self.workspace_tool: Optional[WorkspaceTools] = None
         self.behavior_section: PromptSection = behavior_section
+        self.message_prefix = message_prefix
 
 
     async def _raise_event(self, event: SessionEvent, streaming_callback):
@@ -109,7 +110,7 @@ class AgentAssistToolBase(Toolset):
         new_tool_context['parent_session_id'] = parent_chat_session.session_id
         new_tool_context['streaming_callback'] = self.streaming_callback_for_subsession(tool_context['streaming_callback'], agent_session)
 
-        chat_params = self._build_chat_params(user_message, agent_session, new_tool_context, prompt_metadata, sections)
+        chat_params = self._build_chat_params(f"{self.message_prefix}{user_message}", agent_session, new_tool_context, prompt_metadata, sections)
 
         agent_runtime = await self.runtime_for_agent(agent_session.agent_config)
 
@@ -123,8 +124,9 @@ class AgentAssistToolBase(Toolset):
         full_params = chat_params | tool_params
 
         chat_type = "one-shot" if one_shot else "chat"
-
-        await tool_context['bridge'].send_system_message(f"{sub_session_type.title()} {chat_type} interaction started by {parent_chat_session.agent_config.key} with {new_agent_config.key}.", "info")
+        notification: str = f"{sub_session_type.title()} {chat_type} interaction started by {parent_chat_session.agent_config.key} with {new_agent_config.key}.\n\n"
+        summary = f"<details>\n<summary>Click to expand - Context information</summary>\n\n{process_context}\n\n</details>"
+        await tool_context['bridge'].send_system_message(f"{notification}{summary}", "info")
 
         await self._raise_event(SubsessionStartedEvent(session_id=agent_session.session_id,
                                                        user_session_id=parent_chat_session.user_session_id,
