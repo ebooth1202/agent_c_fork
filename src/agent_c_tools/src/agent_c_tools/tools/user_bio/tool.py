@@ -20,12 +20,12 @@ class UserBioTools(Toolset):
         Args:
             **kwargs (Any): Keyword arguments including those for ZepDependentToolset.
         """
-        super().__init__(**kwargs, name='userbio')
+        super().__init__(**kwargs, name='user')
 
         self.section = kwargs.get('section', UserBioSection())
 
     @tool
-    async def update_user_info(self, tool_context: Dict[str, Any], first: Optional[str] = None, last: Optional[str] = None,
+    async def update_info(self, tool_context: Dict[str, Any], first: Optional[str] = None, last: Optional[str] = None,
                                email: Optional[str] = None ) -> str:
         """
         Update system information about the user.
@@ -59,7 +59,7 @@ class UserBioTools(Toolset):
     @tool
     async def set_user_bio_data(self, tool_context: Dict[str, Any], key: str, value: str) -> str:
         """
-        Set additional biodata for the user.
+        Set additional biographic  for the user.
 
         Args:
             key (str): The biodata key to set.
