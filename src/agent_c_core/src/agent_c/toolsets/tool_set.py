@@ -101,7 +101,7 @@ class Toolset:
         if self.name is None:
             raise ValueError("Toolsets must have a name.")
 
-        self.logger = LoggingManager(self.__class__.__name__).logging_manager.get_logger()
+        self.logger = LoggingManager(self.__class__.__name__).get_logger()
 
         # Store tool_chest first since it's critical for dependencies
         self.tool_chest: 'ToolChest' = kwargs.get("tool_chest")
