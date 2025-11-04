@@ -908,6 +908,7 @@ class RealtimeBridge(ClientEventHandler):
             prompt_metadata = await self._build_prompt_metadata()
 
         return {'chat_session': self.chat_session,
+                "chat_user": self.chat_user,
                 "prompt_metadata": prompt_metadata,
                 'active_agent': self.chat_session.agent_config,
                 'bridge': self,
