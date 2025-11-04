@@ -74,7 +74,7 @@ class Toolset:
         """
         return None
 
-    def __init__(self, **kwargs: Any) -> None:
+    def __init__(self, name: str, **kwargs: Any) -> None:
         """
         Initializes the Toolset with the provided options.
 
@@ -94,15 +94,14 @@ class Toolset:
                 tool_role (str): Defines the role of the tool (defaults to 'tool').
         """
         # Initialize properties
-        self.name: str = kwargs.get("name")
+        self.name: str = name
         self._prefix: str = kwargs.get("prefix", self.name)
         self._schemas: list[Dict[str, Any]] = []
 
         if self.name is None:
             raise ValueError("Toolsets must have a name.")
 
-        logging_manager = LoggingManager(self.__class__.__name__)
-        self.logger = logging_manager.get_logger()
+        self.logger = LoggingManager(self.__class__.__name__).logging_manager.get_logger()
 
         # Store tool_chest first since it's critical for dependencies
         self.tool_chest: 'ToolChest' = kwargs.get("tool_chest")
@@ -112,11 +111,7 @@ class Toolset:
         self.valid: bool = True  # post init will deactivate invalid tools.
 
         self.tool_cache: ToolCache = kwargs.get("tool_cache")
-        self.section: Union[PromptSection, None] = kwargs.get('section')
-
-        # Agent capabilities and tool requirements
-        self.agent_can_use_tools: bool = kwargs.get("agent_can_use_tools", True)
-        self.need_tool_user: bool = kwargs.get("need_tool_user", True)
+        self.section: Optional[PromptSection] = kwargs.get('section')
 
         # Validate environment variables
         needed_keys: List[str] = kwargs.get('needed_keys', [])
@@ -127,14 +122,9 @@ class Toolset:
             missing_keys = [key for key in needed_keys if not os.getenv(key)]
             self.logger.warning(f"Toolset {self.name} marked invalid - missing required environment variables: {missing_keys}")
 
-        # If toolset requires a tool-using agent but the agent cannot use tools, invalid toolset
-        if self.need_tool_user and not self.agent_can_use_tools:
-            self.tool_valid = False
-            self.logger.warning(f"Toolset {self.name} marked invalid - requires tool-using agent but agent cannot use tools")
-
         # Additional attributes
         self.streaming_callback = kwargs.get('streaming_callback')
-        self.output_format: str = kwargs.get('output_format', 'raw')
+        self.output_format: str = kwargs.get('output_format', 'markdown')
         self.tool_role: str = kwargs.get('tool_role', 'tool')
 
     def _count_tokens(self, text: str, tool_context) -> int:
