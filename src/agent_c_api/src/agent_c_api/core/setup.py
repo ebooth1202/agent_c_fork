@@ -84,9 +84,6 @@ def create_application(router: APIRouter, **kwargs) -> FastAPI:
         from agent_c.util.registries.section import SectionRegistry
         SectionRegistry.export_prompt_vars()
 
-        logger.info("🤖 Initializing Client Session Manager...")
-        from agent_c_api.core.realtime_session_manager import RealtimeSessionManager
-        lifespan_app.state.realtime_manager = RealtimeSessionManager(lifespan_app.state)
 
         # Initialize authentication database
         logger.info("🔐 Initializing auth")
@@ -101,6 +98,10 @@ def create_application(router: APIRouter, **kwargs) -> FastAPI:
         lifespan_app.state.auth_service = AuthService()
         await lifespan_app.state.auth_service.initialize()
         logger.info("✅  Authentication Service initialized successfully")
+
+        logger.info("🤖 Initializing Client Session Manager...")
+        from agent_c_api.core.realtime_session_manager import RealtimeSessionManager
+        lifespan_app.state.realtime_manager = RealtimeSessionManager(lifespan_app.state)
 
         logger.info(f"🔧 Pre-creating runtime cache entries...")
         user = lifespan_app.state.user_loader.load_user_id("admin")
