@@ -77,7 +77,8 @@ class LocalStorageWorkspace(BaseWorkspace):
                 try:
                     with open(file_path, 'r', encoding='utf-8') as file:
                         content = file.read()
-                        self._block_cache[f"block_{key}"] = content
+
+                    self._block_cache[f"blocks_{key}"] = content
                 except Exception as e:
                     self.logger.exception(f"Failed to read block file {file_path}: {e}", exc_info=True)
 

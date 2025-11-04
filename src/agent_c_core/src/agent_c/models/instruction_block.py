@@ -95,7 +95,7 @@ class BaseInstructionBlock(AsyncObservableModel):
         return value
 
     @model_validator(mode='after')
-    def post_init(self):
+    def validate_fields(self):
         """
         Ensure section_type is set to the snake_case class name if not provided.
         """
@@ -106,6 +106,9 @@ class BaseInstructionBlock(AsyncObservableModel):
             self.template_key = self.section_type
             if self.is_tool_section:
                 self.template_key = f"tools/{self.template_key}"
+
+        if self.template is None:
+            self.template = self.__class__.__doc__
 
         return self
 
@@ -125,7 +128,7 @@ class BaseInstructionBlock(AsyncObservableModel):
             return
 
         from agent_c.util.registries.block import BlockRegistry
-        BlockRegistry.register_section_class(cls)
+        BlockRegistry.register_block_class(cls)
 
     def changed_on_disk(self) -> bool:
         """

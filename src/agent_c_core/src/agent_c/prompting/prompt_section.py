@@ -45,7 +45,7 @@ class PromptSection(BaseModel):
     section_type: str = Field(None, description="The type of the prompt section, used for registration and identification.")
     model_config = ConfigDict(arbitrary_types_allowed=True, protected_namespaces=())
     name: str
-    template: str
+    template: str = Field(None, description="The template string for the prompt section.")
     render_section_header: bool = True
     required: bool = False
 
@@ -57,14 +57,27 @@ class PromptSection(BaseModel):
             **data: Arbitrary keyword arguments to initialize the section.
         """
         super().__init__(**data)
-        self._logger = LoggingManager(self.__class__.__name__).get_logger()
 
     @model_validator(mode='after')
     def validate_section_type(self):
         if self.section_type is None:
             self.section_type  = to_snake_case(self.__class__.__name__.removesuffix('Section'))
 
+        if self.template is None:
+            self.template = self.__class__.__doc__
+
         return self
+
+    @field_validator('template', mode='before')
+    @classmethod
+    def validate_template(cls, v: Any) -> str:
+        if v is None:
+            v = cls.__doc__
+
+        if not isinstance(v, str):
+            raise ValueError("Template must be a string.")
+
+        return v
 
 
     @classmethod

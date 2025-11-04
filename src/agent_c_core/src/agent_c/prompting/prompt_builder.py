@@ -1,4 +1,5 @@
 import re
+from string import Template
 from typing import List, Dict, Any, Set, Optional, TYPE_CHECKING
 from agent_c.prompting.prompt_section import PromptSection
 from agent_c.util.logging_utils import LoggingManager
@@ -59,6 +60,22 @@ class PromptBuilder:
         # Flatten tuples (each match has 3 groups, only one is non-empty)and filter out empty strings
         return {group for match in matches for group in match if group}
 
+    def _get_block_variables(self, template: str) -> Set[str]:
+        """
+        Extract block variables from a string template.
+
+        Block variables are defined as those starting with "block_" or "blocks_".
+
+        Args:
+            template (str): The string template to extract block variables from.
+
+        Returns:
+            Set[str]: A set of block variable names found in the template.
+        """
+        template_vars = self._get_template_variables(template)
+        block_vars = {var for var in template_vars if var.startswith("block_") or var.startswith("blocks_")}
+        return block_vars
+
     async def _render_section(self, section: PromptSection, data: Dict[str, Any]) -> str:
         """
         Render a single prompt section with the provided data.
@@ -76,9 +93,18 @@ class PromptBuilder:
         """
         try:
             rendered_section: str = await section.render(data)
-            template_vars = [v for v in self._get_template_variables(section.template) if v.startswith("block")]
-            if len(template_vars):
-                return await self._render_section(section, data)
+            template: Template = Template(rendered_section)
+            template_vars = template.get_identifiers()
+
+            while len(template_vars):
+                block_vars = set([v for v in template_vars if v.startswith("block")])
+                if len(block_vars):
+                    data = await self.load_blocks_for_template(block_vars, data)
+
+                rendered_section = template.substitute(data)
+                template = Template(rendered_section)
+                template_vars = template.get_identifiers()
+
             return rendered_section
         except KeyError as e:
             missing_key = str(e).strip("'")
@@ -117,7 +143,9 @@ class PromptBuilder:
             try:
                 dyn_data = await section.get_dynamic_properties(data)
                 data = data | dyn_data
-                data = await self.load_blocks_for_template(section.template, data )
+                block_vars = self._get_block_variables(section.template)
+                if len(block_vars):
+                    data = await self.load_blocks_for_template(block_vars, data )
             except Exception as e:
                 self.logger.exception(f"Error loading blocks for section '{section.section_type}': {e}")
                 if section.required:
@@ -130,7 +158,7 @@ class PromptBuilder:
         for section in all_sections:
             try:
                 if section.section_type in prompt_section_blocks:
-                    data[f"blocks_{section.section_type}_section"] = section.render(data)
+                    data[f"blocks_{section.section_type}_section"] = await self._render_section(section, data)
             except Exception as e:
                 self.logger.exception(f"Error preparing block for section '{section.section_type}': {e}")
                 if section.required:
@@ -152,9 +180,8 @@ class PromptBuilder:
                     if section.section_type in chat_meta.get("prompt_section_blocks", '') or section.section_type in chat_meta.get("skip_prompt_sections", ''):
                         continue
 
-                    rendered_section: Optional[str] = await section.render(data)
+                    rendered_section: Optional[str] = await self._render_section(section, data)
                     if rendered_section is not None:
-                        rendered_section += "\n\n"
                         if section.render_section_header:
                             rendered_section = f"{header_prefix} {section.name}\n{rendered_section}"
 
@@ -167,26 +194,27 @@ class PromptBuilder:
 
                     await self.notifier.send_system_message(f"Error rendering section '{section.name}': {e}", "warning")
 
-        result = "\n".join(rendered_sections)
+        result = "\n\n".join(rendered_sections)
         return result
 
-    async def load_blocks_for_template(self, template: str, data: Dict[str, Any]) -> Dict[str, Any]:
+    async def load_blocks_for_template(self, block_vars: Set[str],  data: Dict[str, Any]) -> Dict[str, Any]:
         """
         Load blocks for the given template using the block loader.
 
         Args:
-            template (str): The template string to load blocks for.
+            block_vars (Set[str]): A set of block variable names to load.
+            data (Dict[str, Any]): A dictionary containing the data to use for loading blocks.
+        Returns:
+            Dict[str, Any]: The updated data dictionary with loaded blocks.
         """
-        template_vars = self._get_template_variables(template)
-        for var in template_vars:
+        for var in block_vars:
             if var.startswith("block_") or var.startswith("blocks_") and var not in data:
                 val = await self.block_loader.get_block(var, data['chat_session'])
-
                 if val is not None:
                     data[var] = val
-                    sub_vars = self._get_template_variables(data[var])
-                    if len(sub_vars):
-                        data = await self.load_blocks_for_template(data[var], data)
+                    sub_blocks = self._get_block_variables(val)
+                    if len(sub_blocks):
+                        data = await self.load_blocks_for_template(sub_blocks, data)
                 else:
                     data[var] = f"MISSING INSTRUCTION BLOCK `{var}`"
                     await self.notifier.send_system_message(f"Warning! The block '{var}' could not be found.", "warning")

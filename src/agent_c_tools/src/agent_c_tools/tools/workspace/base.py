@@ -272,14 +272,15 @@ class BaseWorkspace:
 
     async def get_block(self, block_key: str) -> Optional[str]:
         """Retrieve a block by name from the cache."""
-        block = self._block_cache.get(block_key)
+        norm_key =block_key.replace("block_", "blocks_")
+        block = self._block_cache.get(norm_key)
         try:
             if not block:
                 await self.load_blocks()
         except NotImplementedError:
             return None
 
-        return self._block_cache.get(block_key.replace("blocks_", "block_"), None)
+        return self._block_cache.get(norm_key, None)
 
     async def safe_metadata(self, key: str) -> Any:
         async with self._metadata_lock:

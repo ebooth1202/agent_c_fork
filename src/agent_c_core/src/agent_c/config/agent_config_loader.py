@@ -65,11 +65,12 @@ class AgentConfigLoader(ConfigLoader, metaclass=SingletonCacheMeta):
 
     async def get_block(self, block_key: str) -> Optional[str]:
         """Retrieve a block by name from the cache."""
-        block = self._block_cache.get(block_key)
+        norm_key = block_key.replace("block_", "blocks_")
+        block = self._block_cache.get(norm_key)
         if not block:
             self.load_blocks()
 
-        return self._block_cache.get(block_key.replace("blocks_", "block_"), None)
+        return self._block_cache.get(norm_key, None)
 
     def load_blocks(self):
         file_paths = glob.glob(os.path.join(self.block_folder, "**/*.md"), recursive=True)
@@ -79,7 +80,8 @@ class AgentConfigLoader(ConfigLoader, metaclass=SingletonCacheMeta):
             try:
                 with open(file_path, 'r', encoding='utf-8') as file:
                     content = file.read()
-                    self._block_cache[f"block_{key}"] = content
+
+                self._block_cache[f"blocks_{key}"] = content
             except Exception as e:
                 self.logger.exception(f"Failed to read block file {file_path}: {e}", exc_info=True)
 

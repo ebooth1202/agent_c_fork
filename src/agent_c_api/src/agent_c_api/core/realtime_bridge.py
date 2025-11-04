@@ -931,7 +931,10 @@ class RealtimeBridge(ClientEventHandler):
                 "env_name": os.getenv('ENV_NAME', 'development')
                 }
 
-    def get_active_workspace(self, chat_session) -> Optional[BaseWorkspace]:
+    def get_active_workspace(self, chat_session: Optional[ChatSession] = None) -> Optional[BaseWorkspace]:
+        if chat_session is None:
+            chat_session = self.chat_session
+
         workspace_name = chat_session.metadata.get('active_workspace', None)
         if workspace_name is None:
             return None
