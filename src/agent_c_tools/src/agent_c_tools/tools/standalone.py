@@ -39,6 +39,7 @@ from .excel.tool import ExcelTools
 from .health.health_fda.fda_ndc import FDANDCTools
 from .health.health_nlim.clinicaltrials import ClinicalTrialsTools
 from .health.health_nlim.pubmed import PubMedTools
+from .user_bio import UserBioTools
 
 
 __all__ = [
@@ -111,5 +112,8 @@ __all__ = [
 
     # Whitelisted Dynamic Command Toolset
     'DynamicCommandTools',
+
+    # Personalization Tools
+    'UserBioTools',
 
 ]
