@@ -22,6 +22,18 @@ class ChatUser(UpdatableModel):
     __password_hash: Optional[str] = None  # Internal use only, not serialized
 
     @property
+    def biodata(self) -> Dict[str, Any]:
+        if 'user_biodata' not in self.meta:
+            self.meta['user_biodata'] = {}
+
+        return self.meta['user_biodata']
+
+    @biodata.setter
+    def biodata(self, value: Dict[str, Any]) -> None:
+        self.meta['user_biodata'] = value
+        self.touch()
+
+    @property
     def password_hash(self) -> Optional[str]:
         return self.__password_hash
 

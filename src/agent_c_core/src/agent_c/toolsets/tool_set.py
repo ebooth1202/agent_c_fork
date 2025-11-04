@@ -13,7 +13,7 @@ from agent_c.models.context.base import BaseContext
 from agent_c.util.logging_utils import LoggingManager
 from agent_c.prompting.prompt_section import PromptSection
 from agent_c.models.events import RenderMediaEvent, MessageEvent, TextDeltaEvent, BaseEvent
-
+from .tool_decorator import tool
 
 class Toolset:
     tool_registry: List[Any] = []
@@ -95,6 +95,7 @@ class Toolset:
         """
         # Initialize properties
         self.name: str = kwargs.get("name")
+        self._prefix: str = kwargs.get("prefix", self.name)
         self._schemas: list[Dict[str, Any]] = []
 
         if self.name is None:
@@ -174,7 +175,7 @@ class Toolset:
             str: The prefix for the toolset.
         """
         if self.use_prefix:
-            return f"{self.name}{Toolset.tool_sep}"
+            return f"{self._prefix}{Toolset.tool_sep}"
 
         return ""
 
