@@ -12,8 +12,7 @@ class UserBioSection(PromptSection):
         TEMPLATE = ("This section provides information about the user that you can use to customize your responses.\n"
                     "It includes information from the user database as well as any biodata you have recorded about the user.\n"
                     "\n### System provided data (User)\n- Username: ${user_username}\n- First Name: ${user_first_name}\n- Last Name: ${user_last_name}\n- Email: ${user_email}\n\n"
-                    "\n### Additional Bio Data\n"
-                    "```yaml\n${user_additional_bio_data}\n```\nIf asked to display the user bio data or assistant data for the user, give the user this ccode block.\n")
+                    "${user_additional_bio_data}")
         data['template'] = data.get('template', TEMPLATE)
         super().__init__(required=True, name="User Information", render_section_header=True, **data)
 
