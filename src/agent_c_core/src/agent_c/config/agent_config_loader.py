@@ -273,7 +273,7 @@ class AgentConfigLoader(ConfigLoader, metaclass=SingletonCacheMeta):
 
         return agent_config
 
-    def duplicate(self, agent_key: str) -> AgentConfiguration:
+    def duplicate(self, agent_key: str) -> CurrentAgentConfiguration:
         """
         Duplicate an existing agent configuration.
 
@@ -287,7 +287,20 @@ class AgentConfigLoader(ConfigLoader, metaclass=SingletonCacheMeta):
         if not original_config:
             raise ValueError(f"Agent {agent_key} does not exist.")
 
-        return AgentConfigurationV2(**original_config.model_dump(exclude_none=True, exclude={'short_name'}))
+        return CurrentAgentConfiguration(**original_config.model_dump(exclude_none=True, exclude={'short_name'}))
+
+    @staticmethod
+    def copy_agent(agent_config: CurrentAgentConfiguration) -> CurrentAgentConfiguration:
+        """
+        Duplicate an existing agent configuration.
+
+        Args:
+            agent_config: The agent configuration to duplicate.
+
+        Returns:
+            A new AgentConfiguration object with a unique key.
+        """
+        return CurrentAgentConfiguration(**agent_config.model_dump(exclude_none=True, exclude={'short_name'}))
 
     @property
     def catalog(self) -> Dict[str, CurrentAgentConfiguration]:
