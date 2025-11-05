@@ -3,10 +3,8 @@ import copy
 import asyncio
 
 from asyncio import Semaphore
-from fnmatch import fnmatch
 
 from typing import Any, Dict, List, Union, Optional, Callable, Awaitable, Tuple, TYPE_CHECKING
-
 from agent_c.models.chat_history.chat_session import ChatSession
 
 from agent_c.models import ImageInput
@@ -91,7 +89,7 @@ class BaseAgent:
             TokenCounter.set_counter(self.token_counter)
 
     @classmethod
-    def client(cls, **opts):
+    def client(cls, chat_user: 'ChatUser'):
         raise NotImplementedError
 
     @property

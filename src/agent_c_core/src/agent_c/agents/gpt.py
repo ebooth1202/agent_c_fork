@@ -13,6 +13,7 @@ from openai.types.chat import ChatCompletionChunk
 from typing import Any, Dict, List, Union, Optional, Tuple
 
 from agent_c.chat.session_manager import ChatSessionManager
+from agent_c.models import ChatUser
 from agent_c.models.input import FileInput
 from agent_c.models.input.audio_input import AudioInput
 from agent_c.models.events.chat import ReceivedAudioDeltaEvent, OpenAIUserMessageEvent
@@ -70,8 +71,11 @@ class GPTChatAgent(BaseAgent):
             self.root_message_role = "developer"
 
     @classmethod
-    def client(cls, **opts):
-        return AsyncOpenAI(**opts)
+    def client(cls, chat_user: ChatUser):
+        api_key: str = chat_user.get_env_key("OPENAI_API_KEY")
+        org_id: str = chat_user.get_env_key("OPENAI_ORG_ID")
+        project_id: str = chat_user.get_env_key("OPENAI_PROJECT_ID")
+        return AsyncOpenAI(api_key=api_key, organization=org_id, project=project_id)
 
     @property
     def tool_format(self) -> str:
@@ -200,7 +204,7 @@ class GPTChatAgent(BaseAgent):
         Save audio interaction to the session.
         """
         self.logger.debug("Starting _save_audio_interaction_to_session")
-        await self._save_message_to_session(mgr, transcript, "assistant")
+
         return {"role": "assistant", "audio": {"id": audio_id}}
 
     def _init_stream_state(self) -> Dict[str, Any]:
@@ -511,5 +515,17 @@ class AzureGPTChatAgent(GPTChatAgent):
     Inherits from GPTChatAgent and overrides the client initialization.
     """
     @classmethod
-    def client(cls, **opts):
-        return AsyncAzureOpenAI(**opts)
+    def client(cls, chat_user: ChatUser):
+        endpoint: str = chat_user.get_env_key("AZURE_OPENAI_ENDPOINT")
+        api_key: str = chat_user.get_env_key("AZURE_OPENAI_API_KEY")
+        org_id: str = chat_user.get_env_key("OPENAI_ORG_ID")
+        project_id: str = chat_user.get_env_key("OPENAI_PROJECT_ID")
+        api_version: str = chat_user.get_env_key("OPENAI_API_VERSION")
+        ad_token: str = chat_user.get_env_key("AZURE_OPENAI_AD_TOKEN")
+
+        return AsyncAzureOpenAI(api_key=api_key,
+                                azure_endpoint=endpoint,
+                                api_version=api_version,
+                                organization=org_id,
+                                project=project_id,
+                                azure_ad_token=ad_token)

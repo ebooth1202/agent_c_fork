@@ -15,6 +15,7 @@ from anthropic import AsyncAnthropic, APITimeoutError, Anthropic, RateLimitError
 
 from agent_c.agents.base import BaseAgent
 from agent_c.chat.session_manager import ChatSessionManager
+from agent_c.models import ChatUser
 from agent_c.models.events.chat import AnthropicUserMessageEvent
 from agent_c.models.input import FileInput
 from agent_c.models.input.audio_input import AudioInput
@@ -89,8 +90,11 @@ class ClaudeChatAgent(BaseAgent):
         self.budget_tokens = kwargs.get("budget_tokens", 0)
 
     @classmethod
-    def client(cls, **opts):
-        return AsyncAnthropic(**opts)
+    def client(cls, chat_user: ChatUser):
+        api_key: str = chat_user.get_env_key("ANTHROPIC_API_KEY")
+        auth_token: str = chat_user.get_env_key("ANTHROPIC_AUTH_TOKEN")
+        base_url: str = chat_user.get_env_key("ANTHROPIC_BASE_URL")
+        return AsyncAnthropic(api_key=api_key, auth_token=auth_token, base_url=base_url)
 
     @property
     def tool_format(self) -> str:
@@ -965,14 +969,24 @@ class ClaudeChatAgent(BaseAgent):
         tools_calls = await tool_chest.call_tools(processed_tool_calls, tool_context, format_type="claude")
         return tools_calls
 
-
-
-
 class ClaudeBedrockChatAgent(ClaudeChatAgent):
     def __init__(self, **kwargs) -> None:
         kwargs['allow_betas'] = False
         super().__init__(**kwargs)
 
     @classmethod
-    def client(cls, **opts):
-        return AsyncAnthropicBedrock(**opts)
+    def client(cls, chat_user: ChatUser) -> AsyncAnthropicBedrock:
+        base_url: str = chat_user.get_env_key("ANTHROPIC_BEDROCK_BASE_URL")
+        aws_secret_key: str = chat_user.get_env_key("AWS_SECRET_KEY")
+        aws_access_key: str = chat_user.get_env_key("AWS_ACCESS_KEY")
+        aws_region: str = chat_user.get_env_key("AWS_REGION")
+        aws_profile: str = chat_user.get_env_key("AWS_PROFILE")
+        aws_session_token: str = chat_user.get_env_key("AWS_SESSION_TOKEN")
+
+        return AsyncAnthropicBedrock(
+            aws_secret_key=aws_secret_key,
+            aws_access_key=aws_access_key,
+            aws_region=aws_region,
+            aws_profile=aws_profile,
+            aws_session_token=aws_session_token,
+            base_url=base_url)
