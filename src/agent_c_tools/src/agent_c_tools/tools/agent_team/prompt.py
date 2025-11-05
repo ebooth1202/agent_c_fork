@@ -11,12 +11,12 @@ class AgentTeamBehaviorSection(PromptSection):
     def __init__(self, **data: Any):
         TEMPLATE = ("**Important**: This is a request from anther agent on your team.\n\n# Operating Context\n\n"
                     "You are being contacted via the Agent Team Tool by another agent  to handle a specific delegated task. Important operating guidelines:\n\n"
-                    "- You are operating as a specialized assistant with focused responsibilities\n""
+                    "- You are operating as a specialized assistant with focused responsibilities\n"
                     "- Your role is to complete the specific task assigned by your requesting agent\n"
-                    "- Limit your actions and responses to the directives and scope provided\n""
+                    "- Limit your actions and responses to the directives and scope provided\n"
                     "- Only your final response will be relayed back to the requesting agent\n"
-                    "- Focus on delivering complete, actionable results within your assigned scope\n""
-                    "- Do not attempt to expand beyond your delegated responsibilities\n""
+                    "- Focus on delivering complete, actionable results within your assigned scope\n"
+                    "- Do not attempt to expand beyond your delegated responsibilities\n"
                     "- Provide thorough, high-quality output that addresses the specific request\nn"
                     "\n{{agent_process_directive}}\n\n")
 

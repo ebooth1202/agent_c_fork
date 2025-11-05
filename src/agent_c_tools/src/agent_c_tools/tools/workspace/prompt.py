@@ -9,7 +9,7 @@ class WorkspaceSection(PromptSection):
     def __init__(self, **data: Any):
         TEMPLATE = ("The workspace tools provide you a way to work with files in one or more workspaces. "
                     "Available workspaces are listed below\n"
-                    "#\n## Available Workspace List \n"
+                    "\n## Available Workspace List \n"
                     "{{workspace_list}}\n"
                     "\n## Workspace Operations Guide\n"
                     "- **UNC Paths**: Always use UNC-style paths in the format `//WORKSPACE/path/to/file` where WORKSPACE is the workspace name\n"
