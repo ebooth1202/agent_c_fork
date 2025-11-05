@@ -1,13 +1,14 @@
 from typing import TYPE_CHECKING, List
 
-from agent_c_api.core.commands.agents import ReloadAgentsCommand
-from agent_c_api.core.commands.base_command import Command
-from agent_c_api.core.commands.blocks import ReloadBlocksCommand
-from agent_c_api.core.commands.help import HelpCommand
-from agent_c_api.core.commands.history import ForkCommand, RewindCommand
-from agent_c_api.core.commands.prompt import PreviewPromptCommand
-from agent_c_api.core.commands.tools import EquipToolCommand, RemoveToolCommand, CallToolCommand, ToolInfoCommand
-from agent_c_api.core.commands.workspace import AddLocalWorkspaceCommand
+from .agents import ReloadAgentsCommand
+from .base_command import Command
+from .blocks import ReloadBlocksCommand
+from .help import HelpCommand
+from .history import ForkCommand, RewindCommand
+from .prompt import PreviewPromptCommand
+from .set_env import SetEnvCommand
+from .tools import EquipToolCommand, RemoveToolCommand, CallToolCommand, ToolInfoCommand
+from .workspace import AddLocalWorkspaceCommand
 
 if TYPE_CHECKING:
     from agent_c_api.core.realtime_bridge import RealtimeBridge
@@ -19,6 +20,7 @@ class ChatCommandHandler:
         self.command_map: dict[str, Command] = {}
         self._register_commands([
             HelpCommand(),
+            SetEnvCommand(),
             ForkCommand(),
             RewindCommand(),
             AddLocalWorkspaceCommand(),
