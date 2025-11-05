@@ -1135,6 +1135,11 @@ class RealtimeBridge(ClientEventHandler):
         else:
             chat_session.agent_config = self.ui_session_manager.agent_config_loader.duplicate(agent_key)
 
+            if 'active_workspace' not in chat_session.metadata:
+                agent_workspace = chat_session.agent_config.prompt_metadata.get('default_workspace', None)
+                chat_session.metadata['active_workspace'] = agent_workspace
+                await self.send_system_message(f"Active workspace set to {agent_workspace}", severity="info")
+
         return chat_session
 
     async def initialize(self, chat_session_id: Optional[str] = None, agent_key: Optional[str] = None) -> None:

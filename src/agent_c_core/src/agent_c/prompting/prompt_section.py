@@ -6,7 +6,7 @@ from typing import Callable, Any, Dict, List, TYPE_CHECKING, Optional
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from agent_c.util import to_snake_case
-from agent_c.util.logging_utils import LoggingManager
+from agent_c.util.string import JinjaLikeTemplate
 
 if TYPE_CHECKING:
     from agent_c.models.chat_history import ChatSession
@@ -132,7 +132,7 @@ class PromptSection(BaseModel):
         return dynamic_props
 
     async def render(self, data: Dict[str, Any]) -> Optional[str]:
-        template: Template = Template(self.template)
+        template: JinjaLikeTemplate = JinjaLikeTemplate(self.template)
         result = template.substitute(data)
         return result
 

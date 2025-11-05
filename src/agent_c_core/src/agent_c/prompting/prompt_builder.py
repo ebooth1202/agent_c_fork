@@ -3,7 +3,7 @@ from string import Template
 from typing import List, Dict, Any, Set, Optional, TYPE_CHECKING
 from agent_c.prompting.prompt_section import PromptSection
 from agent_c.util.logging_utils import LoggingManager
-from agent_c.util.string import platform_timestamp
+from agent_c.util.string import platform_timestamp, JinjaLikeTemplate
 
 if TYPE_CHECKING:
     from agent_c.models.chat_history import ChatSession
@@ -93,7 +93,7 @@ class PromptBuilder:
         """
         try:
             rendered_section: str = await section.render(data)
-            template: Template = Template(rendered_section)
+            template: JinjaLikeTemplate = JinjaLikeTemplate(rendered_section)
             template_vars = template.get_identifiers()
 
             while len(template_vars):
@@ -102,7 +102,7 @@ class PromptBuilder:
                     data = await self.load_blocks_for_template(block_vars, data)
 
                 rendered_section = template.substitute(data)
-                template = Template(rendered_section)
+                template = JinjaLikeTemplate(rendered_section)
                 template_vars = template.get_identifiers()
 
             return rendered_section

@@ -89,3 +89,34 @@ def platform_timestamp() -> str:
         return formatted_timestamp
     except Exception:
         return 'Warn the user that there was an error formatting the timestamp.'
+
+from string import Template
+import re as _re
+
+class JinjaLikeTemplate(Template):
+    """
+    Simple Template variant that recognizes {{ name }} placeholders.
+
+    It only supports bare identifiers matching Template.idpattern, e.g.:
+
+        {{ name }}
+        {{user}}
+    """
+
+    # Drop IGNORECASE so we just get VERBOSE from base class
+    flags = 0
+    idpattern = Template.idpattern  # reuse same identifier rules
+
+    # Important: this is a *string*, not a compiled regex.
+    # Also important: we define 'escaped', 'braced', and 'invalid'
+    # as impossible branches so the base methods don't break.
+    pattern = (
+        r"""
+        (?P<escaped>^\b\B) |      # never matches; placeholder only
+        (?P<braced>^\b\B)  |      # never matches; placeholder only
+        (?P<invalid>^\b\B) |      # never matches; placeholder only
+        \{\{\s*
+            (?P<named>""" + idpattern + r""")
+        \s*\}\}
+        """
+    )
