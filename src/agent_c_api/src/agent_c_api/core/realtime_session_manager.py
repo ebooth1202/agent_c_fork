@@ -289,7 +289,7 @@ class RealtimeSessionManager:
             return self.user_runtime_cache[user.user_id]
 
         if hotload_toolsets is None:
-            hotload_toolsets = os.environ.get("HOTLOAD_TOOLSETS", DEFAULT_TOOLSETS)
+            hotload_toolsets = user.get_env_key("HOTLOAD_TOOLSETS", DEFAULT_TOOLSETS)
 
 
         if isinstance(hotload_toolsets, str):
@@ -307,7 +307,8 @@ class RealtimeSessionManager:
             'agent_config_loader': self.agent_config_loader,
             'model_config_loader': self.model_config_loader,
             'chat_session_manager': self.chat_session_manager,
-            'chat_user': user
+            'chat_user': user,
+            'env_loader': user,
         }
 
         tool_chest = ToolChest(tool_opts)
