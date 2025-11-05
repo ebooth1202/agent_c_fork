@@ -37,7 +37,7 @@ class AgentAssistTools(AgentAssistToolBase):
             kwargs['delegation_type'] = 'assist'
 
         super().__init__( **kwargs)
-        self.section = kwargs.get('section', AgentAssistSection(tool=self))
+
 
     @tool
     async def oneshot(self, tool_context: Dict[str, Any], request: str, agent_key: str, process_context: Optional[str]) -> str:

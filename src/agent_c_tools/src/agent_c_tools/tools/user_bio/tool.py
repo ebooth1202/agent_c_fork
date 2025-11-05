@@ -24,7 +24,7 @@ class UserBioTools(Toolset):
 
         self.section = kwargs.get('section', UserBioSection())
 
-    @tool
+    @tool()
     async def update_info(self, tool_context: Dict[str, Any], first: Optional[str] = None, last: Optional[str] = None,
                                email: Optional[str] = None ) -> str:
         """
@@ -56,7 +56,7 @@ class UserBioTools(Toolset):
 
         return "User record updated"
 
-    @tool
+    @tool()
     async def set_user_bio_data(self, tool_context: Dict[str, Any], key: str, value: str) -> str:
         """
         Set additional biographic  for the user.
@@ -74,7 +74,7 @@ class UserBioTools(Toolset):
 
         return f"User biodata '{key}' set to '{value}'"
 
-    @tool
+    @tool()
     async def clear_user_bio_data(self, tool_context: Dict[str, Any], key: str) -> str:
         """
         Clear additional biodata for the user.

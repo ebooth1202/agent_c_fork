@@ -29,7 +29,7 @@ class AgentTeamTools(AgentAssistTools):
         if 'message_prefix' not in kwargs:
             kwargs['message_prefix'] = "# Agent Team Tool Notice\nThe following request is from another agent on your team. The agent is delegating a task for YOU the expert.\n\n---\n\n"
 
-        super().__init__(section=AgentTeamSection(tool=self), **kwargs)
+        super().__init__(**kwargs)
 
 
 # Register the toolset

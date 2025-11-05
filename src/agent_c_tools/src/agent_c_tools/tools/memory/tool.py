@@ -70,7 +70,7 @@ class MemoryTools(Toolset):
 
         mem_store = source.get_agent_memory_store()
         set_nested(mem_store, key, value, "/")
-        source.set_agent_memory_store(mem_store)
+        source.touch()
 
         return f"Value for {key} stored in {location} memory"
 
@@ -109,7 +109,7 @@ class MemoryTools(Toolset):
 
         mem_store = source.get_agent_memory_store()
         delete_nested(mem_store, key, "/")
-        source.set_agent_memory_store(mem_store)
+        source.touch()
 
         return f"Value for {key} cleared from {location} metadata"
 
