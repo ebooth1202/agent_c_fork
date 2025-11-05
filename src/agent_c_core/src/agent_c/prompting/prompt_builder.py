@@ -1,6 +1,6 @@
 import re
-from string import Template
 from typing import List, Dict, Any, Set, Optional, TYPE_CHECKING
+
 from agent_c.prompting.prompt_section import PromptSection
 from agent_c.util.logging_utils import LoggingManager
 from agent_c.util.string import platform_timestamp, JinjaLikeTemplate
