@@ -1,7 +1,3 @@
-import os
-import platform
-import datetime
-
 from typing import Any,  Optional, TYPE_CHECKING
 
 from agent_c.prompting.prompt_section import PromptSection, property_bag_item
@@ -26,10 +22,8 @@ class EnvironmentInfoSection(PromptSection):
             **data (Any): Data passed to customize the prompt section.
                           This can include overrides for the 'template', 'voice_tools', and 'env_rules' attributes.
         """
-        TEMPLATE: str = (
-            "Current time: ${timestamp}.\n\n${session_info}"
-        )
-        super().__init__(template=TEMPLATE, name="Runtime Environment", **data)
+        TEMPLATE: str =  "- Current time: `{{timestamp}}`\n{{session_info}}"
+        super().__init__(template=TEMPLATE, name="Session Info", **data)
 
 
     @property_bag_item
@@ -47,37 +41,10 @@ class EnvironmentInfoSection(PromptSection):
 
         session_name = chat_session.session_name or "ALERT! This session has no name!  Use `bridge_set_session_name` to set a name once you know the topic of the session."
 
-        session_data = f"Session ID: {chat_session.session_id}\nSession Name: {session_name}\n"
+        session_data = f"- Session ID: {chat_session.session_id}\n- Session Name: {session_name}\n"
         chat_user: 'ChatUser' = context['chat_user']
         groups: str = ", ".join(chat_user.groups) if chat_user.groups else "None"
         user_data = f"- User Name: {chat_user.user_name}\n- Groups: {groups}\n"
 
-        prefix = "\n"
+        return  f"{session_data}\n{user_data}"
 
-        if chat_session.session_name is None:
-            prefix = "\nALERT! This session has no name!  Use `bridge_set_session_name` to set a name once you know the topic of the session. BEFORE BEGGING WORK!\n\n"
-
-        return  f"{prefix}### Session Info\n\n{session_data}\n\n{user_data}"
-
-
-    @property_bag_item
-    async def timestamp(self) -> str:
-        """
-        Retrieves the current local timestamp formatted according to the OS platform.
-
-        Returns:
-            str: Formatted timestamp.
-
-        Raises:
-            Logs an error if formatting the timestamp fails, returning an error message.
-        """
-        try:
-            local_time_with_tz = datetime.datetime.now(datetime.timezone.utc).astimezone()
-            if platform.system() == "Windows":
-                formatted_timestamp = local_time_with_tz.strftime('%A %B %#d, %Y %#I:%M%p (UTC %z)')
-            else:
-                formatted_timestamp = local_time_with_tz.strftime('%A %B %-d, %Y %-I:%M%p (UTC %z)')
-            return formatted_timestamp
-        except Exception:
-            self._logger.error("An error occurred when formatting the timestamp.", exc_info=True)
-            return 'Warn the user that there was an error formatting the timestamp.'
