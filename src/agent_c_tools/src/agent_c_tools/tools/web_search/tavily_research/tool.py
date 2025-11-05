@@ -41,7 +41,7 @@ class TavilyResearchTools(Toolset):
         super().__init__(**kwargs, name='tavily', needed_keys=['TAVILI_API_KEY'])
         self.section = TavilyResearchPrompt()
 
-        self.api_key = kwargs.get('api_key', os.environ['TAVILI_API_KEY'])
+        self.api_key = self.get_env('TAVILI_API_KEY')
         self.client = TavilyClient(api_key=self.api_key)
 
     @json_schema(

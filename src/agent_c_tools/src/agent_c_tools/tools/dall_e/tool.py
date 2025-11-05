@@ -28,7 +28,7 @@ class DallETools(Toolset):
         self.section = DallESection()
         self.workspace = kwargs.get('dalle_workspace', None)
         if self.workspace is None:
-            self.workspace_path = kwargs.get('dalle_workspace_path', os.environ.get('DALLE_IMAGE_SAVE_FOLDER', None))
+            self.workspace_path = kwargs.get('dalle_workspace_path', self.get_env('DALLE_IMAGE_SAVE_FOLDER', None))
             if self.workspace_path is not None:
                 self.workspace_tool: WorkspaceTools = cast(WorkspaceTools, self.tool_chest.available_tools.get('WorkspaceTools'))
                 if self.workspace_tool is not None:

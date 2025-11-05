@@ -21,7 +21,7 @@ class GoogleSerpTools(Toolset):
         .env file, in order to this to work.
         """
         super().__init__(**kwargs, name='google_search', needed_keys=['SERPAPI_API_KEY'])
-        self.api_key = os.environ.get("SERPAPI_API_KEY", None)
+        self.api_key = self.get_env("SERPAPI_API_KEY", None)
         self.logger: logging.Logger = logging.getLogger(__name__)
         if not self.api_key:
             self.valid = False

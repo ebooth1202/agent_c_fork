@@ -19,7 +19,7 @@ class FDANDCTools(Toolset):
         super().__init__(**kwargs, name='fda_ndc_registry', needed_keys=['FDA_API_KEY'])
         self.logger = logging.getLogger(__name__)
         self.base_url = 'https://api.fda.gov/drug/ndc.json'
-        self.fda_api_key = os.environ.get('FDA_API_KEY')
+        self.fda_api_key = self.get_env('FDA_API_KEY')
 
     @json_schema(
         'Get drug information by generic name from the FDA database.',

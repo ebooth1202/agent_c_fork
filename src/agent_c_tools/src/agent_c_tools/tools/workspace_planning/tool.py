@@ -8,10 +8,10 @@ from agent_c.util.uncish_path import UNCishPath
 from agent_c.toolsets.json_schema import json_schema
 from agent_c_tools.tools.workspace.tool import WorkspaceTools
 from agent_c_tools.helpers.validate_kwargs import validate_required_fields
-from agent_c_tools.tools.workspace_planning.prompt import WorkspacePlanSection
-from agent_c_tools.tools.workspace_planning.html_converter import PlanHTMLConverter
+from .prompt import WorkspacePlanningSection
+from .html_converter import PlanHTMLConverter
 from agent_c_tools.helpers.path_helper import ensure_file_extension, os_file_system_path
-from agent_c_tools.tools.workspace_planning.models import PlanModel, TaskModel, LessonLearnedModel, PriorityType, TaskListing
+from .models import PlanModel, TaskModel, LessonLearnedModel, PriorityType, TaskListing
 
 
 class WorkspacePlanningTools(Toolset):
@@ -23,7 +23,7 @@ class WorkspacePlanningTools(Toolset):
 
     def __init__(self, **kwargs: Any):
         super().__init__(name='wsp', **kwargs)
-        self.section = WorkspacePlanSection()
+        self.section = WorkspacePlanningSection()
         self.workspace_tool: Optional[WorkspaceTools] = None
 
     async def post_init(self):

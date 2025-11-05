@@ -43,8 +43,6 @@ class UserRuntimeCacheEntry(BaseModel):
     def _runtime_for_agent(self, agent_config: CurrentAgentConfiguration) -> BaseAgent:
         model_config = self.model_configs[agent_config.model_id]
         runtime_cls = self.__vendor_agent_map[model_config["vendor"]]
-
-        auth_info = agent_config.agent_params.auth.model_dump() if agent_config.agent_params.auth is not None else {}
-        client = runtime_cls.client(**auth_info)
+        client = runtime_cls.client(self.user)
         return runtime_cls(model_name=model_config["id"], client=client)
 

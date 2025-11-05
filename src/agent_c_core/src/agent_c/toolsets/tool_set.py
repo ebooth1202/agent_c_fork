@@ -13,7 +13,7 @@ from agent_c.models.context.base import BaseContext
 from agent_c.util.logging_utils import LoggingManager
 from agent_c.prompting.prompt_section import PromptSection
 from agent_c.models.events import RenderMediaEvent, MessageEvent, TextDeltaEvent, BaseEvent
-from .tool_decorator import tool
+from .tool_decorator import tool # noqa
 
 class Toolset:
     tool_registry: List[Any] = []
@@ -74,13 +74,15 @@ class Toolset:
         """
         return None
 
-    def __init__(self, name: str, **kwargs: Any) -> None:
+    def __init__(self, name: str, env_loader, ui_session_manager, **kwargs: Any) -> None:
         """
         Initializes the Toolset with the provided options.
 
         Args:
             kwargs:
                 name (str): The name of the toolset.
+                env_loader: Loader for environment variables. Must support get_env_key(val, default)
+                ui_session_manager: The API UI session manager. Must support send_to_all_user_sessions(self, user_id: str, event)
                 session_manager (ChatSessionManager): Manages chat sessions.
                 tool_chest (ToolChest): Holds the active/tools available to the toolset.
                 required_tools (List[str]): A list of tools that are required to be activated.
@@ -95,6 +97,8 @@ class Toolset:
         """
         # Initialize properties
         self.name: str = name
+        self.env_loader = env_loader
+        self.ui_session_manager = ui_session_manager
         self._prefix: str = kwargs.get("prefix", self.name)
         self._schemas: list[Dict[str, Any]] = []
 
@@ -119,13 +123,36 @@ class Toolset:
 
         # Log environment validation failure
         if not self.tool_valid and needed_keys:
-            missing_keys = [key for key in needed_keys if not os.getenv(key)]
+            missing_keys = [key for key in needed_keys if not env_loader.get_env_key(key)]
             self.logger.warning(f"Toolset {self.name} marked invalid - missing required environment variables: {missing_keys}")
 
         # Additional attributes
         self.streaming_callback = kwargs.get('streaming_callback')
         self.output_format: str = kwargs.get('output_format', 'markdown')
         self.tool_role: str = kwargs.get('tool_role', 'tool')
+
+    async def send_to_all_user_sessions(self, user_id: str, event: BaseEvent) -> None:
+        """
+        Sends an event to all user sessions using the ui_session_manager.
+
+        Args:
+            user_id (str): The ID of the user.
+            event (BaseEvent): The event to be sent.
+        """
+        await self.ui_session_manager.send_to_all_user_sessions(user_id, event)
+
+    def get_env(self, val: str, default: Optional[str] = None) -> Optional[str]:
+        """
+        Retrieves an environment variable using the env_loader.
+
+        Args:
+            val (str): The name of the environment variable to retrieve.
+            default (Optional[str]): The default value to return if the variable is not found.
+
+        Returns:
+            Optional[str]: The value of the environment variable or the default.
+        """
+        return self.env_loader.get_env_key(val, default)
 
     def _count_tokens(self, text: str, tool_context) -> int:
         if not text or len(text) == 0:

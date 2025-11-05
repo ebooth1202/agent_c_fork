@@ -1,3 +1,4 @@
+import os
 from typing import Optional, Dict, Any, List, Annotated
 from pydantic import Field, model_validator, BeforeValidator, field_serializer
 from agent_c.util import MnemonicSlugs
@@ -31,6 +32,20 @@ class ChatUser(UpdatableModel):
     @biodata.setter
     def biodata(self, value: Dict[str, Any]) -> None:
         self.meta['user_biodata'] = value
+        self.touch()
+
+    @property
+    def env_keys(self) -> Dict[str, Any]:
+        if 'env_keys' not in self.meta:
+            self.meta['env_keys'] = {}
+
+        return self.meta['env_keys']
+
+    def get_env_key(self, key_name: str, default: str = None) -> Optional[str]:
+        return self.api_keys.get(key_name, os.environ.get(key_name, default))
+
+    def set_env_key(self, key_name: str, key_value: str) -> None:
+        self.env_keys[key_name] = key_value
         self.touch()
 
     @property

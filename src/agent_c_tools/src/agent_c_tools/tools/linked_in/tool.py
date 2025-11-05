@@ -29,7 +29,7 @@ class LinkedInTools(Toolset):
     def linkedin(self) -> Union[Linkedin, None]:
         try:
             #  refresh_cookies=True
-            return Linkedin(os.environ.get("LINKEDIN_UID"), os.environ.get("LINKEDIN_PASSWORD"), refresh_cookies=True)
+            return Linkedin(self.get_env("LINKEDIN_UID"), self.get_env("LINKEDIN_PASSWORD"), refresh_cookies=True)
         except Exception as e:
             self.valid = False
             self.logger.debug(f"Failed to initialize Linkedin tool: {e}")
@@ -55,7 +55,7 @@ class LinkedInTools(Toolset):
         """
         profile_name: str = kwargs.get('profile_name').replace(" ", "")
         if profile_name.startswith('CURRENT_USER'):
-            profile_name = os.environ.get('LINKEDIN_PROFILE')
+            profile_name = self.get_env('LINKEDIN_PROFILE')
 
         cached_profile: Union[str, None] = self.tool_cache.get(f"linkedin://{profile_name}")
         if cached_profile is not None and cached_profile !='{}':
