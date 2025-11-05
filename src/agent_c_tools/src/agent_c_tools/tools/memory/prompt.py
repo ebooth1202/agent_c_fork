@@ -11,9 +11,9 @@ class MemorySection(PromptSection):
                     "Use `memory_store` to update this information, either by user request or when you have a need to store something outside of the chat log.\n"
                     "The data has have been converted to YAML below for readability\n\n"
                     "### Memory data (Session):\n"
-                    "```yaml\n${session_memory}\n```\n"
+                    "```yaml\n{{session_memory}}\n```\n"
                     "### Memory data (User):\n"
-                    "```yaml\n${user_memory}\n```\n")
+                    "```yaml\n{{user_memory}}\n```\n")
         super().__init__(template=TEMPLATE, required=True, name="Memory", render_section_header=True, **data)
 
     @property_bag_item

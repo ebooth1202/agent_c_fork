@@ -9,10 +9,10 @@ class UserPrefSection(PromptSection):
 
     def __init__(self, **data: Any):
         TEMPLATE = ("A tool has been provided to you that allows you to work with user preferences.\n"
-                    "The available user preferences are: ${pref_names}\n\n"
+                    "The available user preferences are: {{pref_names}}\n\n"
                     "Pay careful attention to the following user preferences as they include special instructions for you to follow based on their value: \n"
                     "Each preference is listed as `name`: `value`, default: `default_value`. The line following each contains directions for you to fallow based on this preference"
-                    "${prefs_model_instructions}\n\n"
+                    "{{prefs_model_instructions}}\n\n"
                     )
         data['template'] = data.get('template', TEMPLATE)
         super().__init__(required=True, name="User Preferences", render_section_header=True, **data)
@@ -31,7 +31,7 @@ class UserPrefSectionNoToolUse(UserPrefSection):
     def __init__(self, **data: Any):
         TEMPLATE = ("Pay careful attention to the following user preferences as they include special instructions for you to follow based on their value: \n"
                     "Each preference is listed as `name`: `value`, default: `default_value`. The line following each contains directions for you to fallow based on this preference"
-                    "${prefs_model_instructions}\n\n"
+                    "{{prefs_model_instructions}}\n\n"
                     )
 
         super().__init__(template=TEMPLATE,  **data)

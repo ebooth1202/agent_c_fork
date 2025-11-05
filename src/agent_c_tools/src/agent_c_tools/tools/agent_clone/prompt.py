@@ -17,7 +17,7 @@ class CloneBehaviorSection(PromptSection):
                 - Focus on delivering complete, actionable results within your assigned scope
                 - Do not attempt to expand beyond your delegated responsibilities
                 - Provide thorough, high-quality output that addresses the specific request
-                \n\n${agent_process_directive}\n\n
+                \n\n{{agent_process_directive}}\n\n
                 """
         super().__init__(template=TEMPLATE, required=True, name="CLONE MODE ACTIVE", render_section_header=True, **data)
 
@@ -28,7 +28,7 @@ class CloneBehaviorSection(PromptSection):
             """
             context_str: Optional[str] = prompt_context.get('process_context', None)
             if context_str:
-                return f"# Critical Process Context:\n\n{context_str.replace('$', '$$')}\n\n"
+                return f"# Critical Process Context:\n\n{context_str}\n\n"
 
             return ""
 
@@ -45,7 +45,7 @@ class AgentCloneSection(PromptSection):
                     "- The context information you provide will be used as part of the cloned agent's instructions.\n"
                     "  - You can include explicit process instructions for the cloned agent to follow when responding to your chat.\n"
                     "- In order to maximize the output quality and effectiveness of the cloned agents, use a new session for each discrete task or step.\n\n"
-                    "\n${clone_session_list}\n\n**IMPORTANT**: You may only have one active clone session at a time.\n")
+                    "\n{{clone_session_list}}\n\n**IMPORTANT**: You may only communicate with one agent per tool call\n")
         super().__init__(template=TEMPLATE, required=True, name="Agent Clone Toolset", render_section_header=True, **data)
 
 

@@ -9,18 +9,17 @@ if TYPE_CHECKING:
 
 class AgentTeamBehaviorSection(PromptSection):
     def __init__(self, **data: Any):
-        TEMPLATE = """**Important**: This is a request from anther agent on your team.\n\n# Operating Context\n\n
-                You are being contacted via the Agent Team Tool by another agent  to handle a specific delegated task. Important operating guidelines:\n\n
+        TEMPLATE = ("**Important**: This is a request from anther agent on your team.\n\n# Operating Context\n\n"
+                    "You are being contacted via the Agent Team Tool by another agent  to handle a specific delegated task. Important operating guidelines:\n\n"
+                    "- You are operating as a specialized assistant with focused responsibilities\n""
+                    "- Your role is to complete the specific task assigned by your requesting agent\n"
+                    "- Limit your actions and responses to the directives and scope provided\n""
+                    "- Only your final response will be relayed back to the requesting agent\n"
+                    "- Focus on delivering complete, actionable results within your assigned scope\n""
+                    "- Do not attempt to expand beyond your delegated responsibilities\n""
+                    "- Provide thorough, high-quality output that addresses the specific request\nn"
+                    "\n{{agent_process_directive}}\n\n")
 
-                - You are operating as a specialized assistant with focused responsibilities\n
-                - Your role is to complete the specific task assigned by your requesting agent\n
-                - Limit your actions and responses to the directives and scope provided\n
-                - Only your final response will be relayed back to the requesting agent\n
-                - Focus on delivering complete, actionable results within your assigned scope\n
-                - Do not attempt to expand beyond your delegated responsibilities\n
-                - Provide thorough, high-quality output that addresses the specific request\n
-                \n\n${agent_process_directive}\n\n                
-                """
         super().__init__(template=TEMPLATE, required=True, name="AGENT ASSIST MODE ACTIVE", render_section_header=True, **data)
 
     @property_bag_item
@@ -30,7 +29,7 @@ class AgentTeamBehaviorSection(PromptSection):
         """
         context_str: Optional[str]  = prompt_context.get('process_context', None)
         if context_str:
-            return f"# Critical Process Context:\n\n{context_str.replace('$', '$$')}\n\n"
+            return f"# Critical Process Context:\n\n{context_str}\n\n"
         return ""
 
 
@@ -42,8 +41,8 @@ class AgentTeamSection(PromptSection):
         TEMPLATE = ("The Agent Team Toolset (ateam) provides you with a dedicated team of agents to leverage for performing tasks, answering questions "
                     "on behalf of the user or to execute your plans. These are highly capable agents with very specialized knowledge, they will allow "
                     "you to ensure both high quality and token efficiency by offloading the 'heavy lifting' to subject matter experts.\n\n"
-                    "## Available Team Members:\n${agent_team_member_list}\n\n"
-                    "${agent_team_session_list}\n\n**IMPORTANT**: You may only use one delegation tool at a time.")
+                    "## Available Team Members:\n{{agent_team_member_list}}\n\n"
+                    "{{agent_team_session_list}}\n\n**IMPORTANT**: You may only communicate with one agent per tool call\.")
         super().__init__(template=TEMPLATE, required=True, name="Agent Assist", render_section_header=True, **data)
 
     @property_bag_item

@@ -18,7 +18,7 @@ class AssistantBehaviorSection(PromptSection):
                 - Focus on delivering complete, actionable results within your assigned scope\n
                 - Do not attempt to expand beyond your delegated responsibilities\n
                 - Provide thorough, high-quality output that addresses the specific request\n
-                \n\n${agent_process_directive}\n\n                
+                \n\n{{agent_process_directive}}\n\n                
                 """
         super().__init__(template=TEMPLATE, required=True, name="AGENT ASSIST MODE ACTIVE", render_section_header=True, **data)
 
@@ -29,7 +29,7 @@ class AssistantBehaviorSection(PromptSection):
         """
         context_str: Optional[str]  = prompt_context.get('process_context', None)
         if context_str:
-            return f"## Critical Process Context:\n\n{context_str.replace('$', '$$')}\n\n"
+            return f"## Critical Process Context:\n\n{context_str}\n\n"
 
         return ""
 
@@ -43,13 +43,13 @@ class AgentAssistSection(PromptSection):
         TEMPLATE = ("The Agent Assist delegation tools (aa) allow you to leverage other agents to perform tasks, answer questions "
                     "on behalf of the user or to execute your plans..These are highly capable agents with very specialized knowledge, they will allow "
                     "you to ensure both high quality and token efficiency by offloading the 'heavy lifting' to subject matter experts.\n\n"
-                    "## Available Agent IDS:\n\n${assistant_agent_list}\n\n"
+                    "## Available Agent IDS:\n\n{{assistant_agent_list}}\n\n"
                     "## Interaction Guidelines:\n\n"
                     "- The user will often use casual languages such as `ask cora to do X`.\n"
                     "  - If only one agent persona matches that name than use that agent ID to make an`aa_` tool call.\n"
                     "  - If more than one name matches, inform the user of the ambiguity and list the roles available.\n"
                     "    - For example: I'm sorry, do you mean 'Cora the Agent C core dev' or 'Cora the Fast API dev'?\n"
-                    "${agent_assist_session_list}\n\n**IMPORTANT**: You may only use one delegation tool at a time.\n\n")
+                    "{{agent_assist_session_list}}\n\n**IMPORTANT**: You may only communicate with one agent per tool call\\n\n")
         super().__init__(template=TEMPLATE, required=True, name="Agent Assist", render_section_header=True, **data)
 
     @property_bag_item

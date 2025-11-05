@@ -11,7 +11,7 @@ class RSSSection(PromptSection):
                     "descriptions are listed below. You can use the web tool to fetch the full article if the user requests it.\n"
                     "The feed IDs are \"snake case\" versions of the English feed names.  When describing feeds to the user: convert the ID back into English.\n"
                     "### Available feeds.\n"
-                    "${feed_list}\n")
+                    "{{feed_list}}\n")
         super().__init__(template=TEMPLATE, required=True, name="RSS Feeds", render_section_header=True, **data)
 
     @property_bag_item
