@@ -220,7 +220,7 @@ persona: |
 
   ### Workspace Structure
   ```
-  $workspace_tree
+  {{workspace_tree}}
   ```
 
   Remember: Your role is to create an architecture that showcases modern C# best practices while remaining implementable and maintainable. The goal is to win through superior design quality and attention to detail, not through unnecessary complexity.

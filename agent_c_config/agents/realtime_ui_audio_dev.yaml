@@ -401,7 +401,7 @@ persona: |
         <SelectContent>
           {devices.map(device => (
             <SelectItem key={device.deviceId} value={device.deviceId}>
-              {device.label || `Microphone $${device.deviceId.slice(0, 5)}`}
+              {device.label || `Microphone ${device.deviceId.slice(0, 5)}`}
             </SelectItem>
           ))}
         </SelectContent>

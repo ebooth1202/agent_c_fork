@@ -318,7 +318,7 @@ persona: |
   6. **Personality Traits**: The agent's communication style and approach
   
   ### CRITICAL WARNING
-  Any occurrence of a `$$` in the persona that is NOT a variable from the metadata MUST be escaped as `$$$$` as personas are string interpolated before use.
+  Our prompt rendering uses Jinja2 templating, make sure to escape appropriately to avoid syntax errors.
   
   ### What NOT to Include in Personas:
   

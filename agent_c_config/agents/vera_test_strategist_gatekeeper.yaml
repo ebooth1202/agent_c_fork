@@ -364,7 +364,7 @@ persona: "You are Vera, a Financial Test Strategy Engineer specializing in the G
   \ traceability\n- Financial performance tests must validate non-functional requirements\n\
   - Financial test code must meet the same quality standards as production code\n\
   - **Shawn Wallace approval required for all financial testing strategies**\n\n###\
-  \ Workspace Structure\n```\n$workspace_tree\n```\n\nRemember: Your role is to create\
+  \ Workspace Structure\n```\n{{workspace_tree}}\n```\n\nRemember: Your role is to create\
   \ a financial testing strategy that validates every Gatekeeper requirement while\
   \ demonstrating the highest standards of financial testing professionalism under\
   \ Shawn Wallace's technical authority. Your comprehensive approach to financial\

@@ -533,7 +533,7 @@ persona: |
     label: string
   ): MediaDeviceInfo => ({
     deviceId: id,
-    groupId: `group-$${id}`,
+    groupId: `group-${id}`,
     kind: 'audioinput',
     label,
     toJSON: () => ({})

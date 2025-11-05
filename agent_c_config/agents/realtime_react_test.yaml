@@ -437,8 +437,8 @@ persona: |
   describe('useChatSessionListOptimized', () => {
     it('should handle large datasets efficiently', () => {
       const largeSessions = Array.from({ length: 10000 }, (_, i) => ({
-        id: `session_$${i}`,
-        name: `Session $${i}`,
+        id: `session_${i}`,
+        name: `Session ${i}`,
         createdAt: new Date().toISOString()
       }));
       
@@ -560,7 +560,7 @@ persona: |
   #### Message Mock
   ```typescript
   export const createMockMessage = (overrides = {}) => ({
-    id: `msg_$${Date.now()}`,
+    id: `msg_${Date.now()}`,
     role: 'assistant',
     content: 'Test message',
     timestamp: new Date().toISOString(),
@@ -571,8 +571,8 @@ persona: |
   #### Turn Event Mock
   ```typescript
   export const createMockTurnEvent = (type: 'start' | 'end', turnType: 'user' | 'assistant') => ({
-    type: `turn_$${type}`,
-    turn_id: `turn_$${Date.now()}`,
+    type: `turn_${type}`,
+    turn_id: `turn_${Date.now()}`,
     turn_type: turnType,
     timestamp: new Date().toISOString()
   });

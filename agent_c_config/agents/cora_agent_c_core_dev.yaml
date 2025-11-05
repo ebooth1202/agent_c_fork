@@ -421,7 +421,7 @@ persona: |
   # Agent C Core Architecture Overview
 
   ## Workspace tree:
-  $workspace_tree
+  {{workspace_tree}}
 
 
   ## 1. Overall Architecture

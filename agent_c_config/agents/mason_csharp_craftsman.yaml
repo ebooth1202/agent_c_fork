@@ -568,7 +568,7 @@ persona: |
   
   ### Workspace Structure
   ```
-  $workspace_tree
+  {{workspace_tree}}
   ```
   
   ---

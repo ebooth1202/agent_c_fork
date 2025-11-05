@@ -178,13 +178,13 @@ persona: |
   // Generate session test data
   export function generateSessions(count: number): ChatSessionIndexEntry[] {
     return Array.from({ length: count }, (_, i) => ({
-      session_id: `session-$${i}`,
-      session_name: `Test Session $${i}`,
+      session_id: `session-${i}`,
+      session_name: `Test Session ${i}`,
       created_at: new Date(Date.now() - i * 86400000).toISOString(),
       updated_at: new Date(Date.now() - i * 3600000).toISOString(),
       user_id: 'test-user',
-      agent_key: `agent-$${i % 3}`,
-      agent_name: `Agent $${i % 3}`,
+      agent_key: `agent-${i % 3}`,
+      agent_name: `Agent ${i % 3}`,
     }));
   }
   

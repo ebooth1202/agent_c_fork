@@ -518,4 +518,4 @@ persona: |
       "redis>=5.0.0"
 
   ## Workspace tree:
-  $workspace_tree
+  {{workspace_tree}}
