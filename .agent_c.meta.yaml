@@ -2256,6 +2256,535 @@ _plans:
         updated_at: '2025-08-29T21:22:59.098145'
     title: Update Domo Instructions to Reflect Actual Architecture
     updated_at: '2025-08-29T21:23:12.359701'
+  ifm/cgl_policy_coverages_orchestration:
+    created_at: '2025-11-05T21:28:49.070384'
+    description: Coordinate comprehensive CGL Policy Level Coverages analysis with
+      mandatory cross-system integration verification, individual component structure,
+      and evidence-based documentation standards.
+    id: husband-century
+    lessons_learned: []
+    tasks:
+      human-traffic:
+        child_tasks: []
+        completed: true
+        completion_report: Mason delivered comprehensive CGL Policy Level Coverages
+          requirements document at //project/ifm/CGL_policy_level_coverages_v1.md.
+          Transformed Rex's technical patterns into business-friendly requirements
+          following individual component template structure. All 18 components documented
+          with complete subsections, excluding prohibited content per client restrictions.
+        completion_signoff_by: null
+        context: ONE consolidated document following individual component template
+          structure. Business-friendly language. NO executive summaries, business
+          purpose, insurance compliance, or UNVERIFIED sections.
+        created_at: '2025-11-05T21:28:59.809768'
+        description: Transform Rex patterns into final stakeholder-ready requirements
+          document
+        id: human-traffic
+        parent_id: null
+        priority: high
+        requires_completion_signoff: 'true'
+        sequence: null
+        title: 'Phase 2: Mason Requirements Documentation'
+        updated_at: '2025-11-05T21:43:38.135144'
+      micro-melon:
+        child_tasks: []
+        completed: true
+        completion_report: 'Vera completed comprehensive quality certification with
+          APPROVAL for stakeholder delivery. Document quality score: 95%, evidence
+          verification: 100%, template compliance: complete, client restrictions:
+          fully applied. Ready for immediate client presentation.'
+        completion_signoff_by: Douglas
+        context: Validate individual component structure compliance, cross-system
+          integration evidence, UI Alert Messages sections, complete option extraction,
+          and evidence-only documentation standards.
+        created_at: '2025-11-05T21:29:04.539044'
+        description: Final quality certification before stakeholder delivery
+        id: micro-melon
+        parent_id: null
+        priority: high
+        requires_completion_signoff: 'true'
+        sequence: null
+        title: 'Phase 3: Vera Quality Validation'
+        updated_at: '2025-11-05T21:47:31.187311'
+      page-lopez:
+        child_tasks: []
+        completed: true
+        completion_report: Rex completed comprehensive CGL Policy Level Coverages
+          pattern mining with systematic cross-system integration verification of
+          all 8 endorsements. Delivered 18-component analysis with complete option
+          extraction, business-friendly language, and evidence-based findings. Documentation
+          at //IFI/.scratch/detailed_analysis/rex/cgl_policy_level_coverages/
+        completion_signoff_by: null
+        context: 'MANDATORY: Apply systematic cross-system integration verification
+          for ALL endorsements. Trace endorsement checkboxes through Save() method
+          to Application page integration via ctl_AppSection_CGL.ascx.vb. Document
+          complete workflows with evidence.'
+        created_at: '2025-11-05T21:28:54.525213'
+        description: Rex comprehensive pattern mining with mandatory cross-system
+          integration verification
+        id: page-lopez
+        parent_id: null
+        priority: high
+        requires_completion_signoff: 'true'
+        sequence: null
+        title: 'Phase 1: Rex Pattern Mining - CGL Policy Level Coverages'
+        updated_at: '2025-11-05T21:38:42.992400'
+    title: CGL Policy Level Coverages Analysis Orchestration
+    updated_at: '2025-11-05T21:47:31.187446'
+  ifm/wcp_complete_analysis:
+    created_at: '2025-11-05T10:53:42.271059'
+    description: Comprehensive Workers' Compensation analysis with enhanced behavioral
+      documentation and endorsement workflow format
+    id: athlete-august
+    lessons_learned: []
+    tasks:
+      bonjour-marble:
+        child_tasks: []
+        completed: true
+        completion_report: Mason completed transformation of Rex's comprehensive WCP
+          analysis into ONE consolidated stakeholder-ready requirements document at
+          //project/ifm/wcp_complete_requi_v2.md. Applied endorsement workflow format,
+          new Source Code Details format, and enhanced behavioral documentation including
+          Conditional Validation Behavior sections. All client restrictions followed
+          (no executive summaries, business purpose, etc.). Document ready for Aria
+          architecture handoff.
+        completion_signoff_by: null
+        context: ''
+        created_at: '2025-11-05T10:53:50.079561'
+        description: Transform Rex patterns into ONE consolidated stakeholder-ready
+          document with endorsement workflow format
+        id: bonjour-marble
+        parent_id: null
+        priority: high
+        requires_completion_signoff: 'true'
+        sequence: 2
+        title: 'Phase 2: Mason Requirements Documentation'
+        updated_at: '2025-11-05T11:09:08.954500'
+      drama-crystal:
+        child_tasks: []
+        completed: true
+        completion_report: Aria completed comprehensive current architecture analysis
+          for WCP system. Documented ASP.NET Web Forms architecture, distributed validation
+          patterns, integration service patterns (UWHandler.ashx, Diamond rating,
+          QuickQuote), multi-state logic implementation, and modal popup management.
+          NO modernization recommendations included - focused solely on current-state
+          architecture documentation. Ready for Rita handoff.
+        completion_signoff_by: null
+        context: ''
+        created_at: '2025-11-05T10:53:54.280722'
+        description: Current architecture analysis for integration as subsections
+          (NO modernization recommendations)
+        id: drama-crystal
+        parent_id: null
+        priority: high
+        requires_completion_signoff: 'true'
+        sequence: 3
+        title: 'Phase 3: Aria Architecture Analysis'
+        updated_at: '2025-11-05T11:15:23.051709'
+      emerald-scoop:
+        child_tasks: []
+        completed: true
+        completion_report: Rita completed technical validation of WCP insurance-specific
+          implementations. Validated 5 critical technical patterns, 3 integration
+          workflows, and 4 multi-state logic implementations. Confirmed all insurance
+          business logic patterns are technically sound with 98% stakeholder readiness.
+          Identified 2 UNVERIFIED items requiring stakeholder confirmation (premium
+          calculation formulas, complete error recovery patterns). Ready for Vera
+          quality certification.
+        completion_signoff_by: null
+        context: ''
+        created_at: '2025-11-05T10:53:58.940269'
+        description: Technical validation for integration as notes where applicable
+        id: emerald-scoop
+        parent_id: null
+        priority: high
+        requires_completion_signoff: 'true'
+        sequence: 4
+        title: 'Phase 4: Rita Technical Validation'
+        updated_at: '2025-11-05T11:18:27.968462'
+      oliver-outside:
+        child_tasks: []
+        completed: true
+        completion_report: Rex completed comprehensive WCP pattern mining with enhanced
+          behavioral documentation. Identified critical post-selection validation
+          behavior in Employers Liability limits (automatic 100/500/100 → 500/500/500
+          conversion) and complex modal popup patterns in UW Questions. Applied three-layer
+          analysis (Static → Dynamic → Validation) to all 44 user-selectable elements.
+          Ready for Mason handoff.
+        completion_signoff_by: null
+        context: ''
+        created_at: '2025-11-05T10:53:46.164214'
+        description: Complete WCP pattern discovery with enhanced UI analysis and
+          post-selection behavior focus
+        id: oliver-outside
+        parent_id: null
+        priority: high
+        requires_completion_signoff: 'true'
+        sequence: 1
+        title: 'Phase 1: Rex Pattern Mining'
+        updated_at: '2025-11-05T11:00:39.043292'
+      source-virgo:
+        child_tasks: []
+        completed: true
+        completion_report: 'Vera completed comprehensive quality certification for
+          WCP complete requirements. APPROVED FOR STAKEHOLDER DELIVERY with 95% implementation
+          confidence. All critical quality gates passed: evidence-based standards,
+          client requirements compliance, enhanced behavioral documentation standards,
+          and template compliance. Zero blocking issues identified. Document certified
+          for immediate stakeholder delivery and implementation planning.'
+        completion_signoff_by: null
+        context: ''
+        created_at: '2025-11-05T10:54:03.944883'
+        description: Final quality certification with evidence validation and stakeholder
+          readiness confirmation
+        id: source-virgo
+        parent_id: null
+        priority: high
+        requires_completion_signoff: 'true'
+        sequence: 5
+        title: 'Phase 5: Vera Quality Certification'
+        updated_at: '2025-11-05T11:23:30.863731'
+    title: WCP Complete System Analysis
+    updated_at: '2025-11-05T11:23:30.863780'
+  ifm/wcp_policy_coverages_orchestration:
+    created_at: '2025-11-05T09:40:15.233345'
+    description: Comprehensive analysis of WCP Policy Level Coverages with new endorsement
+      workflow standards, business-friendly language, and cross-system impact documentation
+    id: canvas-nuclear
+    lessons_learned: []
+    tasks:
+      epoxy-paprika:
+        child_tasks: []
+        completed: true
+        completion_report: Rita completed insurance domain validation and confirmed
+          Mason's requirements document is technically accurate for Workers Compensation
+          implementation. All 7 endorsements properly documented with correct business
+          logic. No corrections required - ready for final quality certification.
+        completion_signoff_by: null
+        context: ''
+        created_at: '2025-11-05T09:40:36.648764'
+        description: Insurance domain validation focusing on technical implementation
+          accuracy without compliance frameworks
+        id: epoxy-paprika
+        parent_id: null
+        priority: medium
+        requires_completion_signoff: 'true'
+        sequence: 4
+        title: 'Phase 4: Rita Insurance Domain Validation'
+        updated_at: '2025-11-05T09:48:51.642489'
+      join-flipper:
+        child_tasks: []
+        completed: true
+        completion_report: Mason successfully created the consolidated WCP Policy
+          Level Coverages requirements document at //project/ifm/wcp_policy_level_requirements_v3.md.
+          Document applies new endorsement workflow format for all 7 endorsements,
+          uses business-friendly language, includes UI Alert Messages, and follows
+          new Source Code Details format. Ready for architecture integration.
+        completion_signoff_by: null
+        context: ''
+        created_at: '2025-11-05T09:40:27.596300'
+        description: Transform technical patterns into consolidated stakeholder-ready
+          requirements document with endorsement workflows and business-friendly language
+        id: join-flipper
+        parent_id: null
+        priority: high
+        requires_completion_signoff: 'true'
+        sequence: 2
+        title: 'Phase 2: Mason Requirements Documentation'
+        updated_at: '2025-11-05T09:47:26.455442'
+      justice-macro:
+        child_tasks: []
+        completed: true
+        completion_report: Rex successfully completed WCP Policy Level Coverages pattern
+          mining. Discovered 7 endorsement components requiring new workflow format,
+          complete dropdown options, UI validation rules, and cross-system impacts.
+          All patterns documented with source code evidence and ready for Mason's
+          requirements transformation.
+        completion_signoff_by: null
+        context: ''
+        created_at: '2025-11-05T09:40:23.362421'
+        description: Pattern discovery for WCP Policy Level Coverages functionality
+          with endorsement identification and UI component analysis
+        id: justice-macro
+        parent_id: null
+        priority: high
+        requires_completion_signoff: 'true'
+        sequence: 1
+        title: 'Phase 1: Rex Pattern Mining'
+        updated_at: '2025-11-05T09:43:52.323073'
+      patent-pupil:
+        child_tasks: []
+        completed: false
+        completion_report: null
+        completion_signoff_by: null
+        context: ''
+        created_at: '2025-11-05T09:40:31.312813'
+        description: Provide architecture considerations and technical validation
+          notes as subsections within requirements document
+        id: patent-pupil
+        parent_id: null
+        priority: medium
+        requires_completion_signoff: 'true'
+        sequence: 3
+        title: 'Phase 3: Aria Architecture Integration'
+        updated_at: '2025-11-05T09:40:31.312829'
+      sonar-clever:
+        child_tasks: []
+        completed: true
+        completion_report: 'Vera provided final quality certification APPROVAL after
+          Mason completed all critical corrections. Document now meets all mandatory
+          quality standards and is certified for immediate stakeholder delivery. Quality
+          confidence level: HIGH with zero blocking or non-blocking issues remaining.'
+        completion_signoff_by: null
+        context: 'Vera REFUSED certification due to critical template compliance violations:
+          Source Code Details format errors and missing UI Alert Messages sections.
+          Mason must correct before re-certification.'
+        created_at: '2025-11-05T09:40:41.141329'
+        description: Quality validation with evidence verification and template compliance
+          certification before stakeholder delivery
+        id: sonar-clever
+        parent_id: null
+        priority: high
+        requires_completion_signoff: 'true'
+        sequence: 5
+        title: 'Phase 5: Vera Final Quality Certification'
+        updated_at: '2025-11-05T09:56:46.289398'
+    title: WCP Policy Level Coverages Analysis
+    updated_at: '2025-11-05T09:56:46.289475'
+  ifm/wcp_policy_level_coverages_orchestration:
+    created_at: '2025-11-05T16:39:16.901940'
+    description: Coordinate comprehensive WCP Policy Level Coverages analysis following
+      individual component structure template with evidence-only documentation standards
+    id: fire-othello
+    lessons_learned: []
+    tasks:
+      beyond-heroic:
+        child_tasks: []
+        completed: true
+        completion_report: 'Mason successfully remediated all critical blocking violations:
+          Removed Executive Summary, marked business interpretations as UNVERIFIED,
+          fixed Source Code Details format, added scope limitation disclaimer. Document
+          ready for Vera re-certification.'
+        completion_signoff_by: null
+        context: ''
+        created_at: '2025-11-05T16:50:24.508603'
+        description: 'Address critical blocking violations identified by Vera: Remove
+          Executive Summary, fix Source Code Details format, mark unverified business
+          interpretations, resolve downstream assumptions'
+        id: beyond-heroic
+        parent_id: null
+        priority: high
+        requires_completion_signoff: 'true'
+        sequence: 4
+        title: 'REMEDIATION: Address Vera''s Quality Violations'
+        updated_at: '2025-11-05T16:54:24.099496'
+      copy-chapter:
+        child_tasks: []
+        completed: true
+        completion_report: Mason successfully produced ONE comprehensive stakeholder-ready
+          requirements document at //project/ifm/WCP_policy_level_coverages_v1.md.
+          Document follows individual component structure template exactly with 11
+          components across 3 major sections, business-friendly language, and evidence-only
+          content. Ready for Vera quality certification.
+        completion_signoff_by: null
+        context: ''
+        created_at: '2025-11-05T16:39:28.978526'
+        description: Coordinate Mason to produce ONE comprehensive stakeholder-ready
+          requirements document following policy level coverage template
+        id: copy-chapter
+        parent_id: null
+        priority: high
+        requires_completion_signoff: 'true'
+        sequence: 2
+        title: 'Phase 2: Mason Requirements Documentation'
+        updated_at: '2025-11-05T16:48:22.710047'
+      package-siren:
+        child_tasks: []
+        completed: true
+        completion_report: Vera APPROVED document for stakeholder delivery. All quality
+          standards met, remediation complete, document certified at 90%+ stakeholder
+          readiness level. Ready for immediate stakeholder delivery.
+        completion_signoff_by: null
+        context: Re-certification CONDITIONAL REJECTION - Section 4.0 internal content
+          must be removed before stakeholder delivery
+        created_at: '2025-11-05T16:39:33.203112'
+        description: Final quality validation ensuring evidence-only documentation
+          and template compliance
+        id: package-siren
+        parent_id: null
+        priority: high
+        requires_completion_signoff: 'true'
+        sequence: 3
+        title: 'Phase 3: Vera Quality Certification'
+        updated_at: '2025-11-05T17:01:38.467711'
+      quota-meter:
+        child_tasks: []
+        completed: true
+        completion_report: Rex completed comprehensive WCP Policy Level Coverages
+          pattern mining. Delivered 11 individual components across 3 major sections
+          with complete behavioral analysis, evidence-only documentation, and template
+          compliance. Ready for Mason handoff.
+        completion_signoff_by: null
+        context: ''
+        created_at: '2025-11-05T16:39:24.865346'
+        description: Coordinate Rex to extract comprehensive patterns for all Policy
+          Level Coverage components following individual component structure
+        id: quota-meter
+        parent_id: null
+        priority: high
+        requires_completion_signoff: 'true'
+        sequence: 1
+        title: 'Phase 1: Rex Pattern Mining - WCP Policy Level Coverages'
+        updated_at: '2025-11-05T16:44:46.582086'
+    title: WCP Policy Level Coverages Analysis Orchestration
+    updated_at: '2025-11-05T17:01:38.467755'
+  ifm/wcp_policy_level_coverages_v5:
+    created_at: '2025-11-05T15:01:53.858980'
+    description: Comprehensive analysis of WCP Policy Level Coverages with new endorsement
+      workflow standards, complete option documentation, and cross-system impact analysis
+    id: rodeo-brigade
+    lessons_learned: []
+    tasks:
+      ariel-kermit:
+        child_tasks: []
+        completed: false
+        completion_report: null
+        completion_signoff_by: null
+        context: ''
+        created_at: '2025-11-05T15:02:03.228250'
+        description: Transform Rex patterns into ONE consolidated stakeholder-ready
+          requirements document following new endorsement workflow format
+        id: ariel-kermit
+        parent_id: null
+        priority: high
+        requires_completion_signoff: 'true'
+        sequence: 2
+        title: 'Phase 2: Mason Requirements Documentation'
+        updated_at: '2025-11-05T15:02:03.228268'
+      process-tahiti:
+        child_tasks: []
+        completed: false
+        completion_report: null
+        completion_signoff_by: null
+        context: ''
+        created_at: '2025-11-05T15:02:07.041898'
+        description: Final quality validation ensuring compliance with new standards
+          and evidence verification
+        id: process-tahiti
+        parent_id: null
+        priority: high
+        requires_completion_signoff: 'true'
+        sequence: 3
+        title: 'Phase 3: Vera Quality Certification'
+        updated_at: '2025-11-05T15:02:07.041910'
+      vincent-robin:
+        child_tasks: []
+        completed: false
+        completion_report: null
+        completion_signoff_by: null
+        context: ''
+        created_at: '2025-11-05T15:01:58.365162'
+        description: Comprehensive pattern mining of WCP Policy Level Coverages with
+          enhanced behavioral analysis, complete option documentation, and cross-system
+          impact identification
+        id: vincent-robin
+        parent_id: null
+        priority: high
+        requires_completion_signoff: 'true'
+        sequence: 1
+        title: 'Phase 1: Rex Pattern Mining - WCP Policy Level Coverages'
+        updated_at: '2025-11-05T15:01:58.365171'
+    title: WCP Policy Level Coverages Analysis v5
+    updated_at: '2025-11-05T15:02:07.041974'
+  ifm/wcp_policy_level_orchestration:
+    created_at: '2025-11-05T09:36:50.962899'
+    description: Comprehensive analysis of WCP Policy Level Coverages using new endorsement
+      workflow standards to produce focused requirements document
+    id: printer-climax
+    lessons_learned: []
+    tasks:
+      driver-video:
+        child_tasks: []
+        completed: false
+        completion_report: null
+        completion_signoff_by: null
+        context: ''
+        created_at: '2025-11-05T09:36:55.820853'
+        description: Rex to discover technical patterns, business logic, and UI behaviors
+          for WCP Policy Level Coverages with enhanced UI analysis for complex components
+        id: driver-video
+        parent_id: null
+        priority: high
+        requires_completion_signoff: 'true'
+        sequence: 1
+        title: 'Phase 1: Rex Pattern Discovery - WCP Policy Level Coverages'
+        updated_at: '2025-11-05T09:36:55.820861'
+      lotus-cecilia:
+        child_tasks: []
+        completed: false
+        completion_report: null
+        completion_signoff_by: null
+        context: ''
+        created_at: '2025-11-05T09:37:05.883408'
+        description: Aria to provide architecture considerations and technical validation
+          notes as subsections within Mason's requirements document
+        id: lotus-cecilia
+        parent_id: null
+        priority: medium
+        requires_completion_signoff: 'true'
+        sequence: 3
+        title: 'Phase 3: Aria Architecture Integration'
+        updated_at: '2025-11-05T09:37:05.883420'
+      nebula-guest:
+        child_tasks: []
+        completed: false
+        completion_report: null
+        completion_signoff_by: null
+        context: ''
+        created_at: '2025-11-05T09:37:10.918970'
+        description: Rita to validate insurance-specific implications and domain correctness
+          (focused validation, no compliance frameworks)
+        id: nebula-guest
+        parent_id: null
+        priority: medium
+        requires_completion_signoff: 'true'
+        sequence: 4
+        title: 'Phase 4: Rita Insurance Domain Validation'
+        updated_at: '2025-11-05T09:37:10.918977'
+      star-orinoco:
+        child_tasks: []
+        completed: false
+        completion_report: null
+        completion_signoff_by: null
+        context: ''
+        created_at: '2025-11-05T09:37:16.394746'
+        description: Vera to provide final quality certification ensuring all standards
+          met and document is stakeholder-ready
+        id: star-orinoco
+        parent_id: null
+        priority: high
+        requires_completion_signoff: 'true'
+        sequence: 5
+        title: 'Phase 5: Vera Quality Certification'
+        updated_at: '2025-11-05T09:37:16.394751'
+      susan-normal:
+        child_tasks: []
+        completed: false
+        completion_report: null
+        completion_signoff_by: null
+        context: ''
+        created_at: '2025-11-05T09:37:00.468057'
+        description: Mason to transform Rex's patterns into business-friendly requirements
+          using new endorsement workflow format and UI Alert Messages standards
+        id: susan-normal
+        parent_id: null
+        priority: high
+        requires_completion_signoff: 'true'
+        sequence: 2
+        title: 'Phase 2: Mason Requirements Documentation'
+        updated_at: '2025-11-05T09:37:00.468073'
+    title: WCP Policy Level Coverages Analysis - Team Orchestration
+    updated_at: '2025-11-05T09:37:16.394760'
   react_team_upgrade:
     created_at: '2025-09-20T08:42:52.717472'
     description: Systematic upgrade of realtime agent teams for the react package
@@ -3411,4 +3940,4 @@ agents:
     - react_nextjs_development
     - real_time_avatar_communication
     status: ready_for_use
-current_plan: agent_documentation_showcase
+current_plan: ifm/cgl_policy_coverages_orchestration
