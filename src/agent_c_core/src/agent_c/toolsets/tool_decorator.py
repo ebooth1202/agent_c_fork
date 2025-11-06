@@ -121,7 +121,7 @@ def tool(user_description: Optional[str] = None, skip_params: Optional[List[str]
         param_descriptions = parse_docstring_params(docstring or "")
 
         # Set default parameters to skip (internal framework params)
-        params_to_skip = ['self', 'tool_context']
+        params_to_skip = ['self', 'tool_context', 'context', '_']
 
         if skip_params is not None:
             params_to_skip.extend(skip_params)

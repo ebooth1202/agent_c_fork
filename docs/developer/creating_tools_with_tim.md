@@ -181,23 +181,6 @@ stored_value = self.tool_cache.get("my_key")
 self.tool_cache.set("temporary_key", temp_value, expire=3600)  # 1 hour
 ```
 
-### Streaming Events
-
-For long-running operations, you can stream progress updates:
-
-```python
-async def process_large_dataset(self, dataset_path):
-    # Start processing
-    self._raise_message_event("Starting to process dataset")
-    
-    # Update progress periodically
-    for i in range(10):
-        await asyncio.sleep(1)  # Simulate work
-        self._raise_text_delta_event(f"Processing batch {i+1}/10\n")
-    
-    # Return final result
-    return "Processing complete!"
-```
 
 ### Environment Requirements
 

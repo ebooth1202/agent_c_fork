@@ -25,7 +25,7 @@ class ContextBag(ObservableDict):
                 if isinstance(value, BaseContext):
                     result[key] = value
                 elif isinstance(value, dict):
-                    from agent_c.util.registries.context_registry import ContextRegistry
+                    from agent_c.util.registries.context import ContextRegistry
                     result[key] = ContextRegistry.create(value, key, default_dynamic=True)
                 elif isinstance(value, BaseModel):
                     result[key] = value
@@ -66,7 +66,7 @@ class ContextBag(ObservableDict):
         try:
             return super().__getitem__(item_key)
         except KeyError:
-            from agent_c.util.registries.context_registry import ContextRegistry
+            from agent_c.util.registries.context import ContextRegistry
             # If the item is not found, try to create it from the registry
             if item_key != "shape" and ContextRegistry.is_context_registered(item_key):
                 value = ContextRegistry.create({}, item_key)
@@ -77,17 +77,6 @@ class ContextBag(ObservableDict):
 
     def __setitem__(self, key, value):
         key = self._normalize_key(key)
-
-        if isinstance(value, dict):
-            from agent_c.util.registries.context_registry import ContextRegistry
-            value = ContextRegistry.create(value, key)
-        elif isinstance(value, BaseModel):
-            # Verify it has context_type field if it's not a BaseContext
-            if not isinstance(value, BaseContext):
-                if not hasattr(value, 'context_type'):
-                    raise ValueError(f"Non-BaseContext models must have 'context_type' field. Got {type(value)}")
-        else:
-            raise ValueError(f"Context value must be BaseModel instance or dict, got {type(value)}")
         super().__setitem__(key, value)
 
     def __getattr__(self, name: str) -> Any:

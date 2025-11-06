@@ -1,12 +1,14 @@
-from typing import Any
+from typing import TYPE_CHECKING
 
-from agent_c.prompting.prompt_section import PromptSection, property_bag_item
+from agent_c.prompting.prompt_section import PromptSection, prompt_variable
+
+if TYPE_CHECKING:
+    from agent_c.models.context.interaction_context import InteractionContext
 
 
 class AgentInstructionSection(PromptSection):
-    def __init__(self, **data: Any) -> None:
-        super().__init__(template="{{agent_instructions}}", name="Instructions, RULES and context", render_section_header=True, **data)
+    """{{agent_instructions}}"""
 
-    @property_bag_item
-    async def agent_instructions(self, context) -> str:
-        return context['chat_session'].agent_config.persona
+    @prompt_variable
+    def agent_instructions(self, context: 'InteractionContext') -> str:
+        return context.chat_session.agent_config.persona

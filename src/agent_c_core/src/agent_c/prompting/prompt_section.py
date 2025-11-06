@@ -1,62 +1,70 @@
 import inspect
 from functools import wraps
-from string import Template
 
 from typing import Callable, Any, Dict, List, TYPE_CHECKING, Optional
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import Field, field_validator, model_validator
 
+from agent_c.models.base import BaseModel
 from agent_c.util import to_snake_case
 from agent_c.util.string import JinjaLikeTemplate
 
 if TYPE_CHECKING:
-    from agent_c.models.chat_history import ChatSession
+    from agent_c.models.context.interaction_context import InteractionContext
 
-
-def property_bag_item(func: Callable) -> Callable:
+def prompt_variable(func: Callable) -> Callable:
     """
-    Decorator to mark a method as a dynamic property for a PromptSection.
-    The method marked with this decorator will be included in the dynamic properties.
-
-    Args:
-        func (Callable): The method to be marked as a dynamic property.
-
-    Returns:
-        Callable: The wrapped method with an additional attribute to indicate it's a property bag item.
+    Decorator to mark that method generates a variable for rendering the system prompt.
+    Automatically detects async methods and marks them accordingly.
     """
+    is_async = inspect.iscoroutinefunction(func)
 
-    @wraps(func)
-    def wrapper(*args: Any, **kwargs: Any) -> Any:
-        return func(*args, **kwargs)
+    if is_async:
+        @wraps(func)
+        async def async_wrapper(*args: Any) -> Any:
+            return await func(*args)
 
-    wrapper.is_property_bag_item = True
-    return wrapper
+        async_wrapper.is_prompt_var = True
+        async_wrapper.is_async_prompt_var = True
+        return async_wrapper
+    else:
+        @wraps(func)
+        def sync_wrapper(*args: Any) -> Any:
+            return func(*args)
 
+        sync_wrapper.is_prompt_var = True
+        sync_wrapper.is_async_prompt_var = False
+        return sync_wrapper
 
 class PromptSection(BaseModel):
-    """
-    A class representing a section of a prompt with dynamic properties.
-
-    Attributes:
-        name (str): The name of the section.
-        template (str): The template string for the section.
-        render_section_header (bool): Flag to determine if a header should be rendered for the section.
-        required (bool): Flag to determine if the section is required.
-    """
     section_type: str = Field(None, description="The type of the prompt section, used for registration and identification.")
-    model_config = ConfigDict(arbitrary_types_allowed=True, protected_namespaces=())
-    name: str
+    name: str = Field(None, description="The name of the prompt section, used if rendering the section header.")
     template: str = Field(None, description="The template string for the prompt section.")
-    render_section_header: bool = True
-    required: bool = False
+    render_section_header: bool = Field(False, description="Whether to render a section header.")
+    required: bool = Field(False, description="Whether this section is required. If true and rendering fails the completion will be halted")
 
-    def __init__(self, **data: Any):
-        """
-        Initialize the PromptSection with the provided data.
+    _prompt_var_attrs: Optional[Dict[str, Callable]] = None
 
-        Args:
-            **data: Arbitrary keyword arguments to initialize the section.
-        """
-        super().__init__(**data)
+    def _cache_prompt_vars(self):
+        if self._prompt_var_attrs is not None:
+            return
+
+        self._prompt_var_attrs = {}
+
+        for attr_name in dir(self):
+            if attr_name.startswith('_'):
+                continue
+
+            attr = getattr(self, attr_name)
+            if callable(attr) and getattr(attr, 'is_prompt_var', False):
+               self._prompt_var_attrs[attr_name] = attr
+
+    @property
+    def prompt_var_attrs(self) -> Dict[str, Callable]:
+        if self._prompt_var_attrs is None:
+            self._cache_prompt_vars()
+
+        return self._prompt_var_attrs
+
 
     @model_validator(mode='after')
     def validate_section_type(self):
@@ -66,13 +74,16 @@ class PromptSection(BaseModel):
         if self.template is None:
             self.template = self.__class__.__doc__
 
+        if self.name is None:
+            self.name = self.section_type.replace('_', ' ').title()
+
         return self
 
     @field_validator('template', mode='before')
     @classmethod
     def validate_template(cls, v: Any) -> str:
         if v is None:
-            v = cls.__doc__
+            v = cls.__doc__ or "This prompt section has no template defined."
 
         if not isinstance(v, str):
             raise ValueError("Template must be a string.")
@@ -95,41 +106,22 @@ class PromptSection(BaseModel):
                 continue
 
             attr = getattr(cls, attr_name)
-            if callable(attr) and getattr(attr, 'is_property_bag_item', False):
+            if callable(attr) and getattr(attr, 'is_prompt_var', False):
                 dynamic_prop_names.append(attr_name)
+
         return dynamic_prop_names
 
-    async def get_dynamic_properties(self, data: Dict[str, Any]) -> Dict[str, Any]:
+    async def populate_prompt_vars(self, context: 'InteractionContext'):
         """
-        Retrieves the dynamic properties of the PromptSection.
-
-        Args:
-            data: Dict[str, Any]: The data dictionary to pass to attributes that accept it
-
-        Returns:
-            Dict[str, Any]: A dictionary of dynamic property names and their values.
+        Populates the prompt variables in the given interaction context
+        by invoking all dynamic property methods.
         """
-        dynamic_props: Dict[str, Any] = {}
-        for attr_name in dir(self):
-            # Skip internal or special attributes
-            if attr_name.startswith('_'):
-                continue
+        for k, v in self.prompt_var_attrs:
+            if v.is_async_prompt_var:
+                context.prompt_vars[k] = await v(context)
+            else:
+                context.prompt_vars[k] = v(context)
 
-            attr = getattr(self, attr_name)
-            if callable(attr) and getattr(attr, 'is_property_bag_item', False):
-                try:
-                    sig = inspect.signature(attr)
-                    # If it has exactly one parameter (excluding 'self'), pass data
-                    param_count = len(sig.parameters)
-                    if param_count == 0:
-                        dynamic_props[attr_name] = await attr()
-                    elif param_count == 1:
-                        dynamic_props[attr_name] = await attr(data)
-                    else:
-                        self._logger.exception(f"Dynamic property '{attr_name}' has too many parameters: {param_count}")
-                except Exception as e:
-                    self._logger.exception(f"Error getting dynamic property '{attr_name}': {e}")
-        return dynamic_props
 
     async def render(self, data: Dict[str, Any]) -> Optional[str]:
         template: JinjaLikeTemplate = JinjaLikeTemplate(self.template)

@@ -1,36 +1,38 @@
 import asyncio
 import copy
 import json
+
 from typing import Type, List, Union, Dict, Any, Tuple, Optional
-from agent_c.toolsets.tool_set import Toolset
+
+from .tool_set import Toolset
+from .provider import ToolProvider
 from agent_c.util.logging_utils import LoggingManager
 
 
-class ToolChest:
-
+class ToolChest(ToolProvider):
     def __init__(self, tool_opts: Dict[str, any]):
         self.logger = LoggingManager(__name__).get_logger()
-        self.__toolset_instances: dict[str, Toolset] = {}  # All instantiated toolsets
-        self.__available_toolset_classes = Toolset.tool_registry
-        self.__toolsets_awaiting_init = {}
         self.tool_opts = tool_opts
-        self.__tool_opts['tool_chest'] = self
+        self.__toolset_instances: dict[str, Toolset] = {}  # All instantiated toolsets
+        self._available_toolset_classes = Toolset.tool_registry
+        self.__toolsets_awaiting_init = {}
         self._tool_name_to_instance_map: Dict[str, Toolset] = {}
-        self.tool_cache = tool_opts.get('tool_cache')
+        self._activation_stack = []
+
 
     @property
     def tool_opts(self) -> Dict[str, any]:
-        return self.__tool_opts
+        return self._tool_opts
 
     @tool_opts.setter
     def tool_opts(self, value: Dict[str, any]):
-        self.__tool_opts = copy.copy(value)
-        self.__tool_opts['tool_chest'] = self
+        self._tool_opts = copy.copy(value)
+        self._tool_opts['tool_chest'] = self
 
 
     @property
     def available_toolset_classes(self) -> List:
-        return self.__available_toolset_classes
+        return self._available_toolset_classes
 
     def _update_toolset_metadata(self):
         """
@@ -42,11 +44,11 @@ class ToolChest:
         # Update with data from active toolsets
         for toolset in self.__toolset_instances.values():
             # Add schemas and update function name mapping
-            for schema in toolset.tool_schemas:
+            for schema in toolset.tool_schemas("openai"):
                 if 'function' in schema and 'name' in schema['function']:
                     self._tool_name_to_instance_map[schema['function']['name']] = toolset
 
-    async def activate_toolset(self, toolset_name_or_names: Union[str, List[str]], tool_opts: Optional[Dict[str, any]] = None) -> bool:
+    async def instantiate_tools(self, toolset_name_or_names: Union[str, List[str]], tool_opts: Optional[Dict[str, any]] = None) -> bool:
         """
         Activate one or more toolsets by name.
         
@@ -59,12 +61,11 @@ class ToolChest:
         """
         # Convert to list if a single string is provided
         toolset_names = [toolset_name_or_names] if isinstance(toolset_name_or_names, str) else toolset_name_or_names
+        if tool_opts:
+            self.tool_opts.update(tool_opts)
 
         self.logger.debug(f"Activating toolsets: {toolset_names} with options: {tool_opts}")
-        # Track activation stack to prevent infinite recursion
-        activation_stack = getattr(self, '_activation_stack', [])
-        self._activation_stack = activation_stack
-        
+
         # Track which toolsets are initialized during this activation call
         # This is used to ensure post_init is called in the correct order
         newly_instantiated = []
@@ -76,22 +77,21 @@ class ToolChest:
                 continue
             
             # Check for circular dependencies
-            if name in activation_stack:
+            if name in self._activation_stack:
                 self.logger.warning(f"Circular dependency detected when activating {name}")
                 success = False
                 continue
             
-            activation_stack.append(name)
+            self._activation_stack.append(name)
                 
 
             # Find the class for this toolset
-            toolset_class = next((cls for cls in self.__available_toolset_classes
-                                  if cls.__name__ == name), None)
+            toolset_class = next((cls for cls in self._available_toolset_classes if cls.__name__ == name), None)
 
             if not toolset_class:
                 self.logger.warning(f"Toolset class {name} not found in available toolsets")
                 success = False
-                activation_stack.remove(name)
+                self._activation_stack.remove(name)
                 continue
 
             required_tools = Toolset.get_required_tools(name)
@@ -101,11 +101,11 @@ class ToolChest:
                 self.logger.debug(f"Toolset {name} requires: {', '.join(required_tools)}")
 
                 # Recursively activate required tools
-                required_success = await self.activate_toolset(required_tools, tool_opts)
+                required_success = await self.instantiate_tools(required_tools, tool_opts)
                 if not required_success:
                     self.logger.warning(f"Failed to activate required tools for {name}")
                     success = False
-                    activation_stack.remove(name)
+                    self._activation_stack.remove(name)
                     continue
 
                 # Verify all required tools are actually active now
@@ -113,32 +113,13 @@ class ToolChest:
                 if missing_tools:
                     self.logger.warning(f"Required tools {missing_tools} for {name} not active despite activation attempt")
                     success = False
-                    activation_stack.remove(name)
+                    self._activation_stack.remove(name)
                     continue
-
-            # Prepare tool_opts with current tool_chest
-            local_tool_opts = self.__tool_opts
-            if tool_opts is not None:
-                local_tool_opts.update(tool_opts)
-
-            # Always ensure tool_chest is set to self
-            local_tool_opts['tool_chest'] = self
-
-            # Pass tool_cache if we have it
-            if hasattr(self, 'tool_cache') and self.tool_cache is not None:
-                local_tool_opts['tool_cache'] = self.tool_cache
-
             # Create instance
             try:
-                # Store for use in other methods
-                self.__tool_opts = local_tool_opts
-
                 # Create the toolset instance
-                toolset_obj = toolset_class(**local_tool_opts)
-
-                # Add to instances and active instances
+                toolset_obj = toolset_class(**self.tool_opts)
                 self.__toolset_instances[name] = toolset_obj
-                # Track for post_init later
                 newly_instantiated.append(name)
 
                 self.logger.info(f"Created toolset instance {name}")
@@ -146,7 +127,7 @@ class ToolChest:
                 self.logger.exception(f"Error creating toolset {name}: {str(e)}", stacklevel=2)
                 success = False
 
-            activation_stack.remove(name)
+            self._activation_stack.remove(name)
         
         # Update metadata for active toolsets - do this before post_init to ensure
         # active_tools is properly populated for any toolset that needs to access it
@@ -165,23 +146,9 @@ class ToolChest:
                 self.logger.warning(f"Error in post_init for toolset {name}: {str(e)}")
                 success = False
                 # Don't remove from active instances as it may still be partially functional
+
         self.logger.debug(f"Active toolsets after activation: {list(self.__toolset_instances.keys())}.  Success key was: {success}")
         return success
-
-
-    async def activate_tool(self, tool_name: str, tool_opts: Optional[Dict[str, any]] = None) -> bool:
-        """
-        Activates a tool by name (backward compatibility method).
-        
-        Args:
-            tool_name: The name of the tool to activate.
-            tool_opts: Additional arguments to pass to post_init if needed
-            
-        Returns:
-            bool: True if the tool was activated successfully, False otherwise
-        """
-        return await self.activate_toolset(tool_name, tool_opts)
-
 
     @property
     def available_tools(self) -> dict[str, Toolset]:
@@ -193,7 +160,6 @@ class ToolChest:
         """
         return self.__toolset_instances
 
-
     def add_tool_class(self, cls: Type[Toolset]):
         """
         Add a new toolset class to the available toolsets.
@@ -201,26 +167,19 @@ class ToolChest:
         Args:
             cls (Type[Toolset]): The toolset class to add.
         """
-        if cls not in self.__available_toolset_classes:
-            self.__available_toolset_classes.append(cls)
+        if cls not in self._available_toolset_classes:
+            self._available_toolset_classes.append(cls)
 
-    async def add_tool_instance(self, instance: Toolset, activate: bool = True):
+    async def add_tool_instance(self, instance: Toolset):
         """
         Add a new toolset instance directly.
         
         Args:
             instance (Toolset): The toolset instance to add.
-            activate (bool): Whether to also activate the toolset.
         """
         name = instance.__class__.__name__
         self.__toolset_instances[name] = instance
         self._update_toolset_metadata()
-
-
-
-    async def init_tools(self, tool_opts: Dict[str, any]):
-        self.__tool_opts = tool_opts
-
 
     async def call_tool_internal(self, function_id: str, function_args: Dict[str,Any], tool_context: Dict[str,Any]) -> Optional[str]:
         """
@@ -240,8 +199,6 @@ class ToolChest:
             self.logger.exception(f"Failed calling {function_id}. {e}", stacklevel=2)
             await tool_context['bridge'].send_system_message(f"# CRITICAL ERROR\n\nFailed calling {function_id}.\n{e}\n", "error")
             return None
-
-
 
     async def call_tools(self, tool_calls: List[dict], tool_context: Dict[str,Any], format_type: str = "claude") -> List[dict]:
         """
@@ -353,6 +310,29 @@ class ToolChest:
             await function_args['tool_context']['bridge'].send_error(f"CRITICAL ERROR: Failed calling {function_id} on {src_obj.name}. {e}")
             return f"HALT AND INFORM THE USER!!\n# CRITICAL ERROR!  THIS IS A HALT CONDITION\nImportant! Tell the user an error occurred calling {function_id} on {src_obj.name}. {e}\n\nHALT AND INFORM THE USER!!"
 
+    def get_tool_instances(self, toolset_names: Union[List[str], str]) -> List[Toolset]:
+        """
+        Get toolset instances for specified toolsets.
+
+        Args:
+            toolset_names: List of toolset names to get instances for
+            ensure_active: If True, the toolset will active the toolset if not already active
+        Returns:
+            List of Toolset instances
+        """
+        if not isinstance(toolset_names, list):
+            toolset_names = [toolset_names]
+
+        # Validate and filter toolset names
+        valid_toolsets = []
+        for name in toolset_names:
+            if name in self.__toolset_instances:
+                valid_toolsets.append(self.__toolset_instances[name])
+            else:
+                self.logger.warning(f"Requested toolset '{name}' not found in available toolsets")
+
+        return valid_toolsets
+
     def get_inference_data(self, toolset_names: List[str], tool_format: str = "claude") -> Dict[str, Any]:
         """
         Get inference data (schemas and prompt sections) for specified toolsets.
@@ -405,17 +385,5 @@ class ToolChest:
             "sections": sections
         }
 
-    def get_tool_sections(self, toolset_names: List[str]) -> List:
-        # Validate and filter toolset names
-        valid_toolsets = []
-        for name in toolset_names:
-            if name in self.__toolset_instances:
-                valid_toolsets.append(self.__toolset_instances[name])
-            else:
-                self.logger.warning(f"Requested toolset '{name}' not found in available toolsets")
-
-        if not valid_toolsets:
-            return []
-
-        # Collect prompt sections
-        return  [toolset.section for toolset in valid_toolsets if toolset.section is not None]
+    def get_tool_sections(self, toolset_names: Union[List[str], str]) -> List:
+        return  [toolset.section for toolset in self.get_tool_instances(toolset_names) if toolset.section is not None]

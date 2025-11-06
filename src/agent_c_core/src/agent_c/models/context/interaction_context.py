@@ -1,31 +1,38 @@
+import os
 import threading
 
 from pydantic import Field, model_validator
 from typing import List, Optional, Dict, Any, Callable, Awaitable
 
+from agent_c.models import ChatUser
 from agent_c.models.events import BaseEvent
 from agent_c.models.context.base import BaseContext
-from agent_c.models.context.context_bag import ContextBag
 from agent_c.models.context.interaction_inputs import InteractionInputs
 from agent_c.models.chat_history.chat_session import ChatSession, MnemonicSlugs
-from agent_c.models.block_bag import BlockBag
+from agent_c.agents.base import BaseAgent
+from agent_c.prompting import PromptBuilder
+from agent_c.toolsets import ToolCollection
+
+from agent_c.toolsets.provider import ToolProvider
+from agent_c.prompting.prompt_section import PromptSection
+from agent_c.util.block_loader_interface import BlockLoader
+from agent_c.util.notifier import UserNotifier
+from agent_c_api.core.util.env_provider import EnvProvider
 
 
 class InteractionContext(BaseContext):
     """
     Represents the context of an interaction with an agent.
-    This includes the agent configuration and the agent itself.
-
-    This is available as `interaction` in the Jinja environment.
     """
-    interaction_id: str = Field(default_factory=lambda: MnemonicSlugs.generate_slug(3),
+    interaction_id: str = Field(None,
                                 description="The ID of the interaction, used to identify the interaction in the system. "
                                             "Will be generated if not provided")
     chat_session: ChatSession = Field(..., description="The chat session that this interaction is part of. "
-                                                              "This is used to group interactions together.")
+                                                       "This is used to group interactions together.")
+    chat_user: ChatUser = Field(..., description="The user associated with the interaction. ")
     inputs: InteractionInputs = Field(..., description="The inputs for the interaction. ")
-    agent_runtime: Optional[ 'BaseAgent'] = Field(None, description="The agent runtime to use for the interaction")
-    tool_chest: 'ToolChest' = Field(..., description="The tool chest to use for the interaction")
+    agent_runtime: Optional[BaseAgent] = Field(None, description="The agent runtime to use for the interaction")
+    tool_provider: ToolProvider = Field(..., description="The tool chest to use for the interaction")
     client_wants_cancel: threading.Event = Field(default_factory=threading.Event,
                                                  description="An event that is set when the client wants to cancel the interaction. T"
                                                              "his is used to signal the agent to stop processing.")
@@ -35,64 +42,92 @@ class InteractionContext(BaseContext):
         description="A callback function that is called when a streaming event occurs. This is used to handle streaming events from the agent."
     )
 
-    sections: BlockBag = Field(default_factory=BlockBag,
-                                 description="A bag of sections that are used in the interaction. ")
-
-    context: ContextBag = Field(default_factory=dict, description="A dictionary of context models to provide data for tools / prompts."
-                                                                   "Used to pass additional data to tools and prompts during the interaction. "
-                                                                   "Key is the context model type, value is the context model."
-                                                                   "This is available as `interaction.context` in the Jinja environment.")
-
-    external_tool_schemas: List[Dict[str, Any]] = Field(default_factory=list, description="A dictionary of tool schemas that are used in the interaction. "
-                                                                                           "This is used to store the schemas of the tools that are used in the interaction.")
-    user_session_id: Optional[str] = Field(None, description="The user session ID associated with the interaction. If this is a sub session "
-                                                                    "This is used to identify the user session that this interaction belongs to.")
+    sections: List['PromptSection'] = Field(default_factory=list, description="The prompt sections used in the interaction. "
+                                                                             "This is used to build the prompt for the interaction.")
 
     parent_context: Optional['InteractionContext'] = Field(None, description="The parent context of this interaction. "
-                                                                                    "This is used to link interactions together in a hierarchy.")
+                                                                             "This is used to link interactions together in a hierarchy.")
 
     runtime_role: Optional[str] = Field("assistant", description="The role the runtime should used for events in the interaction. ")
 
-    def interaction_started(self):
-        self.trigger("interaction_start", self)
-        self.chat_session.interaction_started()
+    block_loader: BlockLoader = Field(..., description="The block loader to use for loading instruction blocks.")
+    notifier: UserNotifier = Field(..., description="The notifier to use for sending messages to the user.")
+    env_loader: EnvProvider = Field(..., description="The environment provider to use for loading environment variables.")
 
-    def interaction_ended(self):
-        """
-        Trigger the interaction_completed event.
-        This is used to signal that the interaction has been completed.
-        """
-        self.trigger("interaction_end", self)
-        self.chat_session.interaction_ended()
-
-    def completion_started(self):
-        """
-        Trigger the completion_started event.
-        This is used to signal that the completion process has started.
-        """
-        self.trigger("completion_start", self)
-        self.chat_session.completion_started()
-
-    def completion_ended(self):
-        """
-        Trigger the completion_completed event.
-        This is used to signal that the completion process has been completed.
-        """
-        self.trigger("completion_end", self)
-        self.chat_session.completion_ended()
+    _tool_collection: Optional[ToolCollection] = None
+    _prompt_builder: Optional[PromptBuilder] = None
+    _prompt_vars: Optional[Dict[str, Any]] = None
+    _callback_opts: Optional[Dict[str, Any]] = None
 
     @property
-    def model_id(self):
-        return self.chat_session.agent_config.runtime_params.model_id
+    def callback_opts(self) -> Dict[str, Any]:
+        if self._callback_opts is  None:
+            self._callback_opts = {'session_id': self.chat_session.session_id, 'role': 'assistant',
+                                    'user_session_id': self.chat_session.user_session_id,
+                                    'parent_session_id': self.chat_session.user_session_id,
+                                    'streaming_callback': self.streaming_callback
+                                   }
 
-    @model_validator(mode='after')
-    def post_init(self) -> 'InteractionContext':
-        self._ensure_extras_for_sections()
-        return self
+        return self._callback_opts
 
-    def _ensure_extras_for_sections(self):
-        for section_type, section in self.sections.items():
-            self.context.merge(section.context)
+    @property
+    def prompt_builder(self) -> PromptBuilder:
+        """
+        Returns the prompt builder for the interaction.
+        """
+        if self._prompt_builder is None:
+            self._prompt_builder = PromptBuilder(self.notifier, self.block_loader)
+
+        return self._prompt_builder
+
+    async def render_system_prompt(self):
+        return await self.prompt_builder.render(self)
+
+    async def update_session_system_message(self, role: str = "system"):
+        prompt = await self.render_system_prompt()
+        if len(self.chat_session.messages) > 0:
+            self.chat_session.messages[0]["content"] = prompt
+        else:
+            self.chat_session.messages.append({"role": role, "content": prompt})
+
+        return prompt
+
+    @property
+    def tool_collection(self) -> ToolCollection:
+        """
+        Returns the tool collection for the interaction.
+        """
+        if self._tool_collection is None:
+            self._tool_collection = ToolCollection(
+                toolsets=self.chat_session.agent_config.tools,
+                tool_provider=self.tool_provider,
+                schema_filter_fn=self.chat_session.agent_config.filter_allowed_tools
+            )
+
+        return self._tool_collection
+
+    @property
+    def prompt_vars(self) -> Dict[str, Any]:
+        """
+        Returns the prompt variables for the interaction.
+        """
+        if self._prompt_vars is None:
+            self._prompt_vars = {
+                "interaction_id": self.interaction_id,
+                "session_id": self.chat_session.session_id,
+                "user_id": self.chat_session.user_id,
+                "user_name": self.chat_user.user_name,
+                "agent_config": self.chat_session.agent_config,
+                "agent_long_name": self.chat_session.agent_config.name,
+                "agent_name": self.chat_session.agent_config.short_name,
+                "agent_key": self.chat_session.agent_config.key,
+                "env_name": os.getenv('ENV_NAME', "development"),
+                "user_session_id": self.chat_session.session_id,
+                "chat_session": self.chat_session,
+                "chat_user": self.chat_user
+            } | self.chat_session.agent_config.full_prompt_metadata | self.chat_session.metadata
+
+        return self._prompt_vars
 
 
     @model_validator(mode='before')
@@ -103,46 +138,23 @@ class InteractionContext(BaseContext):
         """
         if 'interaction_id' not in values or not values['interaction_id']:
             values['interaction_id'] = f"{values['chat_session'].session_id}:{MnemonicSlugs.generate_slug(2)}"
+
         return values
 
-    @classmethod
-    def model_rebuild(
-        cls,
-        *,
-        force: bool = False,
-        raise_errors: bool = True,
-        _parent_namespace_depth: int = 2,
-        _types_namespace: dict[str, Any] | None = None,
-    ) -> bool | None:
-        from agent_c.agent_runtimes.base import AgentRuntime # noqa
-        from agent_c.toolsets.tool_chest import ToolChest # noqa
-        from agent_c.prompting.prompt_section import OldPromptSection # noqa
-
-        super().model_rebuild(
-            force=force,
-            raise_errors=raise_errors,
-            _parent_namespace_depth=_parent_namespace_depth,
-            _types_namespace=_types_namespace
-        )
-
-    @property
-    def internal_tool_schemas(self) -> List[Dict[str, Any]]:
-        """
-        Returns the tool schemas for the interaction.
-        """
-        return self.tool_chest.get_tool_schemas(self.chat_session.agent_config.tools, self.agent_runtime.vendor())
 
     @property
     def tool_schemas(self) -> List[Dict[str, Any]]:
         """
         Returns the tool schemas for the interaction.
-        This includes both internal and external tool schemas.
         """
-        return self.internal_tool_schemas + self.external_tool_schemas
+        return self.tool_collection.tool_schemas(self.agent_runtime.vendor)
 
     @property
     def tool_sections(self):
         """
         Returns the tool sections for the interaction.
         """
-        return self.tool_chest.get_tool_sections(self.chat_session.agent_config.tools)
+        return self.tool_collection.tool_sections;
+
+    async def call_tools(self, tool_calls: List[dict]) -> List[dict]:
+        return await self.tool_collection.call_tools(tool_calls, self, self.agent_runtime.vendor)

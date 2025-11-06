@@ -1,51 +1,23 @@
-from typing import Any, Dict, TYPE_CHECKING
-
-from agent_c.prompting.prompt_section import PromptSection, property_bag_item
+from typing import TYPE_CHECKING
+from agent_c.prompting import PromptSection, prompt_variable
 
 if TYPE_CHECKING:
-    from agent_c.models.chat_history.user import ChatUser
-
-
+    from agent_c.models.context.interaction_context import InteractionContext
 
 class UserBioSection(PromptSection):
-    def __init__(self, **data: Any):
-        TEMPLATE = ("This section provides information about the user that you can use to customize your responses.\n"
-                    "It includes information from the user database as well as any biodata you have recorded about the user.\n"
-                    "\n### System provided data (Use `user_update_info` to change)\n- Username: {{user_username}}\n- First Name: {{user_first_name}}\n- Last Name: {{user_last_name}}\n- Email: {{user_email}}\n\n"
-                    "{{user_additional_bio_data}}")
-        data['template'] = data.get('template', TEMPLATE)
-        super().__init__(required=True, name="User Information", render_section_header=True, **data)
+    """
+    # User Biographical Information
+    This section provides information about the user that you can use to customize your responses.
 
-    @property_bag_item
-    async def user_additional_bio_data(self, data: Dict[str, Any]) -> str:
-        user: 'ChatUser' = data.get('chat_user')
-        header = "\n### Additional User Bio Data (Use `user_set_user_bio_data` to change)\n"
-        if len(user.biodata.keys()) == 0:
-            return header + "No additional bio data saved.\n"
+    You are encouraged to refer to this information when addressing the user, tailoring your interactions to their preferences and background.
+    Maintain this information accurately to enhance user experience.
 
-        for k, v in user.biodata.items():
-            header += f"- {k}: {v}\n"
+    {{user_additional_bio_data}}
+    """
 
-        return header
+    @prompt_variable
+    def user_additional_bio_data(self, context: 'InteractionContext') -> str:
+        if len(context.chat_user.biodata.keys()) == 0:
+            return "No user biographic data saved"
 
-    @property_bag_item
-    async def user_username(self, data: Dict[str, Any]) -> str:
-        user: 'ChatUser' = data.get('chat_user')
-        return user.user_name
-
-    @property_bag_item
-    async def user_last_name(self, data: Dict[str, Any]) -> str:
-        user: 'ChatUser' = data.get('chat_user')
-        return user.last_name
-
-    @property_bag_item
-    async def user_first_name(self, data: Dict[str, Any]) -> str:
-        user: 'ChatUser' = data.get('chat_user')
-        return user.first_name
-
-    @property_bag_item
-    async def user_email(self, data: Dict[str, Any]) -> str:
-        user: 'ChatUser' = data.get('chat_user')
-        return user.email
-
-
+        return "\n".join([f"- {k}: {v}" for k, v in context.chat_user.biodata.items()])

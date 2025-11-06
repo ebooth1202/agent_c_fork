@@ -5,15 +5,12 @@ import threading
 
 import openai
 import tiktoken
-import logging
 from collections import defaultdict
 from openai import AsyncOpenAI, AsyncStream, AsyncAzureOpenAI
 from tiktoken import Encoding, encoding_for_model
-from openai.types.chat import ChatCompletionChunk
-from typing import Any, Dict, List, Union, Optional, Tuple
+from typing import Any, Dict, List, Union, Optional, Tuple, TYPE_CHECKING
 
 from agent_c.chat.session_manager import ChatSessionManager
-from agent_c.models import ChatUser
 from agent_c.models.input import FileInput
 from agent_c.models.input.audio_input import AudioInput
 from agent_c.models.events.chat import ReceivedAudioDeltaEvent, OpenAIUserMessageEvent
@@ -21,6 +18,10 @@ from agent_c.models.input.image_input import ImageInput
 from agent_c.util.token_counter import TokenCounter
 from agent_c.agents.base import BaseAgent
 from agent_c.util.logging_utils import LoggingManager
+from agent_c_api.core.util.env_provider import EnvProvider
+
+if TYPE_CHECKING:
+    from agent_c.models.context.interaction_context import InteractionContext, InteractionInputs
 
 
 class TikTokenTokenCounter(TokenCounter):
@@ -38,7 +39,7 @@ class TikTokenTokenCounter(TokenCounter):
 class GPTChatAgent(BaseAgent):
     REASONING_MODELS: List[str] = ["o1", 'o1-mini', 'o3', 'o3-mini']
 
-    def __init__(self, **kwargs) -> None:
+    def __init__(self, env_loader: EnvProvider, client, **kwargs) -> None:
         """
         Initialize ChatAgent object.
 
@@ -46,21 +47,14 @@ class GPTChatAgent(BaseAgent):
         client: AsyncOpenAI, default is AsyncOpenAI()
             The client to use for making requests to the Open AI API.
         """
-        kwargs['model_name']: str = kwargs.get('model_name')
         kwargs['token_counter'] = kwargs.get('token_counter', TikTokenTokenCounter())
-        super().__init__(**kwargs, vendor=openai)
+        super().__init__(env_loader, vendor="openai", **kwargs)
         self.schemas: Union[None, List[Dict[str, Any]]] = None
 
         # Initialize logger
         logging_manager = LoggingManager(__name__)
         self.logger = logging_manager.get_logger()
-
-        # Initialize the client based on environment or provided client
-        if kwargs.get("client", None) is None:
-            self.client = self.__class__.client()
-        else:
-            self.logger.debug("Initializing with provided client.")
-            self.client = kwargs.get("client")
+        self.client = client
 
         self.encoding = tiktoken.encoding_for_model('gpt-3.5-turbo')
         self.can_use_tools = True
@@ -71,10 +65,10 @@ class GPTChatAgent(BaseAgent):
             self.root_message_role = "developer"
 
     @classmethod
-    def client(cls, chat_user: ChatUser):
-        api_key: str = chat_user.get_env_key("OPENAI_API_KEY")
-        org_id: str = chat_user.get_env_key("OPENAI_ORG_ID")
-        project_id: str = chat_user.get_env_key("OPENAI_PROJECT_ID")
+    def client(cls, env_loader: EnvProvider):
+        api_key: str = env_loader.get_env_key("OPENAI_API_KEY")
+        org_id: str = env_loader.get_env_key("OPENAI_ORG_ID")
+        project_id: str = env_loader.get_env_key("OPENAI_PROJECT_ID")
         return AsyncOpenAI(api_key=api_key, organization=org_id, project=project_id)
 
     @property
@@ -149,7 +143,7 @@ class GPTChatAgent(BaseAgent):
         voice: Optional[str] = kwargs.get("voice", None)
         tool_chest = kwargs.get("tool_chest", self.tool_chest)
 
-        messages = await self._construct_message_array(user_message, system_prompt=sys_prompt, **kwargs)
+        messages = await self._add_user_input_to_history(user_message, system_prompt=sys_prompt, **kwargs)
         functions: List[Dict[str, Any]] = kwargs['schemas']
 
         # Configure completion options based on model type
@@ -515,7 +509,7 @@ class AzureGPTChatAgent(GPTChatAgent):
     Inherits from GPTChatAgent and overrides the client initialization.
     """
     @classmethod
-    def client(cls, chat_user: ChatUser):
+    def client(cls, chat_user: EnvProvider):
         endpoint: str = chat_user.get_env_key("AZURE_OPENAI_ENDPOINT")
         api_key: str = chat_user.get_env_key("AZURE_OPENAI_API_KEY")
         org_id: str = chat_user.get_env_key("OPENAI_ORG_ID")

@@ -6,7 +6,7 @@ from agent_c.util.logging_utils import LoggingManager
 from agent_c.util.string import platform_timestamp, JinjaLikeTemplate
 
 if TYPE_CHECKING:
-    from agent_c.models.chat_history import ChatSession
+    from agent_c.models.context.interaction_context import InteractionContext
 
 
 class PromptBuilder:
@@ -17,7 +17,7 @@ class PromptBuilder:
         sections (List[PromptSection]): A list of PromptSection objects that define the structure of the prompt.
     """
 
-    def __init__(self, notifier,  block_loader, sections: List[PromptSection], tool_sections: List[PromptSection]=None) -> None:
+    def __init__(self, notifier,  block_loader) -> None:
         """
         Initialize the PromptBuilder with a list of sections.
 
@@ -26,12 +26,15 @@ class PromptBuilder:
         """
         self.notifier = notifier
         self.block_loader = block_loader
-        self.sections: List[PromptSection] = sections
-        self.tool_sections: List[PromptSection] = tool_sections or []
         self.logger = LoggingManager(self.__class__.__name__).get_logger()
 
     @staticmethod
     def _get_template_variables(template: str) -> Set[str]:
+        template = JinjaLikeTemplate(template)
+        return set(template.get_identifiers())
+
+    @staticmethod
+    def __get_template_variables(template: str) -> Set[str]:
         """
         Extract the template variables from a string template.
 
@@ -113,14 +116,12 @@ class PromptBuilder:
             data[missing_key] = missing_key
             return await self._render_section(section, data)
 
-    async def render(self, data: Dict[str, Any], tool_sections: Optional[List[PromptSection]] = None) -> str:
+    async def render(self, context: 'InteractionContext') -> str:
         """
         Render the prompt sections with the provided data.
 
         Args:
-            data (Dict[str, Any]): A dictionary containing the data to render the sections with.
-            tool_sections (Optional[List[PromptSection]]): A list of prompt sections to use in the rendering process
-                                                           instead of the active tool sections from the toolchest
+            context: 'InteractionContext': The interaction context containing data for rendering.
         Returns:
             str: The rendered prompt as a string.
 
@@ -129,15 +130,18 @@ class PromptBuilder:
             Exception: If an unexpected error occurs during rendering.
         """
         rendered_sections: List[str] = []
-        if tool_sections is None:
-            tool_sections = self.tool_sections
+        tool_sections: List = context.tool_collection.tool_sections
 
-        section_lists = [self.sections, tool_sections]
+        if tool_sections is None:
+            tool_sections = []
+
+        section_lists = [context.sections, tool_sections]
         section_list_titles= ["Core Operating Guidelines", "Tool Operation Guidelines / Output"]
-        chat_session: 'ChatSession' = data.get("chat_session")
-        chat_meta = chat_session.metadata
-        all_sections = self.sections + tool_sections
+        all_sections =  context.sections + tool_sections
+
+        data = context.prompt_vars
         data['timestamp'] = platform_timestamp()
+        data['context'] = context
 
         for section in all_sections:
             try:
@@ -154,7 +158,7 @@ class PromptBuilder:
 
                 await self.notifier.send_system_message(f"Error loading blocks for section '{section.section_type}': {e}", "warning")
 
-        prompt_section_blocks = chat_meta.get("prompt_section_blocks", '')
+        prompt_section_blocks = data.get("prompt_section_blocks", '')
         for section in all_sections:
             try:
                 if section.section_type in prompt_section_blocks:
@@ -177,7 +181,7 @@ class PromptBuilder:
 
             for section in section_list:
                 try:
-                    if section.section_type in chat_meta.get("prompt_section_blocks", '') or section.section_type in chat_meta.get("skip_prompt_sections", ''):
+                    if section.section_type in data.get("prompt_section_blocks", '') or section.section_type in data.get("skip_prompt_sections", ''):
                         continue
 
                     rendered_section: Optional[str] = await self._render_section(section, data)

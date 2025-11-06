@@ -3,9 +3,10 @@ from typing import Optional, Dict, Any, List, Annotated
 from pydantic import Field, model_validator, BeforeValidator, field_serializer
 from agent_c.util import MnemonicSlugs
 from agent_c.models.base import UpdatableModel
+from agent_c_api.core.util.env_provider import EnvProvider
 
 
-class ChatUser(UpdatableModel):
+class ChatUser(UpdatableModel, EnvProvider):
     version: int = Field(1, description="The version of the user model. This is used to track changes in the user model.")
     user_id: Optional[str] = Field(
         default_factory=lambda: MnemonicSlugs.generate_slug(2),
@@ -21,6 +22,16 @@ class ChatUser(UpdatableModel):
     meta: Dict[str, Any] = Field(default_factory=dict, description="Arbitrary user metadata.")
 
     __password_hash: Optional[str] = None  # Internal use only, not serialized
+
+    _workspaces: List = []
+
+    @property
+    def workspaces(self) -> List:
+        return self._workspaces
+
+    @workspaces.setter
+    def workspaces(self, value: List) -> None:
+        self._workspaces = value
 
     @property
     def biodata(self) -> Dict[str, Any]:
@@ -42,7 +53,7 @@ class ChatUser(UpdatableModel):
         return self.meta['env_keys']
 
     def get_env_key(self, key_name: str, default: str = None) -> Optional[str]:
-        return self.api_keys.get(key_name, os.environ.get(key_name, default))
+        return self.env_keys.get(key_name, os.environ.get(key_name, default))
 
     def set_env_key(self, key_name: str, key_value: str) -> None:
         self.env_keys[key_name] = key_value

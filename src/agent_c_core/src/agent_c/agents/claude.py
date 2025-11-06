@@ -2,30 +2,28 @@ import asyncio
 import copy
 import json
 import time
-
 import httpcore
-import yaml
 import base64
-import threading
 from enum import Enum, auto
-from typing import Any, List, Union, Dict, Tuple, Optional
+from typing import Any, List, Union, Dict, TYPE_CHECKING
 
 from anthropic import AsyncAnthropic, APITimeoutError, Anthropic, RateLimitError, AsyncAnthropicBedrock
 
 
 from agent_c.agents.base import BaseAgent
-from agent_c.chat.session_manager import ChatSessionManager
 from agent_c.models import ChatUser
 from agent_c.models.events.chat import AnthropicUserMessageEvent
-from agent_c.models.input import FileInput
-from agent_c.models.input.audio_input import AudioInput
-from agent_c.models.input.image_input import ImageInput
-from agent_c.prompting import PromptBuilder
 from agent_c.util.logging_utils import LoggingManager
 from agent_c.util.token_counter import TokenCounter
+from agent_c_api.core.util.env_provider import EnvProvider
+
+if TYPE_CHECKING:
+    from agent_c.models.context.interaction_context import InteractionContext, InteractionInputs
+
 
 SERVER_TOOL_RESULT_TYPES = ['web_search_tool_result', 'code_execution_tool_result', 'mcp_tool_result', 'web_fetch_tool_result']
 
+DEFAULT_CLAUDE_MODEL = "claude-sonnet-4-5"
 
 class ThinkToolState(Enum):
     """Enum representing the state of the think tool processing."""
@@ -63,12 +61,12 @@ class ClaudeChatAgent(BaseAgent):
                 )
                 return response.input_tokens
             except Exception as e:
-                LoggingManager(__name__).get_logger().exception("Failed to count tokens")
+                LoggingManager(__name__).get_logger().exception(f"Failed to count tokens {e}", exc_info=True)
 
             return 0
 
 
-    def __init__(self, **kwargs) -> None:
+    def __init__(self, env_loader: EnvProvider, client,  **kwargs) -> None:
         """
         Initialize ChatAgent object.
 
@@ -79,28 +77,30 @@ class ClaudeChatAgent(BaseAgent):
             The maximum number of tokens to generate in the response.
         """
         kwargs['token_counter'] = kwargs.get('token_counter', ClaudeChatAgent.ClaudeTokenCounter())
-        super().__init__(**kwargs, vendor="anthropic")
-        self.client: Union[AsyncAnthropic,AsyncAnthropicBedrock] = kwargs.get("client", self.__class__.client())
+        super().__init__(env_loader, vendor="anthropic", **kwargs)
+        self.client: Union[AsyncAnthropic,AsyncAnthropicBedrock] = client
         self.supports_multimodal = True
         self.can_use_tools = True
-        self.allow_betas = kwargs.get("allow_betas", True)
+        self.allow_betas = bool(self.env_loader.get_env_key("AGENT_C_CLAUDE_ALLOW_BETAS", "True"))
 
-        # JO: I need these as class level variables to adjust outside a chat call.
-        self.max_tokens = kwargs.get("max_tokens", self.CLAUDE_MAX_TOKENS)
-        self.budget_tokens = kwargs.get("budget_tokens", 0)
+
+    @property
+    def default_model_name(self) -> str:
+        return self.env_loader.get_env_key("AGENT_C_DEFAULT_CLAUDE_MODEL", DEFAULT_CLAUDE_MODEL)
 
     @classmethod
-    def client(cls, chat_user: ChatUser):
-        api_key: str = chat_user.get_env_key("ANTHROPIC_API_KEY")
-        auth_token: str = chat_user.get_env_key("ANTHROPIC_AUTH_TOKEN")
-        base_url: str = chat_user.get_env_key("ANTHROPIC_BASE_URL")
+    def client(cls, env_loader):
+        api_key: str = env_loader.get_env_key("ANTHROPIC_API_KEY",  env_loader.get_env_key("CLAUDE_API_KEY"))
+        auth_token: str = env_loader.get_env_key("ANTHROPIC_AUTH_TOKEN", env_loader.get_env_key("CLAUDE_AUTH_TOKEN"))
+        base_url: str = env_loader.get_env_key("ANTHROPIC_BASE_URL", env_loader.get_env_key("CLAUDE_BASE_URL"))
         return AsyncAnthropic(api_key=api_key, auth_token=auth_token, base_url=base_url)
 
     @property
     def tool_format(self) -> str:
         return "claude"
 
-    def _context_opts(self) -> dict[str, Any]:
+    @staticmethod
+    def _context_opts() -> dict[str, Any]:
         opts = {
                 "edits": [
                     {
@@ -123,41 +123,22 @@ class ClaudeChatAgent(BaseAgent):
             }
         return opts
 
-    async def __interaction_setup(self, user_message: str, messages: Optional[List[Dict[str, Any]]] = None,  **kwargs) -> dict[str, Any]:
-        model_name: str = kwargs.get("model_name", self.model_name)
-        if model_name is None:
-            raise ValueError('Claude agent is missing a model_name')
+    async def __build_completion_opts(self, context: 'InteractionContext') -> dict[str, Any]:
+        model_config = self.model_configs[context.chat_session.model_id]
+        model_name: str = model_config.id
 
-        callback_opts = self._callback_opts(**kwargs)
-        messages = await self._construct_message_array(user_message, messages, **kwargs)
-        if user_message != 'preview_system_prompt':
-            await self._raise_user_message(messages[-1], **callback_opts)
+        await self._add_user_input_to_history(context)
 
-        temperature: float = kwargs.get("temperature", self.temperature)
+        temperature: float = 1
         max_tokens: int = self.CLAUDE_MAX_TOKENS
-        allow_server_tools: bool = kwargs.get("allow_server_tools", False)
-
-
-        tool_chest = kwargs.get("tool_chest", self.tool_chest)
-        functions: List[Dict[str, Any]] = kwargs['schemas']
-
-        kwargs['prompt_metadata']['model_id'] = model_name
-        (tool_context, prompt_context) = await self._render_contexts(**kwargs)
-        sys_prompt: str = prompt_context["system_prompt"]
-        allow_betas: bool = kwargs.get("allow_betas", self.allow_betas)
-        completion_opts: Dict[str, Any] = {"model": model_name.removeprefix("bedrock_"), "messages": messages,
-                                           "system": sys_prompt,  "max_tokens": max_tokens,
+        functions: List[Dict[str, Any]] = context.tool_collection.tool_schemas("claude")
+        completion_opts: Dict[str, Any] = {"model": model_name.removeprefix("bedrock_"),
+                                           "messages": context.chat_session.messages,
+                                           "max_tokens": max_tokens,
                                            'temperature': temperature}
 
-        if allow_server_tools:
 
-            max_searches: int = kwargs.get("max_searches", 0)
-            if max_searches > 0:
-                functions.append({"type": "web_search_20250305", "name": "web_search", "max_uses": max_searches})
-
-
-
-        if allow_betas:
+        if self.allow_betas:
             tool_betas = ["code-execution-2025-08-25", "computer-use-2025-01-24",
                           "web-fetch-2025-09-10", "mcp-client-2025-04-04"]
 
@@ -175,7 +156,7 @@ class ClaudeChatAgent(BaseAgent):
 
             completion_opts['betas'].extend(tool_betas)
 
-        budget_tokens: int = kwargs.get("budget_tokens", self.budget_tokens)
+        budget_tokens: int = context.chat_session.agent_config.agent_params.budget_tokens
         if budget_tokens > 0:
             completion_opts['thinking'] = {"budget_tokens": budget_tokens, "type": "enabled"}
             completion_opts['temperature'] = 1
@@ -185,88 +166,55 @@ class ClaudeChatAgent(BaseAgent):
             completion_opts['tools'] = functions
 
         completion_opts['max_tokens'] = max_tokens
-        completion_opts["metadata"] = {'user_id': kwargs.get('user_id', 'admin')}
+        completion_opts["metadata"] = {'user_id': context.user.user_id}
 
-        opts = {"callback_opts": callback_opts, "completion_opts": completion_opts, 'tool_chest': tool_chest, 'tool_context': tool_context}
-        return opts
+        return completion_opts
 
 
     @staticmethod
     def process_escapes(text):
         return text.replace("\\n", "\n").replace('\\"', '"').replace("\\\\", "\\")
 
-    async def preview_system_prompt(self, **kwargs) -> str:
-        opts = await self.__interaction_setup(**kwargs)
-        prompt = opts["completion_opts"]["system"]
-        tokens = self.token_counter.count_tokens(prompt)
-        return f"{prompt}\n\n--\n\n**{tokens} tokens**"
 
-    async def chat(self, **kwargs) -> List[dict[str, Any]]:
+    async def chat(self, context: 'InteractionContext') -> List[dict[str, Any]]:
         """Main method for interacting with Claude API. Split into smaller helper methods for clarity."""
-        opts = await self.__interaction_setup(**kwargs)
-        prompt_builder: PromptBuilder = kwargs.get("prompt_builder")
-        client_wants_cancel: threading.Event = kwargs.get("client_wants_cancel")
-        callback_opts = opts["callback_opts"]
-        tool_chest = opts['tool_chest']
-        agent_config = kwargs['prompt_metadata']['agent_config']
-        session_manager: Union[ChatSessionManager, None] = kwargs.get("session_manager", None)
-        messages = opts["completion_opts"]["messages"]
-        interaction_id = await self._raise_interaction_start(**callback_opts)
-        await self._raise_system_prompt(opts["completion_opts"]["system"], **callback_opts)
-        chat_session = kwargs.get("chat_session")
+        completion_opts = await self.__build_completion_opts(context)
+        callback_opts = context.callback_opts
+        await self._raise_interaction_start(context.interaction_id,  **callback_opts)
+        await self._raise_system_prompt(completion_opts["system"], **callback_opts)
 
         delay = 3  # Initial delay between retries
         async with (self.semaphore):
             while delay <= self.max_delay:
                 # Check for cancellation before starting new completion
-                if client_wants_cancel and client_wants_cancel.is_set():
-                    self.logger.info(f"Client requested cancellation before completion start for interaction {interaction_id}")
-                    await self._raise_completion_end(opts["completion_opts"], stop_reason="client_cancel", **callback_opts)
-                    await self._raise_interaction_end(id=interaction_id, **callback_opts)
-                    return messages
+                if context.client_wants_cancel.is_set():
+                    self.logger.info(f"Client requested cancellation before completion start for interaction {context.interaction_id}")
+                    await self._raise_completion_end(completion_opts, stop_reason="client_cancel", **callback_opts)
+                    await self._raise_interaction_end(id=context.interaction_id, **callback_opts)
+                    return context.chat_session.messages
                     
                 try:
                     # Stream handling encapsulated in a helper method
-                    result, state = await self._handle_claude_stream(
-                        opts["completion_opts"],
-                        tool_chest,
-                        session_manager,
-                        messages,
-                        callback_opts,
-                        interaction_id,
-                        client_wants_cancel,
-                        opts["tool_context"]
-                    )
+                    state = await self._handle_claude_stream(context, completion_opts, callback_opts)
 
                     if state['complete'] and state['stop_reason'] != 'tool_use':
-                        self.logger.info(f"Interaction {interaction_id} stopped with reason: {state['stop_reason']}")
-                        return result
+                        self.logger.info(f"Interaction {context.interaction_id} stopped with reason: {state['stop_reason']}")
+                        return context.chat_session.messages
                         
                     # Check for cancellation after tool processing
                     if state['complete'] and state['stop_reason'] == 'client_cancel':
-                        self.logger.info(f"Interaction {interaction_id} cancelled during tool processing")
+                        self.logger.info(f"Interaction {context.interaction_id} cancelled during tool processing")
                         # Fire necessary events for proper cleanup
-                        await self._raise_history_event(result, **callback_opts)
-                        await self._raise_interaction_end(id=interaction_id, **callback_opts)
-                        return result
+                        await self._raise_history_event(context.chat_session.messages, **callback_opts)
+                        await self._raise_interaction_end(id=context.interaction_id, **callback_opts)
+                        return context.chat_session.messages
 
-                    new_system_prompt  = await prompt_builder.render(opts['tool_context'], tool_sections=tool_chest.get_tool_sections(agent_config.tools))
-                    if new_system_prompt != opts["completion_opts"]["system"]:
-                        self.logger.debug(f"Updating system prompt for interaction {interaction_id}")
-                        opts["completion_opts"]["system"] = new_system_prompt
-                        await self._raise_system_prompt(new_system_prompt, **callback_opts)
-
-                    # Get agent config from chat_session or tool_context (for act one-shot scenarios that don't provide it) - old code commented out.
-                    # tool_params = tool_chest.get_inference_data(chat_session.agent_config.tools, self.tool_format)
-                    # opts["completion_opts"]['tools'] = chat_session.agent_config.filter_allowed_tools(tool_params['schemas'])
-                    agent_config = chat_session.agent_config if chat_session else opts['tool_context'].get('active_agent') or opts['tool_context'].get('agent_config')
-                    if agent_config:
-                        tool_params = tool_chest.get_inference_data(agent_config.tools, self.tool_format)
-                        opts["completion_opts"]['tools'] = agent_config.filter_allowed_tools(tool_params['schemas'])
-
-
+                    new_system_prompt  = await context.render_system_prompt()
+                    completion_opts["system"] = new_system_prompt
+                    await context.tool_collection.ensure_initialized()
+                    await self._raise_system_prompt(new_system_prompt, **callback_opts)
+                    completion_opts['tools'] = context.tool_collection.tool_schemas(self.vendor)
                     delay = 3
-                    messages = result
                 except RateLimitError:
                     self.logger.warning(f"Ratelimit. Retrying...Delay is {delay} seconds")
                     await self._raise_system_event(f"Rate limit reach, slowing down... Delay is {delay} seconds \n", severity="warning", **callback_opts)
@@ -287,13 +235,13 @@ class ClaudeChatAgent(BaseAgent):
                     else:
                         self.logger.exception(f"Uncoverable error during Claude chat: {e}", exc_info=True)
                         await self._raise_system_event(f"Exception calling `client.messages.stream`.\n\n{e}\n",  **callback_opts)
-                        await self._raise_completion_end(opts["completion_opts"], stop_reason="exception", **callback_opts)
+                        await self._raise_completion_end(completion_opts, stop_reason="exception", **callback_opts)
                         return []
 
         self.logger.warning("ABNORMAL TERMINATION OF CLAUDE CHAT")
         await self._raise_system_event(f"ABNORMAL TERMINATION OF CLAUDE CHAT", **callback_opts)
-        await self._raise_completion_end(opts["completion_opts"], stop_reason="overload", **callback_opts)
-        return messages
+        await self._raise_completion_end(completion_opts, stop_reason="overload", **callback_opts)
+        return context.chat_session.messages
 
 
     async def _handle_retryable_error(self, delay):
@@ -315,16 +263,13 @@ class ClaudeChatAgent(BaseAgent):
 
 
 
-    async def _handle_claude_stream(self, completion_opts, tool_chest, session_manager,
-                                    messages, callback_opts, interaction_id,
-                                    client_wants_cancel: threading.Event,
-                                    tool_context: Dict[str, Any]) -> Tuple[List[dict[str, Any]], dict[str, Any]]:
+    async def _handle_claude_stream(self, context: 'InteractionContext', callback_opts: Dict[str, Any], completion_opts: Dict[str, Any]  ) -> Dict[str, Any]:
         """Handle the Claude API streaming response."""
         await self._raise_completion_start(completion_opts, **callback_opts)
 
         # Initialize state trackers
         state = self._init_stream_state()
-        state['interaction_id'] = interaction_id
+        state['interaction_id'] = context.interaction_id
 
         if "betas" in  completion_opts:
             stream_source = self.client.beta
@@ -332,13 +277,12 @@ class ClaudeChatAgent(BaseAgent):
             stream_source = self.client
 
         try:
-
+            completion_opts['messages'] = context.chat_session.messages
             async with stream_source.messages.stream(**completion_opts) as stream:
                 async for event in stream:
-                    await self._process_stream_event(event, state, tool_chest, session_manager,
-                                                     messages, callback_opts)
+                    await self._process_stream_event(event, state, context, callback_opts, completion_opts)
 
-                    if client_wants_cancel.is_set():
+                    if context.client_wants_cancel.is_set():
                         self.logger.info("Client requested cancellation.")
                         state['complete'] = True
                         state['stop_reason'] = "client_cancel"
@@ -347,25 +291,21 @@ class ClaudeChatAgent(BaseAgent):
                     if state['complete'] and state['stop_reason'] != 'tool_use':
                         if state['stop_reason'] == 'refusal':
                             self.logger.warning("Call resulted in refusal, ending interaction.")
-                        await self._raise_history_event(messages, **callback_opts)
+                        await self._raise_history_event(context.chat_session.messages, **callback_opts)
                         await self._raise_interaction_end(id=state['interaction_id'], **callback_opts)
-                        return messages, state
+                        return state
 
                     # If we've reached the end of a tool call response, continue after processing tool calls
                     elif state['complete'] and state['stop_reason'] == 'tool_use':
                         if state['collected_tool_calls']:
-                            await self._finalize_tool_calls(state, tool_chest, session_manager,
-                                                            messages, callback_opts, tool_context, client_wants_cancel)
+                            await self._finalize_tool_calls(state, context, callback_opts)
 
                         # Check if finalize_tool_calls set cancellation state
                         if state['stop_reason'] == 'client_cancel':
-                            # Tool call processing was cancelled, fire events and return
-                            await self._raise_history_event(messages, **callback_opts)
                             await self._raise_interaction_end(id=state['interaction_id'], **callback_opts)
-                            return messages, state
+                            return state
 
-                        await self._raise_history_event(messages, **callback_opts)
-                        return  messages, state
+                        return  state
 
                     await asyncio.sleep(0)
         except Exception as e:
@@ -374,10 +314,10 @@ class ClaudeChatAgent(BaseAgent):
             state['complete'] = True
             state['stop_reason'] = "exception"
 
-        return messages, state
+        return state
 
-
-    def _init_stream_state(self) -> Dict[str, Any]:
+    @staticmethod
+    def _init_stream_state() -> Dict[str, Any]:
         """Initialize the state object for stream processing."""
         return {
             "collected_messages": [],
@@ -407,8 +347,7 @@ class ClaudeChatAgent(BaseAgent):
         }
 
 
-    async def _process_stream_event(self, event, state, tool_chest, session_manager,
-                                   messages, callback_opts):
+    async def _process_stream_event(self, event, state, context: 'InteractionContext', callback_opts, completion_opts) -> None:
         """Process a single event from the Claude stream."""
         event_type = event.type
         await asyncio.sleep(0)
@@ -417,8 +356,7 @@ class ClaudeChatAgent(BaseAgent):
         elif event_type == "content_block_delta":
             await self._handle_content_block_delta(event, state, callback_opts)
         elif event_type == "message_stop":
-            await self._handle_message_stop(event, state, tool_chest, session_manager,
-                                          messages, callback_opts)
+            await self._handle_message_stop(event, state, context, callback_opts, completion_opts)
         elif event_type == "content_block_start":
             await self._handle_content_block_start(event, state, callback_opts)
         elif event_type == "content_block_stop":
@@ -432,8 +370,8 @@ class ClaudeChatAgent(BaseAgent):
 
         await asyncio.sleep(0)
 
-
-    async def _handle_message_start(self, event, state, callback_opts):
+    @staticmethod
+    async def _handle_message_start(event, state, _):
         """Handle the message_start event."""
         state["input_tokens"] = event.message.usage.input_tokens
 
@@ -529,8 +467,8 @@ class ClaudeChatAgent(BaseAgent):
         if complete:
             await self._raise_complete_thought(processed, **callback_opts)
 
-
-    async def _handle_input_json_delta(self, delta, state, callback_opts):
+    @staticmethod
+    async def _handle_input_json_delta(delta, state, _):
         """Handle input_json_delta for regular tool calls (not think tool)."""
         if state['collected_tool_calls']:
             tool_call_index = len(state['collected_tool_calls']) - 1
@@ -542,7 +480,7 @@ class ClaudeChatAgent(BaseAgent):
             state['tool_json_buffers'][tool_call_index] += delta.partial_json
 
 
-    async def _handle_message_stop(self, event, state, tool_chest, session_manager, messages, callback_opts):
+    async def _handle_message_stop(self, event, state, context: 'InteractionContext', callback_opts, completion_opts):
         """Handle the message_stop event."""
         state['output_tokens'] = event.message.usage.output_tokens
         state['complete'] = True
@@ -561,27 +499,21 @@ class ClaudeChatAgent(BaseAgent):
 
         # Completion end event
         await self._raise_completion_end(
-            callback_opts.get('completion_opts', {}),
+            completion_opts,
             stop_reason=state['stop_reason'],
             input_tokens=state['input_tokens'],
             output_tokens=state['output_tokens'],
             **callback_opts
         )
 
-        # Save interaction to session
-        #assistant_content = self._format_model_outputs_to_text(state['model_outputs'])
-        #await self._save_interaction_to_session(session_manager, assistant_content)
-        #
-        # Update messages
 
         if len(state['model_outputs']) > 0:
             msg = {'role': 'assistant', 'content': state['model_outputs']}
-            messages.append(msg)
+            context.chat_session.messages.append(msg)
             await self._raise_history_delta([msg], **callback_opts)
-            if session_manager is not None:
-                session_manager.active_memory.messages = messages
 
-    async def _handle_content_block_end(self, event, state, callback_opts):
+
+    async def _handle_content_block_end(self, _, state, callback_opts):
         if state['current_block_type'] == "thinking":
             await self._raise_complete_thought(state['current_thought']['thinking'], **callback_opts)
         elif state['current_block_type'] == "text":
@@ -663,8 +595,8 @@ class ClaudeChatAgent(BaseAgent):
 
         await self._raise_thought_delta(content, **callback_opts)
 
-
-    async def _handle_input_json(self, event, state, callback_opts):
+    @staticmethod
+    async def _handle_input_json(event, state, _):
         """Handle input_json event with lazy JSON processing.
         
         For think tools, maintain existing behavior (immediate parsing for streaming).
@@ -719,12 +651,13 @@ class ClaudeChatAgent(BaseAgent):
                 # CRITICAL: Think tool deltas must stream immediately - do NOT batch
                 await self._raise_thought_delta(event.text, **callback_opts)
 
-
-    def _handle_message_delta(self, event, state):
+    @staticmethod
+    def _handle_message_delta(event, state):
         """Handle message_delta event."""
         state['stop_reason'] = event.delta.stop_reason
 
-    def _get_all_tool_calls(self, state) -> List[dict[str, Any]]:
+    @staticmethod
+    def _get_all_tool_calls(state) -> List[dict[str, Any]]:
         """Get concatenated tool calls list, using cache for performance.
         
         This optimization avoids repeatedly concatenating the same lists on every
@@ -765,14 +698,14 @@ class ClaudeChatAgent(BaseAgent):
             state['last_text_delta_time'] = time.time()
 
 
-    async def _finalize_tool_calls(self, state, tool_chest, session_manager, messages, callback_opts, tool_context, client_wants_cancel: threading.Event = None):
+    async def _finalize_tool_calls(self, state, context: 'InteractionContext', callback_opts: Dict[str, Any]):
         """Finalize tool calls after receiving a complete message."""
         # Check for cancellation before processing tool calls
-        if client_wants_cancel and client_wants_cancel.is_set():
+        if context.client_wants_cancel.is_set():
             self.logger.info("Client requested cancellation during tool call processing.")
             
             # Clean up any unfulfilled tool calls from the assistant message
-            await self._cleanup_unfulfilled_tool_calls(state, messages, callback_opts)
+            await self._cleanup_unfulfilled_tool_calls(state, context, callback_opts)
             
             # Set cancellation state
             state['complete'] = True
@@ -783,23 +716,20 @@ class ClaudeChatAgent(BaseAgent):
         # before the completion event, so no additional activation is needed here
 
         # Process tool calls and get response messages
-        tool_response_messages = await self.__tool_calls_to_messages(
-            state,
-            tool_chest,
-            tool_context
-        )
+        tool_response_messages = await self.__tool_calls_to_messages(state, context)
 
         # Add tool response messages to the conversation history
-        messages.extend(tool_response_messages)
+        context.chat_session.messages.extend(tool_response_messages)
 
-        await self._raise_tool_call_end(
-            state['collected_tool_calls'],
-            messages[-1]['content'],
-            vendor="anthropic",
-            **callback_opts
-        )
+        for msg in tool_response_messages:
+            await self._raise_tool_call_end(
+                state['collected_tool_calls'],
+                msg['content'],
+                vendor="anthropic",
+                **callback_opts
+            )
 
-    async def _cleanup_unfulfilled_tool_calls(self, state, messages, callback_opts):
+    async def _cleanup_unfulfilled_tool_calls(self, state, context: 'InteractionContext', callback_opts):
         """Clean up unfulfilled tool calls from message history when cancelled."""
         # If we have model outputs with tool calls, we need to remove the tool call blocks
         # but keep any text content that was generated before the tool calls
@@ -816,12 +746,11 @@ class ClaudeChatAgent(BaseAgent):
             # If there's any content left, add it to messages
             if cleaned_outputs:
                 msg = {'role': 'assistant', 'content': cleaned_outputs}
-                messages.append(msg)
+                context.chat_session.messages.append(msg)
                 await self._raise_history_delta([msg], **callback_opts)
 
 
-    async def _generate_multi_modal_user_message(self, user_input: str, images: List[ImageInput], audio: List[AudioInput],
-                                           files: List[FileInput]) -> Union[List[dict[str, Any]], None]:
+    async def _generate_multi_modal_user_message(self, inputs: 'InteractionInputs') -> Union[List[dict[str, Any]], None]:
         """
         Generates a multimodal message containing text, images, and file content.
 
@@ -829,10 +758,7 @@ class ClaudeChatAgent(BaseAgent):
         the Claude API, adhering to the Anthropic message format.
 
         Args:
-            user_input (str): The user's text message
-            images (List[ImageInput]): List of image inputs to include
-            audio (List[AudioInput]): List of audio inputs (not directly supported by Claude)
-            files (List[FileInput]): List of file inputs to include
+          inputs
 
         Returns:
             Union[List[dict[str, Any]], None]: Formatted message content for Claude
@@ -840,7 +766,7 @@ class ClaudeChatAgent(BaseAgent):
         contents = []
 
         # Add images first
-        for image in images:
+        for image in inputs.images:
             if image.content is None and image.url is not None:
                 self.logger.warning(
                     f"ImageInput has no content and Claude doesn't support image URLs. Skipping image {image.url}")
@@ -851,10 +777,10 @@ class ClaudeChatAgent(BaseAgent):
 
         # Process file content
         file_content_blocks = []
-        if files:
-            self.logger.info(f"Processing {len(files)} file inputs in Claude _generate_multi_modal_user_message")
+        if inputs.files:
+            self.logger.info(f"Processing {len(inputs.files)} file inputs in Claude _generate_multi_modal_user_message")
 
-            for idx, file in enumerate(files):
+            for idx, file in enumerate(inputs.files):
                 extracted_text = None
                 if self.allow_betas:
                     try:
@@ -887,7 +813,7 @@ class ClaudeChatAgent(BaseAgent):
                             f"Claude: File {idx} ({file.file_name}): No text content available, adding file name only")
 
         # Prepare the main text content with file content
-        main_text = user_input or ""
+        main_text = inputs.text.content or ""
 
         # If we have file content blocks, add them before the user message
         if file_content_blocks:
@@ -896,11 +822,6 @@ class ClaudeChatAgent(BaseAgent):
 
         # Add the combined text as the final content block
         contents.append({"type": "text", "text": main_text})
-
-        # For audio clips, since Claude doesn't support audio directly, just log a warning
-        if audio and len(audio) > 0:
-            self.logger.warning(
-                f"Claude does not directly support audio input. Mentioned {len(audio)} audio clips in text.")
 
         return [{"role": "user", "content": contents}]
 
@@ -931,7 +852,7 @@ class ClaudeChatAgent(BaseAgent):
             self.logger.warning(f"Failed to parse JSON for tool {tool_name}: {e}. JSON: {json_str[:100]}...")
             return {}
 
-    async def __tool_calls_to_messages(self, state, tool_chest, tool_context):
+    async def __tool_calls_to_messages(self, state, context: InteractionContext):
         """Process tool calls with lazy JSON parsing.
         
         This method now handles JSON parsing for non-think tools at execution time
@@ -966,13 +887,10 @@ class ClaudeChatAgent(BaseAgent):
                 processed_tool_calls.append(processed_call)
         
         # Call tools with processed (lazily parsed) tool calls
-        tools_calls = await tool_chest.call_tools(processed_tool_calls, tool_context, format_type="claude")
+        tools_calls = await context.call_tools(processed_tool_calls)
         return tools_calls
 
 class ClaudeBedrockChatAgent(ClaudeChatAgent):
-    def __init__(self, **kwargs) -> None:
-        kwargs['allow_betas'] = False
-        super().__init__(**kwargs)
 
     @classmethod
     def client(cls, chat_user: ChatUser) -> AsyncAnthropicBedrock:

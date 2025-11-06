@@ -112,7 +112,7 @@ class TestRealtimeBridgeToolManagement:
         # THEN: activate_toolset should be called with new_tools, not initial_tools
         # BUG: With current code at line 380, this assertion will FAIL
         # because it passes agent_config.tools (initial_tools) instead of new_tools
-        mock_bridge.tool_chest.activate_toolset.assert_called_once_with(new_tools)
+        mock_bridge.tool_chest.instantiate_tools.assert_called_once_with(new_tools)
         
         # AND: agent_config.tools should be updated to new_tools
         assert mock_bridge.chat_session.agent_config.tools == new_tools
@@ -141,7 +141,7 @@ class TestRealtimeBridgeToolManagement:
         result = await mock_bridge.update_tools(new_tools)
         
         # THEN: activate_toolset should be called with new_tools
-        mock_bridge.tool_chest.activate_toolset.assert_called_once_with(new_tools)
+        mock_bridge.tool_chest.instantiate_tools.assert_called_once_with(new_tools)
         
         # AND: agent_config.tools should be updated
         assert mock_bridge.chat_session.agent_config.tools == new_tools
@@ -163,7 +163,7 @@ class TestRealtimeBridgeToolManagement:
         result = await mock_bridge.update_tools(new_tools)
         
         # THEN: activate_toolset should be called with new_tools
-        mock_bridge.tool_chest.activate_toolset.assert_called_once_with(new_tools)
+        mock_bridge.tool_chest.instantiate_tools.assert_called_once_with(new_tools)
         
         # AND: agent_config.tools should be updated
         assert mock_bridge.chat_session.agent_config.tools == new_tools
@@ -185,7 +185,7 @@ class TestRealtimeBridgeToolManagement:
         result = await mock_bridge.update_tools(new_tools)
         
         # THEN: activate_toolset should be called with empty list
-        mock_bridge.tool_chest.activate_toolset.assert_called_once_with(new_tools)
+        mock_bridge.tool_chest.instantiate_tools.assert_called_once_with(new_tools)
         
         # AND: agent_config.tools should be empty
         assert mock_bridge.chat_session.agent_config.tools == []
@@ -207,7 +207,7 @@ class TestRealtimeBridgeToolManagement:
         result = await mock_bridge.update_tools(new_tools)
         
         # THEN: activate_toolset should be called with new_tools (same as old)
-        mock_bridge.tool_chest.activate_toolset.assert_called_once_with(new_tools)
+        mock_bridge.tool_chest.instantiate_tools.assert_called_once_with(new_tools)
         
         # AND: agent_config.tools should remain the same
         assert mock_bridge.chat_session.agent_config.tools == new_tools
@@ -224,13 +224,13 @@ class TestRealtimeBridgeToolManagement:
         new_tools = ["ToolA", "ToolB", "ToolC"]
         
         mock_bridge.chat_session.agent_config.tools = initial_tools
-        mock_bridge.tool_chest.activate_toolset.return_value = False
+        mock_bridge.tool_chest.instantiate_tools.return_value = False
         
         # WHEN: update_tools is called
         result = await mock_bridge.update_tools(new_tools)
         
         # THEN: activate_toolset should be called
-        mock_bridge.tool_chest.activate_toolset.assert_called_once()
+        mock_bridge.tool_chest.instantiate_tools.assert_called_once()
         
         # AND: method should return False
         assert result is False
@@ -251,7 +251,7 @@ class TestRealtimeBridgeToolManagement:
         new_tools = ["ToolA", "ToolB", "ToolC"]
         
         mock_bridge.chat_session.agent_config.tools = initial_tools
-        mock_bridge.tool_chest.activate_toolset.side_effect = Exception("Tool activation error")
+        mock_bridge.tool_chest.instantiate_tools.side_effect = Exception("Tool activation error")
         
         # WHEN: update_tools is called
         result = await mock_bridge.update_tools(new_tools)

@@ -5,21 +5,37 @@ import yaml
 import inspect
 import markdown
 
-from typing import Union, List, Dict, Any, Optional
+from typing import Union, List, Dict, Any, Optional, TYPE_CHECKING, Callable
 
 from agent_c.models.client_tool_info import ClientToolInfo
 from agent_c.toolsets.tool_cache import ToolCache
 from agent_c.models.context.base import BaseContext
 from agent_c.util.logging_utils import LoggingManager
 from agent_c.prompting.prompt_section import PromptSection
-from agent_c.models.events import RenderMediaEvent, MessageEvent, TextDeltaEvent, BaseEvent
+from agent_c.models.events import RenderMediaEvent, BaseEvent
+from agent_c_api.core.util.env_provider import EnvProvider
+
+from . import ToolProvider
 from .tool_decorator import tool # noqa
+
+if TYPE_CHECKING:
+    from agent_c.models.context.interaction_context import InteractionContext
 
 class Toolset:
     tool_registry: List[Any] = []
     tool_sep: str = "_"
     tool_dependencies: Dict[str, List[str]] = {}
     client_tool_registry: List[ClientToolInfo] = None
+
+    @property
+    def tool_instructions(self) -> Optional[PromptSection]:
+        """
+        Returns the tool instructions section if available.
+
+        Returns:
+            Optional[PromptSection]: The tool instructions section or None if not set.
+        """
+        return self.section
 
     @classmethod
     def register(cls, tool_cls: Any, required_tools: Optional[List[str]] = None) -> None:
@@ -74,31 +90,36 @@ class Toolset:
         """
         return None
 
-    def __init__(self, name: str, env_loader, ui_session_manager, **kwargs: Any) -> None:
+    @property
+    def valid(self):
+        return self.tool_valid
+
+    @valid.setter
+    def valid(self, value: bool) -> None:
+        self.tool_valid = value
+
+    def __init__(self,
+                 env_loader: EnvProvider,
+                 agent_c_config_path: str,
+                 tool_provider: ToolProvider,
+                 tool_cache: ToolCache,
+                 send_to_all_user_sessions_proc: Optional[Callable] = None,
+                 section: Optional[PromptSection] = None,
+                 needed_keys: Optional[List[str]] = None,
+                 **kwargs: Any) -> None:
         """
         Initializes the Toolset with the provided options.
 
         Args:
             kwargs:
                 name (str): The name of the toolset.
-                env_loader: Loader for environment variables. Must support get_env_key(val, default)
-                ui_session_manager: The API UI session manager. Must support send_to_all_user_sessions(self, user_id: str, event)
-                session_manager (ChatSessionManager): Manages chat sessions.
-                tool_chest (ToolChest): Holds the active/tools available to the toolset.
-                required_tools (List[str]): A list of tools that are required to be activated.
-                tool_cache (ToolCache): Cache for tools.
-                section (PromptSection | None): Section-related information.
-                agent_can_use_tools (bool): If the agent can use toolsets (defaults to True if unset).
-                need_tool_user (bool): Defines if this toolset requires a tool-using agent (defaults to True).
-                needed_keys (List[str]): List of environment keys required for the toolset functionality.
-                streaming_callback (Callable[..., None]): A callback to be triggered after streaming events.
-                output_format (str): Format for output. Defaults to 'raw'.
-                tool_role (str): Defines the role of the tool (defaults to 'tool').
+
         """
         # Initialize properties
-        self.name: str = name
-        self.env_loader = env_loader
-        self.ui_session_manager = ui_session_manager
+        self.name: str = kwargs['name']
+        self.env_loader: EnvProvider = env_loader
+        self.send_to_all_user_sessions_proc: Optional[Callable] = send_to_all_user_sessions_proc
+        self.agent_c_config_path: str = agent_c_config_path
         self._prefix: str = kwargs.get("prefix", self.name)
         self._schemas: list[Dict[str, Any]] = []
 
@@ -106,20 +127,16 @@ class Toolset:
             raise ValueError("Toolsets must have a name.")
 
         self.logger = LoggingManager(self.__class__.__name__).get_logger()
-
-        # Store tool_chest first since it's critical for dependencies
-        self.tool_chest: 'ToolChest' = kwargs.get("tool_chest")
+        self.tool_chest: ToolProvider = tool_provider
 
         self.use_prefix: bool = kwargs.get("use_prefix", True)
 
-        self.valid: bool = True  # post init will deactivate invalid tools.
+        self.tool_valid = True
+        self.tool_cache: ToolCache = tool_cache
+        self.section: Optional[PromptSection] = section
 
-        self.tool_cache: ToolCache = kwargs.get("tool_cache")
-        self.section: Optional[PromptSection] = kwargs.get('section')
-
-        # Validate environment variables
-        needed_keys: List[str] = kwargs.get('needed_keys', [])
-        self.tool_valid: bool = self._validate_env_keys(needed_keys)
+        if needed_keys:
+            self.tool_valid = self._validate_env_keys(needed_keys)
 
         # Log environment validation failure
         if not self.tool_valid and needed_keys:
@@ -127,7 +144,6 @@ class Toolset:
             self.logger.warning(f"Toolset {self.name} marked invalid - missing required environment variables: {missing_keys}")
 
         # Additional attributes
-        self.streaming_callback = kwargs.get('streaming_callback')
         self.output_format: str = kwargs.get('output_format', 'markdown')
         self.tool_role: str = kwargs.get('tool_role', 'tool')
 
@@ -139,7 +155,8 @@ class Toolset:
             user_id (str): The ID of the user.
             event (BaseEvent): The event to be sent.
         """
-        await self.ui_session_manager.send_to_all_user_sessions(user_id, event)
+        if self.send_to_all_user_sessions_proc:
+            await self.send_to_all_user_sessions_proc(user_id, event)
 
     def get_env(self, val: str, default: Optional[str] = None) -> Optional[str]:
         """
@@ -196,7 +213,7 @@ class Toolset:
 
         return ""
 
-    async def call(self, tool_name: str, args: dict[str, Any]):
+    async def call(self, tool_name: str, context: 'InteractionContext', args: Dict[str, Any]) -> str:
         """
         Calls a tool on this toolset with the given name and arguments.
 
@@ -209,7 +226,7 @@ class Toolset:
         """
         function_name = tool_name.removeprefix(self.prefix)
         function_to_call: Any = getattr(self, function_name)
-        return await function_to_call(**args)
+        return await function_to_call(context=context, **args)
 
     def _yaml_dump(self, data: Any) -> str:
         """
@@ -282,35 +299,6 @@ class Toolset:
         # Send it to the streaming callback
         if streaming_callback:
             await streaming_callback(render_media_event)
-
-    async def _raise_message_event(self, **kwargs: Any) -> None:
-        """
-        Raises a message event.
-
-        Args:
-            kwargs: The arguments to be passed to the message event.
-        """
-        kwargs['role'] = kwargs.get('role', self.tool_role)
-        kwargs['format'] = kwargs.get('format', self.output_format)
-        tool_context = kwargs.pop('tool_context')
-        streaming_callback = tool_context.get('streaming_callback', self.streaming_callback)
-        kwargs['session_id'] = kwargs.get('session_id', tool_context.get('user_session_id', tool_context['session_id']))
-        await streaming_callback(MessageEvent(**kwargs))
-
-    async def _raise_text_delta_event(self, **kwargs: Any) -> None:
-        """
-        Raises a text delta event with additional text
-
-        Args:
-            kwargs: The arguments to be passed to the message event.
-        """
-        kwargs['role'] = kwargs.get('role', self.tool_role)
-        kwargs['format'] = kwargs.get('format', self.output_format)
-        tool_context = kwargs.pop('tool_context')
-        streaming_callback = tool_context.get('streaming_callback', self.streaming_callback)
-        kwargs['session_id'] = kwargs.get('session_id', tool_context.get('user_session_id', tool_context['session_id']))
-
-        await streaming_callback(TextDeltaEvent(**kwargs))
 
     @staticmethod
     async def send_event(event: BaseEvent, tool_context: dict) -> None:
@@ -403,24 +391,29 @@ class Toolset:
                 return False
         return True
 
-    def dict(self) -> Dict[str, 'Toolset']:
+    def tool_schemas(self, vendor: str) -> List[Dict[str, Any]]:
         """
-        Returns a dictionary representation of the Toolset.
-
-        Returns:
-            Dict[str, Toolset]: A dictionary with the toolset name as the key and the Toolset as the value.
-        """
-        return {self.name: self}
-
-    @property
-    def tool_schemas(self) -> List[Dict[str, Any]]:
-        """
-        Returns the tool schemas for the Toolset.
+        Returns the tool schemas for the Toolset, in vendor format
 
         Returns:
             List[Dict[str, Any]]: A list of tool schemas.
         """
-        return self._tool_schemas()
+        openai_schemas = self._tool_schemas()
+        if vendor != "claude":
+            return openai_schemas
+
+        schemas = []
+        for schema in openai_schemas:
+            # Note: Claude server tools have a non-function schema
+            if "function" in schema:
+                new_schema = copy.deepcopy(schema['function'])
+                new_schema['input_schema'] = new_schema.pop('parameters')
+                schemas.append(new_schema)
+            else:
+                schemas.append(schema)
+
+        return schemas
+
 
     def _tool_schemas(self) -> List[Dict[str, Any]]:
         """

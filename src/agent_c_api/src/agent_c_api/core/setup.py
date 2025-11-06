@@ -3,8 +3,8 @@ import random
 import re
 
 from agent_c.util.logging_utils import LoggingManager
-logging_manager = LoggingManager("agent_c_api")
-logger = logging_manager.get_logger()
+
+logger = LoggingManager("agent_c_api").get_logger()
 
 from typing import Dict, Any
 from fastapi import FastAPI, APIRouter

@@ -14,3 +14,13 @@ class InteractionInputs(BaseModel):
     images: List[ImageInput] = Field(default_factory=list, description="List of image inputs for the interaction")
     audio: List[AudioInput] = Field(default_factory=list, description="List of audio inputs for the interaction")
     videos: List[VideoInput] = Field(default_factory=list, description="List of video inputs for the interaction")
+
+    @property
+    def has_media(self) -> bool:
+        """
+        Check if there are any media inputs (files, images, audio, videos).
+
+        Returns:
+            bool: True if there is at least one media input, False otherwise.
+        """
+        return bool(self.files or self.images or self.audio or self.videos)

@@ -4,7 +4,7 @@ from typing import Any, Dict, List, Optional, cast,  Callable
 
 from agent_c.chat import ChatSessionManager
 from agent_c.models import ChatSession
-from agent_c.prompting import EnvironmentInfoSection
+from agent_c.prompting import ChatSessionInformationSection
 from agent_c.prompting.basic_sections.agent_instruction import AgentInstructionSection
 from agent_c.prompting.prompt_section import PromptSection
 from agent_c.config.model_config_loader import ModelConfigurationLoader
@@ -67,9 +67,9 @@ class AgentAssistToolBase(Toolset):
     def _build_chat_params(self, user_message: str, chat_session: ChatSession, tool_context: Dict[str, Any], prompt_metadata: Dict[str, Any], agent_sections: List) -> Dict[str, Any]:
         if not agent_sections:
             if "ThinkTools" in chat_session.agent_config.tools:
-                agent_sections = [ThinkSection(), self.behavior_section, AgentInstructionSection(), EnvironmentInfoSection()]
+                agent_sections = [ThinkSection(), self.behavior_section, AgentInstructionSection(), ChatSessionInformationSection()]
             else:
-                agent_sections = [self.behavior_section, AgentInstructionSection(), EnvironmentInfoSection()]
+                agent_sections = [self.behavior_section, AgentInstructionSection(), ChatSessionInformationSection()]
 
         return {
             "user_id": chat_session.user_id,
@@ -123,7 +123,7 @@ class AgentAssistToolBase(Toolset):
 
         tool_params = {}
         if len(agent_session.agent_config.tools):
-            await self.tool_chest.activate_toolset(agent_session.agent_config.tools)
+            await self.tool_chest.instantiate_tools(agent_session.agent_config.tools)
             tool_params = self.tool_chest.get_inference_data(agent_session.agent_config.tools, agent_runtime.tool_format)
             tool_params['schemas'] = agent_session.agent_config.filter_allowed_tools(tool_params['schemas'])
             tool_params["toolsets"] = agent_session.agent_config.tools

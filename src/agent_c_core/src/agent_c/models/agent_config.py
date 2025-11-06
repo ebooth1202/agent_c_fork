@@ -99,7 +99,7 @@ class AgentConfigurationV2(AgentConfigurationBase):
     key: str = Field(..., description="Key for the agent configuration, used for identification")
     model_id: str = Field(..., description="ID of the model being used by the agent, looked up from the model configs on the server side")
     agent_params: Optional[CompletionParams] = Field(None, description="Parameters for the interaction with the agent")
-    prompt_metadata: Optional[dict[str, Any]] = Field(None, description="Metadata for prompt generation, allows for `$variable` in the person, that are replaced with content from this table. Also used by some tools")
+    prompt_metadata: Optional[dict[str, Any]] = Field(default_factory=dict, description="Metadata for prompt generation, allows for `$variable` in the person, that are replaced with content from this table. Also used by some tools")
     persona: str = Field(..., description="The core instructions for the agent.")
     uid: Optional[str] = Field(None, description="Unique identifier for the configuration in slug form")
 
@@ -121,6 +121,21 @@ class AgentConfigurationV2(AgentConfigurationBase):
             data['key'] = data['name']
 
         super().__init__(**data)
+
+    @property
+    def agent_vars_meta(self) -> Dict[str, Any]:
+        return {
+            "agent_long_name": self.name,
+            "agent_name": self.short_name,
+            "agent_key": self.key,
+        }
+
+    @property
+    def full_prompt_metadata(self) -> Dict[str, Any]:
+        """Get the full prompt metadata including agent vars"""
+        meta = self.prompt_metadata.copy() if self.prompt_metadata else {}
+        meta.update(self.agent_vars_meta)
+        return meta
 
 
 # Union type for all versions

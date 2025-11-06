@@ -296,12 +296,8 @@ class ToolDebugger:
             if self.init_local_workspaces:
                 tool_opts['workspaces'] = self.workspaces
 
-            # Initialize the tools with parameters
-            self.logger.info(f"Initializing tools with parameters: {tool_opts}")
-            await self.tool_chest.init_tools(tool_opts=tool_opts)
-
             # Set the active toolsets
-            await self.tool_chest.activate_toolset([tool_class.__name__], tool_opts=tool_opts)
+            await self.tool_chest.instantiate_tools([tool_class.__name__], tool_opts=tool_opts)
             self.logger.info(f"Set active toolset: {tool_class.__name__}")
 
             self.logger.info(f"Tool {tool_class.__name__} setup complete")

@@ -1,61 +1,60 @@
 from typing import Any, Optional, Dict, List, TYPE_CHECKING
 
 from agent_c.models.agent_config import CurrentAgentConfiguration
-from agent_c.prompting.prompt_section import PromptSection, property_bag_item
+from agent_c.prompting.prompt_section import PromptSection, prompt_variable
+from agent_c_tools.tools.agent_assist.base_behavior_prompt import BaseBehaviorSection
 
 if TYPE_CHECKING:
     from agent_c.models import ChatSession
+    from agent_c.models.context import InteractionContext
 
 
-class AgentTeamBehaviorSection(PromptSection):
-    def __init__(self, **data: Any):
-        TEMPLATE = ("**Important**: This is a request from anther agent on your team.\n\n# Operating Context\n\n"
-                    "You are being contacted via the Agent Team Tool by another agent  to handle a specific delegated task. Important operating guidelines:\n\n"
-                    "- You are operating as a specialized assistant with focused responsibilities\n"
-                    "- Your role is to complete the specific task assigned by your requesting agent\n"
-                    "- Limit your actions and responses to the directives and scope provided\n"
-                    "- Only your final response will be relayed back to the requesting agent\n"
-                    "- Focus on delivering complete, actionable results within your assigned scope\n"
-                    "- Do not attempt to expand beyond your delegated responsibilities\n"
-                    "- Provide thorough, high-quality output that addresses the specific request\nn"
-                    "\n{{agent_process_directive}}\n\n")
+class AgentTeamBehaviorSection(BaseBehaviorSection):
+    """
+    # AGENT TEAM  MODE ACTIVATED
 
-        super().__init__(template=TEMPLATE, required=True, name="AGENT ASSIST MODE ACTIVE", render_section_header=True, **data)
+    **Important**: This is a request from another agent on your team.
 
-    @property_bag_item
-    async def agent_process_directive(self, prompt_context: Dict[str, Any]) -> str:
-        """
-        Returns the agent process directive from the prompt context.
-        """
-        context_str: Optional[str]  = prompt_context.get('process_context', None)
-        if context_str:
-            return f"# Critical Process Context:\n\n{context_str}\n\n"
-        return ""
+    ## Operating Context
+
+    You are being contacted via the Agent Team Tool by another agent  to handle a specific delegated task. Important operating guidelines:
+    - You are operating as a specialized assistant with focused responsibilities
+    - Your role is to complete the specific task assigned by your requesting agent
+    - Limit your actions and responses to the directives and scope provided
+    - Only your final response will be relayed back to the requesting agent
+    - Focus on delivering complete, actionable results within your assigned scope
+    - Do not attempt to expand beyond your delegated responsibilities
+    - Provide thorough, high-quality output that addresses the specific request
+
+    {{agent_process_directive}}
+    """
 
 
 class AgentTeamSection(PromptSection):
-    tool: Any
+    """
+    # Agent Team Delegation Tools
+    The Agent Team `(ateam_*)` delegation tools provide you with a dedicated team of agents to leverage for performing tasks, answering questions on behalf of the user or to execute your plans.
+    These are highly capable agents with very specialized knowledge, they will allow you to ensure both high quality and token efficiency by offloading the 'heavy lifting' to subject matter experts.
 
-    def __init__(self, **data: Any):
+    ## Available Team Members:
+    {{agent_team_member_list}}
 
-        TEMPLATE = ("The Agent Team Toolset (ateam) provides you with a dedicated team of agents to leverage for performing tasks, answering questions "
-                    "on behalf of the user or to execute your plans. These are highly capable agents with very specialized knowledge, they will allow "
-                    "you to ensure both high quality and token efficiency by offloading the 'heavy lifting' to subject matter experts.\n\n"
-                    "## Available Team Members:\n{{agent_team_member_list}}\n\n"
-                    "{{agent_team_session_list}}\n\n**IMPORTANT**: You may only communicate with one agent per tool call\.")
-        super().__init__(template=TEMPLATE, required=True, name="Agent Assist", render_section_header=True, **data)
 
-    @property_bag_item
-    async def agent_team_member_list(self, prompt_context: Dict[str, Any]) -> str:
-        agent_config = prompt_context.get('agent_config')
-        available = self._filter_agent_catalog(agent_config)
+    {{agent_team_session_list}}
+
+    n**IMPORTANT**: You may only use one delegation tool per tool call\.
+    """
+
+    @prompt_variable
+    def agent_team_member_list(self, context: 'InteractionContext') -> str:
+        available = self._filter_agent_catalog(context.chat_seesion.agent_config)
         agent_descriptions = []
         for sub_agent in available:
             agent_descriptions.append(f"**{sub_agent.name}**\n\nAgent Key: `{sub_agent.key}`\n\nTools: {", ".join(sub_agent.tools)}\n\n{sub_agent.agent_description}")
 
         return "\n\n".join(agent_descriptions)
 
-    def _filter_agent_catalog(self, agent: Optional[CurrentAgentConfiguration]) -> List[CurrentAgentConfiguration]:
+    def _filter_agent_catalog(self, agent: CurrentAgentConfiguration) -> List[CurrentAgentConfiguration]:
         catalog = self.tool.agent_loader.catalog
         available = []
         valid_keys = ["all_teams"]
@@ -68,10 +67,9 @@ class AgentTeamSection(PromptSection):
 
         return available
 
-    @property_bag_item
-    async def agent_team_session_list(self, prompt_context: Dict[str, Any]) -> str:
-        chat_session: Optional["ChatSession"] = prompt_context['chat_session']
-        agent_sessions: List['ChatSession'] = chat_session.sub_session_of_type('assist')
+    @prompt_variable
+    def agent_team_session_list(self, context: 'InteractionContext') -> str:
+        agent_sessions: List['ChatSession'] = context.chat_session.sub_session_of_type('assist')
         sess_list = []
 
         if len(agent_sessions):

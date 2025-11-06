@@ -28,21 +28,22 @@ class UserRuntimeCacheEntry(BaseModel):
     workspaces: List[BaseWorkspace] = Field(default_factory=list, description="The list of workspaces associated with the user")
 
     def runtime_for_agent(self, agent_config: CurrentAgentConfiguration):
-        if agent_config.model_id in self.runtime_cache:
-            return self.runtime_cache[agent_config.model_id]
+        model_config = self.model_configs[agent_config.model_id]
+
+        if model_config.vendor in self.runtime_cache:
+            return self.runtime_cache[model_config.vendor]
         else:
-            self.runtime_cache[agent_config.model_id] = self._runtime_for_agent(agent_config)
-            return self.runtime_cache[agent_config.model_id]
+            self.runtime_cache[model_config.vendor] = self._user_runtime_for_model(model_config)
+            return self.runtime_cache[model_config.vendor]
 
     async def runtime_and_tools_for_agent(self, agent_config: CurrentAgentConfiguration):
         runtime = self.runtime_for_agent(agent_config)
-        await self.tool_chest.activate_toolset(agent_config.tools)
+        await self.tool_chest.instantiate_tools(agent_config.tools)
         return runtime
 
 
-    def _runtime_for_agent(self, agent_config: CurrentAgentConfiguration) -> BaseAgent:
-        model_config = self.model_configs[agent_config.model_id]
+    def _user_runtime_for_model(self, model_config: Dict[str, any]) -> BaseAgent:
         runtime_cls = self.__vendor_agent_map[model_config["vendor"]]
         client = runtime_cls.client(self.user)
-        return runtime_cls(model_name=model_config["id"], client=client)
+        return runtime_cls(model_configs=self.model_configs, client=client)
 

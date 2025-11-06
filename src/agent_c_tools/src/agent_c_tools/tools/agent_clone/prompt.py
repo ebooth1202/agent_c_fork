@@ -1,58 +1,50 @@
-from typing import Any, Optional, Dict, List, TYPE_CHECKING
-from agent_c.prompting.prompt_section import PromptSection, property_bag_item
+from typing import Any, List, TYPE_CHECKING
+from agent_c.prompting.prompt_section import PromptSection, prompt_variable
+from agent_c_tools.tools.agent_assist.base_behavior_prompt import BaseBehaviorSection
 
 if TYPE_CHECKING:
     from agent_c.models import ChatSession
+    from agent_c.models.context import InteractionContext
 
-class CloneBehaviorSection(PromptSection):
-    def __init__(self, **data: Any):
-        TEMPLATE = """**Important**: Clone mode has been activated.\n\n# Clone Operating Context\n
+class CloneBehaviorSection(BaseBehaviorSection):
+    """
+    # AGENT CLONE MODe ACTIVATED
+    **Important**: Clone mode has been activated.\n\n# Clone Operating Context\n
 
-                You are an agent clone created to handle a specific delegated task. Important operating guidelines:
+    You are an agent clone created to handle a specific delegated task. Important operating guidelines:
 
-                - You are operating as a specialized clone with focused responsibilities
-                - Your role is to complete the specific task assigned by your parent agent
-                - Limit your actions and responses to the directives and scope provided
-                - Only your final response will be relayed back to the parent agent
-                - Focus on delivering complete, actionable results within your assigned scope
-                - Do not attempt to expand beyond your delegated responsibilities
-                - Provide thorough, high-quality output that addresses the specific request
-                \n\n{{agent_process_directive}}\n\n
-                """
-        super().__init__(template=TEMPLATE, required=True, name="CLONE MODE ACTIVE", render_section_header=True, **data)
+    - You are operating as a specialized clone with focused responsibilities
+    - Your role is to complete the specific task assigned by your parent agent
+    - Limit your actions and responses to the directives and scope provided
+    - Only your final response will be relayed back to the parent agent
+    - Focus on delivering complete, actionable results within your assigned scope
+    - Do not attempt to expand beyond your delegated responsibilities
+    - Provide thorough, high-quality output that addresses the specific request
 
-        @property_bag_item
-        async def agent_process_directive(self, prompt_context: Dict[str, Any]) -> str:
-            """
-            Returns the agent process directive from the prompt context.
-            """
-            context_str: Optional[str] = prompt_context.get('process_context', None)
-            if context_str:
-                return f"# Critical Process Context:\n\n{context_str}\n\n"
+    {{agent_process_directive}}
+    """
 
-            return ""
 
 class AgentCloneSection(PromptSection):
-    tool: Any
+    """
+    ## Agent Clone Delegation Tools
+    The Agent Clone Delegation Tools (`act_*`) allow you to chat with a cloned version of yourself "and have it perform actions on your behalf exactly as you would, allowing you preserve  precious context window space for interaction with the user, and 'big brain' stuff.
 
-    def __init__(self, **data: Any):
-        TEMPLATE = ("The Agent Clone Toolset (act) allows you to chat with a cloned version of yourself "
-                    "and have it perform actions on your behalf exactly as you would, allowing you preserve "
-                    "precious context window space for interaction with the user, and 'big brain' stuff.\n\n"
-                    "## Important information\n\n"
-                    "- The cloned agent will have access to the same tools as you, with the exception of the act toolset.\n"
-                    "- The cloned agent will contain an exact copt of your current instructions, prefaced with special instructions.\n"
-                    "- The context information you provide will be used as part of the cloned agent's instructions.\n"
-                    "  - You can include explicit process instructions for the cloned agent to follow when responding to your chat.\n"
-                    "- In order to maximize the output quality and effectiveness of the cloned agents, use a new session for each discrete task or step.\n\n"
-                    "\n{{clone_session_list}}\n\n**IMPORTANT**: You may only communicate with one agent per tool call\n")
-        super().__init__(template=TEMPLATE, required=True, name="Agent Clone Toolset", render_section_header=True, **data)
+    ## Important information"
+    - The cloned agent will have access to the same tools as you, with the exception of the act toolset.
+    - The cloned agent will contain an exact copt of your current instructions, prefaced with special instructions.
+    - The context information you provide will be used as part of the cloned agent's instructions.
+      - You can include explicit process instructions for the cloned agent to follow when responding to your chat.
+    - In order to maximize the output quality and effectiveness of the cloned agents, use a new session for each discrete task or step.
 
+    {{clone_session_list}}
 
-    @property_bag_item
-    async def clone_session_list(self, prompt_context: Dict[str, Any]) -> str:
-        chat_session: Optional["ChatSession"] = prompt_context['chat_session']
-        agent_sessions: List['ChatSession'] = chat_session.sub_session_of_type('clone')
+    **IMPORTANT**: You may only communicate with one agent per tool call
+    """
+
+    @prompt_variable
+    def clone_session_list(self, context: 'InteractionContext') -> str:
+        agent_sessions: List['ChatSession'] = context.chat_session.sub_session_of_type('clone')
         sess_list = []
 
         if len(agent_sessions):

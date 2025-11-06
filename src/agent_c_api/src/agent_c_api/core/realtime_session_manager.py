@@ -291,24 +291,25 @@ class RealtimeSessionManager:
         if hotload_toolsets is None:
             hotload_toolsets = user.get_env_key("HOTLOAD_TOOLSETS", DEFAULT_TOOLSETS)
 
-
         if isinstance(hotload_toolsets, str):
             hotload_toolsets = [ts.strip() for ts in hotload_toolsets.split(",")]
 
         self.user_workspaces[user.user_id] = self._init__user_workspaces(user.user_id)
+        user.workspaces = self.user_workspaces[user.user_id]
         tool_cache = ToolCache(cache_dir=self.tool_cache_dir)
 
         tool_opts = {
+            'env_loader': user,
+            'agent_c_config_path': locate_config_path(),
+            'tool_provider': None,
             'tool_cache': tool_cache,
-            'ui_session_manager': self,
-            'config_path': locate_config_path(),
+            'chat_user': user,
+            'send_to_all_user_sessions_proc': self.send_to_all_user_sessions,
             'workspaces': self.user_workspaces[user.user_id],
             'model_configs': self.model_config_loader.get_cached_config(),
             'agent_config_loader': self.agent_config_loader,
             'model_config_loader': self.model_config_loader,
             'chat_session_manager': self.chat_session_manager,
-            'chat_user': user,
-            'env_loader': user,
         }
 
         tool_chest = ToolChest(tool_opts)
@@ -323,7 +324,7 @@ class RealtimeSessionManager:
         tool_chest.tool_opts['runtime_factory'] = cache_entry.runtime_for_agent
         tool_chest.tool_opts['runtime_factory_with_tools'] = cache_entry.runtime_and_tools_for_agent
 
-        await tool_chest.activate_toolset(hotload_toolsets)
+        await tool_chest.instantiate_tools(hotload_toolsets)
 
         self.user_runtime_cache[user.user_id] = cache_entry
         return cache_entry
