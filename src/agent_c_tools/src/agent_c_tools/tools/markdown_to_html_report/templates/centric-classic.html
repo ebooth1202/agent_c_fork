@@ -1,0 +1,1890 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+    <title>Markdown Viewer</title>
+
+    <!-- External dependencies removed for offline support and security -->
+    <!-- Fonts: Now using system font stack -->
+    <!-- Highlight.js: REMOVED - Using Pygments for server-side syntax highlighting -->
+    <!-- Marked.js: REMOVED - Using python-markdown for server-side rendering -->
+
+    <!-- Mermaid.js - Inlined for offline support -->
+    <script>
+/* $MERMAID_JS */
+    </script>
+
+    <style>
+        :root {
+            --gold: #fdb825;
+            --indigo: #2c1a5d;
+            --peacock: #1f5d82;
+            --gulfstream: #6ca7d0;
+            --slate: #232d3d;
+            --glacier: #67686a;
+            --shamrock: #2fb677;
+            --cerulean: #2d84bb;
+            --midnight: #404041;
+            --light-gray: #ebebeb;
+            --sidebar-width: 300px;
+            --sidebar-min-width: 100px;
+            --sidebar-max-width: 600px;
+            --sidebar-bg: var(--light-gray);
+            --border-color: #e1e4e8;
+            --code-bg: #f8f9fa;
+            --text-color: var(--slate);
+            --heading-color: var(--indigo);
+            --link-color: var(--peacock);
+            --folder-icon-color: var(--gulfstream);
+            --file-icon-color: var(--glacier);
+            --toggle-btn-color: var(--glacier);
+            --toggle-btn-hover-color: var(--midnight);
+            --resize-handle-width: 8px;
+            --fullscreen-bg: rgba(0, 0, 0, 0.8);
+            --z-index-fullscreen: 1000;
+            --z-index-drag-handle: 10;
+            --z-index-back-to-top: 100;
+            --toc-bg-color: #f8f9fa;
+            --toc-border-color: var(--indigo);
+            --code-border-color: var(--gold);
+            --mermaid-bg-color: #f8f9fa;
+            --shadow-color: rgba(0, 0, 0, 0.1);
+            --section-spacing: 40px
+        }
+
+        * {
+            box-sizing: border-box
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            line-height: 1.6;
+            color: var(--text-color);
+            margin: 0;
+            padding: 0;
+            display: flex;
+            height: 100vh;
+            overflow: hidden
+        }
+
+        #sidebar {
+            width: var(--sidebar-width);
+            min-width: var(--sidebar-min-width);
+            max-width: var(--sidebar-max-width);
+            height: 100%;
+            overflow-y: auto;
+            background: var(--sidebar-bg);
+            border-right: 1px solid var(--border-color);
+            padding: 0;
+            position: relative;
+            flex-shrink: 0;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .sidebar-header {
+            padding: 20px 16px 16px 16px;
+            background: var(--sidebar-bg);
+            border-bottom: 1px solid var(--border-color);
+            position: sticky;
+            top: 0;
+            z-index: 10;
+        }
+
+        .sidebar-logo {
+            width: 120px;
+            height: 120px;
+            margin: 0 auto 16px auto;
+            display: block;
+        }
+
+        .sidebar-logo svg {
+            width: 100%;
+            height: 100%;
+        }
+
+        .search-box {
+            position: relative;
+            margin-bottom: 8px;
+        }
+
+        #sidebar-search {
+            width: 100%;
+            padding: 8px 12px 8px 36px;
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            font-size: 14px;
+            background: white;
+            transition: border-color 0.2s, box-shadow 0.2s;
+        }
+
+        #sidebar-search:focus {
+            outline: none;
+            border-color: var(--peacock);
+            box-shadow: 0 0 0 3px rgba(31, 93, 130, 0.1);
+        }
+
+        .search-icon {
+            position: absolute;
+            left: 10px;
+            top: 50%;
+            transform: translateY(-50%);
+            font-size: 16px;
+            opacity: 0.5;
+            pointer-events: none;
+        }
+
+        #tree-view {
+            flex: 1;
+            overflow-y: auto;
+            padding: 8px 0;
+        }
+
+        /* Search Results */
+        .search-results {
+            flex: 1;
+            overflow-y: auto;
+            padding: 8px 0;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .search-results.hidden {
+            display: none;
+        }
+
+        .search-results-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 8px 16px;
+            background: rgba(31, 93, 130, 0.05);
+            border-bottom: 1px solid var(--border-color);
+            font-size: 13px;
+            font-weight: 500;
+            color: var(--glacier);
+        }
+
+        .clear-search-btn {
+            background: none;
+            border: none;
+            color: var(--peacock);
+            cursor: pointer;
+            font-size: 12px;
+            padding: 4px 8px;
+            border-radius: 4px;
+            transition: background 0.2s;
+        }
+
+        .clear-search-btn:hover {
+            background: rgba(31, 93, 130, 0.1);
+        }
+
+        #search-results-list {
+            flex: 1;
+            overflow-y: auto;
+            padding: 8px;
+        }
+
+        .search-result-item {
+            padding: 12px;
+            margin: 4px 8px;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: all 0.2s;
+            border-left: 3px solid transparent;
+        }
+
+        .search-result-item:hover {
+            background: rgba(31, 93, 130, 0.08);
+            border-left-color: var(--peacock);
+            transform: translateX(2px);
+        }
+
+        .search-result-title {
+            font-weight: 500;
+            color: var(--peacock);
+            margin-bottom: 4px;
+            font-size: 14px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .search-result-title:before {
+            content: '📄';
+            font-size: 14px;
+        }
+
+        .search-result-snippet {
+            font-size: 13px;
+            color: var(--glacier);
+            line-height: 1.5;
+            margin-top: 4px;
+        }
+
+        .search-result-snippet mark {
+            background: rgba(253, 184, 37, 0.3);
+            color: var(--midnight);
+            padding: 2px 0;
+            border-radius: 2px;
+            font-weight: 500;
+        }
+
+        .search-result-matches {
+            font-size: 11px;
+            color: var(--glacier);
+            margin-top: 4px;
+            opacity: 0.8;
+        }
+
+        #sidebar-resize-handle {
+            position: absolute;
+            top: 0;
+            right: -5px;
+            width: var(--resize-handle-width);
+            height: 100%;
+            cursor: col-resize;
+            z-index: var(--z-index-drag-handle)
+        }
+
+        #content {
+            flex-grow: 1;
+            height: 100%;
+            overflow-y: auto;
+            padding: 20px 40px;
+            position: relative;
+            scroll-behavior: smooth
+        }
+
+        #sidebar-toggle {
+            position: absolute;
+            right: 10px;
+            top: 10px;
+            background: var(--sidebar-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 5px;
+            padding: 5px 8px;
+            cursor: pointer;
+            color: var(--toggle-btn-color);
+            font-weight: bold;
+            font-size: 14px;
+            z-index: 5
+        }
+
+        #sidebar-toggle:hover {
+            color: var(--toggle-btn-hover-color)
+        }
+
+        .tree-view {
+            list-style: none;
+            padding-left: 0;
+            margin: 0;
+        }
+
+        .tree-view li {
+            margin: 2px 0;
+            position: relative;
+        }
+
+        .tree-view > li {
+            margin-left: 8px;
+        }
+
+        .tree-view .tree-view {
+            padding-left: 20px;
+            margin-top: 4px;
+            max-height: 0;
+            overflow: hidden;
+            opacity: 0;
+            transition: max-height 0.3s ease, opacity 0.3s ease;
+        }
+
+        .tree-view .tree-view:not(.hidden) {
+            max-height: 2000px;
+            opacity: 1;
+        }
+
+        .folder {
+            cursor: pointer;
+            user-select: none;
+            padding: 8px 12px;
+            border-radius: 6px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            transition: all 0.2s ease;
+            font-weight: 500;
+            font-size: 14px;
+        }
+
+        .folder:hover {
+            background: rgba(31, 93, 130, 0.08);
+            transform: translateX(2px);
+        }
+
+        .folder:before {
+            content: '▶';
+            font-size: 10px;
+            transition: transform 0.3s ease;
+            color: var(--glacier);
+            flex-shrink: 0;
+        }
+
+        .folder.open:before {
+            transform: rotate(90deg);
+        }
+
+        .folder:after {
+            content: '📁';
+            flex-shrink: 0;
+        }
+
+        .folder.open:after {
+            content: '📂';
+        }
+
+        .folder-badge {
+            margin-left: auto;
+            background: rgba(31, 93, 130, 0.1);
+            color: var(--peacock);
+            padding: 2px 6px;
+            border-radius: 10px;
+            font-size: 11px;
+            font-weight: 600;
+        }
+
+        .file {
+            padding: 8px 12px 8px 30px;
+            cursor: pointer;
+            user-select: none;
+            border-radius: 6px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            transition: all 0.2s ease;
+            font-size: 14px;
+            position: relative;
+        }
+
+        .file:hover {
+            background: rgba(31, 93, 130, 0.08);
+            transform: translateX(2px);
+        }
+
+        .file:before {
+            content: '📄';
+            flex-shrink: 0;
+        }
+
+        .file.active {
+            background: linear-gradient(90deg, rgba(31, 93, 130, 0.15), rgba(31, 93, 130, 0.05));
+            color: var(--peacock);
+            font-weight: 500;
+            border-left: 3px solid var(--peacock);
+            padding-left: 27px;
+        }
+
+        .file.active:before {
+            content: '📘';
+        }
+
+        .file.filtered-hidden,
+        .folder.filtered-hidden {
+            display: none;
+        }
+
+        .hidden {
+            display: none;
+        }
+
+        .unresolved {
+            color: #dc3545 !important;
+            text-decoration: line-through !important;
+            cursor: help !important;
+            opacity: .7
+        }
+
+        .unresolved:hover {
+            opacity: 1;
+            background: rgba(220, 53, 69, 0.1);
+            padding: 2px 4px;
+            border-radius: 3px
+        }
+
+        #back-to-top {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            background: var(--indigo);
+            color: #fff;
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            cursor: pointer;
+            opacity: 0;
+            transition: opacity .3s, transform .3s;
+            z-index: var(--z-index-back-to-top);
+            box-shadow: 0 2px 5px var(--shadow-color)
+        }
+
+        #back-to-top.visible {
+            opacity: .7
+        }
+
+        #back-to-top:hover {
+            opacity: 1;
+            transform: translateY(-3px)
+        }
+
+        #markdown-content h1 {
+            padding-bottom: .3em;
+            font-size: 2em;
+            border-bottom: 1px solid var(--border-color);
+            margin-top: var(--section-spacing);
+            margin-bottom: 24px;
+            font-weight: 600;
+            color: var(--heading-color)
+        }
+
+        #markdown-content h2 {
+            padding-bottom: .3em;
+            font-size: 1.5em;
+            border-bottom: 1px solid var(--border-color);
+            margin-top: var(--section-spacing);
+            margin-bottom: 20px;
+            font-weight: 600;
+            color: var(--heading-color)
+        }
+
+        #markdown-content h3 {
+            font-size: 1.25em;
+            margin-top: 32px;
+            margin-bottom: 16px;
+            font-weight: 600;
+            color: var(--heading-color)
+        }
+
+        /* Remove focus outline from headings */
+        #markdown-content h1:focus,
+        #markdown-content h2:focus,
+        #markdown-content h3:focus,
+        #markdown-content h4:focus,
+        #markdown-content h5:focus,
+        #markdown-content h6:focus {
+            outline: none;
+        }
+
+        /* Task list checkboxes */
+        #markdown-content ul.task-list {
+            list-style: none;
+            padding-left: 0;
+        }
+
+        #markdown-content ul.task-list li {
+            padding-left: 1.8em;
+            position: relative;
+            list-style: none;
+        }
+
+        #markdown-content ul.task-list li input[type="checkbox"] {
+            position: absolute;
+            left: 0;
+            top: 0.3em;
+            margin: 0;
+            cursor: pointer;
+        }
+
+        #markdown-content a {
+            color: var(--link-color);
+            text-decoration: none;
+            transition: color .2s
+        }
+
+        #markdown-content a:hover {
+            text-decoration: underline;
+            color: var(--indigo)
+        }
+
+        #markdown-content code {
+            font-family: SFMono-Regular, Consolas, Liberation Mono, Menlo, monospace;
+            padding: .2em .4em;
+            font-size: 85%;
+            background: var(--code-bg);
+            border-radius: 3px
+        }
+
+        #markdown-content pre {
+            background: var(--code-bg);
+            border-radius: 8px;
+            padding: 16px 16px 16px 20px;
+            overflow: auto;
+            margin: 0 0 24px;
+            position: relative;
+            border-left: 4px solid var(--code-border-color);
+            box-shadow: 0 2px 8px var(--shadow-color)
+        }
+
+        #markdown-content pre code {
+            padding: 0;
+            margin: 0;
+            background: transparent;
+            font-size: 85%;
+            line-height: 1.5;
+            display: block;
+            overflow-x: auto
+        }
+
+        /* REMOVED: first-of-type list styling
+           Was causing purple border on first list in documents
+           We now use right-side TOC pane instead of in-document TOC styling */
+
+        #markdown-content blockquote {
+            padding: 0 1em;
+            color: #6a737d;
+            border-left: .25em solid #dfe2e5;
+            margin: 0 0 24px 0
+        }
+
+        #markdown-content table {
+            display: block;
+            width: 100%;
+            overflow: auto;
+            border-spacing: 0;
+            border-collapse: collapse;
+            margin: 0 0 24px
+        }
+
+        #markdown-content table tr {
+            background: #fff;
+            border-top: 1px solid #c6cbd1
+        }
+
+        #markdown-content table tr:nth-child(2n) {
+            background: #f6f8fa
+        }
+
+        #markdown-content table th, #markdown-content table td {
+            padding: 8px 13px;
+            border: 1px solid #dfe2e5
+        }
+
+        .code-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            position: absolute;
+            top: 0;
+            right: 0;
+            padding: 4px 10px;
+            font-size: 12px;
+            background: var(--code-bg);
+            border-bottom-left-radius: 6px;
+            z-index: 1
+        }
+
+        .code-language {
+            color: var(--glacier);
+            font-size: 12px;
+            text-transform: uppercase;
+            letter-spacing: .5px
+        }
+
+        .copy-btn {
+            background: transparent;
+            border: none;
+            cursor: pointer;
+            padding: 2px 6px;
+            margin-left: 10px;
+            color: var(--glacier);
+            font-size: 14px
+        }
+
+        .copy-btn:hover {
+            color: var(--indigo)
+        }
+
+        .fullscreen-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: var(--fullscreen-bg);
+            z-index: 1000;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            flex-direction: column
+        }
+
+        .fullscreen-content {
+            max-width: 95%;
+            max-height: 90%;
+            overflow: auto;
+            background: #fff;
+            padding: 20px;
+            border-radius: 10px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            box-shadow: 0 5px 20px rgba(0, 0, 0, .2)
+        }
+
+        .fullscreen-content img {
+            max-width: 100%;
+            max-height: 85vh;
+            object-fit: contain
+        }
+
+        .fullscreen-content .mermaid {
+            background: #fff;
+            padding: 30px;
+            border-radius: 8px
+        }
+
+        .fullscreen-close {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            color: #fff;
+            font-size: 30px;
+            cursor: pointer;
+            background: rgba(0, 0, 0, .5);
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            line-height: 1
+        }
+
+        .fullscreen-close:hover {
+            background: rgba(0, 0, 0, .7)
+        }
+
+        .fullscreen-trigger {
+            position: absolute;
+            top: 5px;
+            right: 5px;
+            background: rgba(0, 0, 0, .2);
+            color: #fff;
+            padding: 5px;
+            border-radius: 3px;
+            cursor: pointer;
+            display: none;
+            font-size: 16px;
+            z-index: 10
+        }
+
+        #markdown-content .mermaid-wrapper {
+            position: relative;
+            margin-bottom: 32px;
+            background: var(--mermaid-bg-color);
+            border-radius: 8px;
+            padding: 20px;
+            box-shadow: 0 2px 8px var(--shadow-color)
+        }
+
+        #markdown-content .mermaid-wrapper:hover .fullscreen-trigger, #markdown-content p:has(img):hover .fullscreen-trigger {
+            display: block
+        }
+
+        #markdown-content p:has(img) {
+            position: relative;
+            display: inline-block
+        }
+
+        /* Right-side TOC Pane */
+        #page-toc {
+            position: fixed;
+            right: 0;
+            top: 0;
+            width: 250px;
+            height: 100vh;
+            overflow-y: auto;
+            background: var(--sidebar-bg);
+            border-left: 1px solid var(--border-color);
+            padding: 20px;
+            display: none; /* Hidden by default, shown when TOC available */
+            z-index: 10;
+        }
+
+        #page-toc.visible {
+            display: block;
+        }
+
+        #page-toc h4 {
+            margin: 0 0 12px 0;
+            font-size: 14px;
+            text-transform: uppercase;
+            color: var(--glacier);
+            font-weight: 500;
+        }
+
+        #page-toc ul {
+            list-style: none;
+            padding: 0;
+            margin: 0;
+        }
+
+        #page-toc li {
+            margin: 0;
+            padding: 0;
+        }
+
+        #page-toc a {
+            display: block;
+            padding: 6px 0;
+            color: var(--text-color);
+            text-decoration: none;
+            font-size: 13px;
+            line-height: 1.4;
+            border-left: 2px solid transparent;
+            padding-left: 8px;
+            transition: all 0.2s ease;
+        }
+
+        #page-toc a:hover {
+            color: var(--link-color);
+            border-left-color: var(--link-color);
+        }
+
+        #page-toc a.active {
+            color: var(--link-color);
+            border-left-color: var(--link-color);
+            font-weight: 500;
+        }
+
+        #page-toc .toc-level-3 {
+            padding-left: 20px;
+            font-size: 12px;
+        }
+
+        /* Adjust content margin when TOC is visible */
+        body.toc-visible #content {
+            margin-right: 250px;
+        }
+
+        /* Pygments Syntax Highlighting CSS - Will be injected by Python */
+        /* $PYGMENTS_CSS */
+
+        /* Copy button for code blocks */
+        .copy-btn {
+            position: absolute;
+            top: 8px;
+            right: 8px;
+            padding: 4px 8px;
+            font-size: 12px;
+            background: var(--glacier);
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            opacity: 0;
+            transition: opacity 0.2s ease;
+            z-index: 10;
+        }
+
+        .codehilite:hover .copy-btn,
+        pre:hover .copy-btn {
+            opacity: 1;
+        }
+
+        .copy-btn:hover {
+            background: var(--midnight);
+        }
+
+        @media (max-width: 768px) {
+            body {
+                flex-direction: column
+            }
+
+            #sidebar {
+                width: 100% !important;
+                height: auto;
+                max-height: 30vh;
+                border-right: none;
+                border-bottom: 1px solid var(--border-color)
+            }
+
+            #sidebar-resize-handle {
+                display: none
+            }
+
+            #content {
+                height: auto;
+                max-height: 70vh
+            }
+
+            #back-to-top {
+                bottom: 10px;
+                right: 10px;
+                width: 35px;
+                height: 35px
+            }
+
+            /* Hide TOC on mobile */
+            #page-toc {
+                display: none !important;
+            }
+
+            body.toc-visible #content {
+                margin-right: 0;
+            }
+        }
+
+        @media (min-width: 769px) and (max-width: 1200px) {
+            /* On medium screens, shrink TOC */
+            #page-toc {
+                width: 200px;
+            }
+
+            body.toc-visible #content {
+                margin-right: 200px;
+            }
+        }
+    </style>
+</head>
+<body>
+<div id="sidebar">
+    <button id="sidebar-toggle" title="Toggle Sidebar">Hide</button>
+    <div id="sidebar-resize-handle" title="Drag to resize"></div>
+    <div class="sidebar-header">
+        <div class="sidebar-logo">
+            <svg viewBox="0 0 500 500" xmlns="http://www.w3.org/2000/svg">
+                <!-- Orange concentric arcs (target/bullseye) -->
+                <path d="M250 150 A100 100 0 0 0 150 250 A100 100 0 0 0 250 350" stroke="#FF6A00" stroke-width="30" fill="none"></path>
+                <path d="M250 180 A70 70 0 0 0 180 250 A70 70 0 0 0 250 320" stroke="#FF6A00" stroke-width="20" fill="none"></path>
+
+                <!-- Purple center circle -->
+                <circle cx="250" cy="250" r="40" fill="#4B0082"></circle>
+
+                <!-- Connecting lines and nodes -->
+                <line x1="290" y1="250" x2="350" y2="250" stroke="#4B0082" stroke-width="10"></line>
+                <circle cx="350" cy="250" r="15" fill="#4B0082"></circle>
+
+                <line x1="277" y1="213" x2="327" y2="163" stroke="#4B0082" stroke-width="10"></line>
+                <circle cx="327" cy="163" r="15" fill="#4B0082"></circle>
+
+                <line x1="277" y1="287" x2="327" y2="337" stroke="#4B0082" stroke-width="10"></line>
+                <circle cx="327" cy="337" r="15" fill="#4B0082"></circle>
+
+                <line x1="250" y1="290" x2="250" y2="350" stroke="#4B0082" stroke-width="10"></line>
+                <circle cx="250" cy="350" r="15" fill="#4B0082"></circle>
+
+                <!-- Text: "AGENT C" -->
+                <text x="250" y="420" font-family="Arial, sans-serif" font-weight="bold" font-size="60" fill="#4B0082" text-anchor="middle">AGENT C</text>
+
+                <!-- Text: "CENTRIC CONSULTING" -->
+                <text x="250" y="460" font-family="Arial, sans-serif" font-weight="bold" font-size="24" fill="#4B0082" text-anchor="middle">CENTRIC CONSULTING</text>
+            </svg>
+        </div>
+        <h3 style="margin:0 16px 16px 16px;">Agent C Output Viewer</h3>
+        <div class="search-box">
+            <input type="text" id="sidebar-search" placeholder="Search content..." autocomplete="off">
+            <span class="search-icon">🔍</span>
+        </div>
+    </div>
+    <div id="search-results" class="search-results hidden">
+        <div class="search-results-header">
+            <span id="search-results-count">0 results</span>
+            <button id="clear-search" class="clear-search-btn">✕ Clear</button>
+        </div>
+        <div id="search-results-list"></div>
+    </div>
+    <ul id="tree-view" class="tree-view"></ul>
+</div>
+
+<div id="content">
+    <div id="markdown-content"></div>
+    <div id="back-to-top" title="Back to top">↑</div>
+</div>
+
+<!-- Right-side Table of Contents -->
+<aside id="page-toc">
+    <h4>On this page</h4>
+    <ul id="page-toc-list"></ul>
+</aside>
+
+<script>
+    // Injected by generator
+    const fileStructure = $FILE_STRUCTURE;
+
+    // DOM refs
+    const treeView = document.getElementById('tree-view');
+    const markdownContent = document.getElementById('markdown-content');
+    const sidebar = document.getElementById('sidebar');
+    const sidebarToggle = document.getElementById('sidebar-toggle');
+    const sidebarResizeHandle = document.getElementById('sidebar-resize-handle');
+    const content = document.getElementById('content');
+    const backToTopButton = document.getElementById('back-to-top');
+
+    // Sidebar width persistence
+    const savedSidebarWidth = localStorage.getItem('sidebarWidth');
+    if (savedSidebarWidth) sidebar.style.width = savedSidebarWidth + 'px';
+
+    let sidebarHidden = false;
+    sidebarToggle.addEventListener('click', () => {
+        sidebarHidden = !sidebarHidden;
+        if (sidebarHidden) {
+            const w = sidebar.offsetWidth;
+            localStorage.setItem('lastSidebarWidth', w);
+            sidebar.style.width = '0';
+            sidebarToggle.textContent = 'Show';
+            sidebarToggle.style.right = '10px';
+            sidebarToggle.style.position = 'fixed';
+            sidebarResizeHandle.style.display = 'none';
+        } else {
+            const last = localStorage.getItem('lastSidebarWidth') || 300;
+            sidebar.style.width = last + 'px';
+            sidebarToggle.textContent = 'Hide';
+            sidebarToggle.style.right = '10px';
+            sidebarToggle.style.position = 'absolute';
+            sidebarResizeHandle.style.display = 'block';
+        }
+    });
+
+    // Sidebar resize
+    let isResizing = false;
+    sidebarResizeHandle.addEventListener('mousedown', e => {
+        isResizing = true;
+        document.body.style.cursor = 'col-resize';
+        document.addEventListener('mousemove', onMove);
+        document.addEventListener('mouseup', stopResize);
+        e.preventDefault();
+    });
+
+    function onMove(e) {
+        if (!isResizing) return;
+        let newWidth = e.clientX;
+        const min = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--sidebar-min-width'));
+        const max = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--sidebar-max-width'));
+        if (newWidth < min) newWidth = min;
+        if (newWidth > max) newWidth = max;
+        sidebar.style.width = newWidth + 'px';
+        localStorage.setItem('sidebarWidth', newWidth);
+    }
+
+    function stopResize() {
+        isResizing = false;
+        document.body.style.cursor = '';
+        document.removeEventListener('mousemove', onMove);
+        document.removeEventListener('mouseup', stopResize);
+    }
+
+    // Back to top visibility
+    content.addEventListener('scroll', () => {
+        backToTopButton.classList.toggle('visible', content.scrollTop > 300);
+    });
+    backToTopButton.addEventListener('click', () => content.scrollTo({top: 0, behavior: 'smooth'}));
+
+    // REMOVED: Marked.js configuration - now using server-side HTML pre-rendering
+    // Syntax highlighting is handled by Pygments at build time
+    // Code blocks and images are already rendered with proper structure
+
+    // Helpers: copy & fullscreen
+    window.copyCode = (button) => {
+        // Handle both Pygments (.codehilite) and highlight.js structures
+        let codeBlock = button.closest('.codehilite')?.querySelector('code');
+        if (!codeBlock) {
+            codeBlock = button.parentElement.nextElementSibling?.querySelector('code');
+        }
+        if (!codeBlock) {
+            console.warn('Could not find code block');
+            return;
+        }
+        navigator.clipboard.writeText(codeBlock.textContent || '').then(() => {
+            const t = button.textContent;
+            button.textContent = 'Copied!';
+            button.style.color = '#2fb677';
+            setTimeout(() => {
+                button.textContent = t;
+                button.style.color = '';
+            }, 1500);
+        }).catch(() => {
+            const t = button.textContent;
+            button.textContent = 'Failed';
+            button.style.color = 'red';
+            setTimeout(() => {
+                button.textContent = t;
+                button.style.color = '';
+            }, 1500);
+        });
+    };
+
+    window.openFullscreen = (element) => {
+        const overlay = document.createElement('div');
+        overlay.className = 'fullscreen-overlay';
+        const content = document.createElement('div');
+        content.className = 'fullscreen-content';
+        const closeBtn = document.createElement('div');
+        closeBtn.className = 'fullscreen-close';
+        closeBtn.textContent = '×';
+        closeBtn.onclick = () => document.body.removeChild(overlay);
+
+        if (element.tagName === 'IMG') {
+            const img = document.createElement('img');
+            img.src = element.src;
+            img.alt = element.alt;
+            content.appendChild(img);
+        } else if (element.classList.contains('mermaid')) {
+            const clone = element.cloneNode(true);
+            clone.removeAttribute('style');
+            content.appendChild(clone);
+            setTimeout(() => mermaid.init(undefined, [clone]), 100);
+        }
+
+        overlay.appendChild(closeBtn);
+        overlay.appendChild(content);
+        document.body.appendChild(overlay);
+        document.addEventListener('keydown', function esc(e) {
+            if (e.key === 'Escape') {
+                document.body.removeChild(overlay);
+                document.removeEventListener('keydown', esc);
+            }
+        });
+        overlay.addEventListener('click', e => {
+            if (e.target === overlay) document.body.removeChild(overlay);
+        });
+    };
+
+    // Helper function to count files recursively
+    function countFiles(items) {
+        let count = 0;
+        items.forEach(item => {
+            if (item.type === 'file' && /\.(md|markdown|mdx)$/i.test(item.path)) {
+                count++;
+            } else if (item.type === 'folder' && item.children) {
+                count += countFiles(item.children);
+            }
+        });
+        return count;
+    }
+
+    // Display tree
+    function createTreeView(structure, parent) {
+        function formatDisplayName(filename) {
+            let n = filename.replace(/^\d+\./, '');   // drop leading numbers
+            n = n.replace(/\.(md|markdown|mdx)$/i, ''); // drop ext
+            n = n.replace(/_/g, ' ');
+            n = n.split(' ').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+            return n;
+        }
+
+        structure.forEach(item => {
+            const li = document.createElement('li');
+
+            if (item.type === 'folder') {
+                const folder = document.createElement('div');
+                folder.className = 'folder';
+
+                const folderName = document.createElement('span');
+                folderName.textContent = formatDisplayName(item.name);
+                folder.appendChild(folderName);
+
+                // Add badge with item count
+                if (item.children?.length) {
+                    const fileCount = countFiles(item.children);
+                    const badge = document.createElement('span');
+                    badge.className = 'folder-badge';
+                    badge.textContent = fileCount;
+                    badge.title = `${fileCount} file${fileCount !== 1 ? 's' : ''}`;
+                    folder.appendChild(badge);
+                }
+
+                li.appendChild(folder);
+
+                const ul = document.createElement('ul');
+                ul.className = 'tree-view hidden';
+                li.appendChild(ul);
+
+                folder.addEventListener('click', e => {
+                    e.stopPropagation();
+                    folder.classList.toggle('open');
+                    ul.classList.toggle('hidden');
+                });
+
+                if (item.children?.length) {
+                    createTreeView(item.children, ul);
+                    if (item.children.length === 1 && item.children[0].type === 'folder') {
+                        folder.classList.add('open');
+                        ul.classList.remove('hidden');
+                    }
+                }
+            } else if (item.type === 'file') {
+                // Only show markdown-like files by PATH (not name)
+                if (/\.(md|markdown|mdx)$/i.test(item.path)) {
+                    const file = document.createElement('div');
+                    file.className = 'file';
+                    file.textContent = formatDisplayName(item.name);
+                    file.dataset.path = item.path;
+                    file.dataset.content = item.content;
+                    // Store TOC data if available
+                    if (item.toc) {
+                        file.dataset.toc = JSON.stringify(item.toc);
+                    }
+                    li.appendChild(file);
+
+                    file.addEventListener('click', e => {
+                        e.stopPropagation();
+                        document.querySelectorAll('.file.active').forEach(el => el.classList.remove('active'));
+                        file.classList.add('active');
+                        const tocData = file.dataset.toc ? JSON.parse(file.dataset.toc) : [];
+                        renderMarkdown(file.dataset.content, tocData);
+                        updateHistory(item.path);
+                        if (window.innerWidth <= 768) {
+                            sidebarHidden = true;
+                            sidebar.style.width = '0';
+                        }
+                    });
+                }
+            }
+            parent.appendChild(li);
+        });
+    }
+
+    function ensureHeadingIds() {
+        // Fallback: ensure headings have ids
+        document.querySelectorAll('#markdown-content h1,#markdown-content h2,#markdown-content h3,#markdown-content h4,#markdown-content h5,#markdown-content h6')
+            .forEach(h => {
+                if (!h.id) {
+                    let id = h.textContent.trim().toLowerCase()
+                        .replace(/[^a-z0-9]+/g, '-')
+                        .replace(/(^-|-$)/g, '');
+                    h.id = id || 'heading';
+                }
+            });
+    }
+
+    function convertTaskLists() {
+        // Convert GitHub-style task lists [ ] and [x] to actual checkboxes
+        document.querySelectorAll('#markdown-content ul li').forEach(li => {
+            const text = li.textContent.trim();
+
+            // Check if this is a task list item
+            if (text.startsWith('[ ]') || text.startsWith('[x]') || text.startsWith('[X]')) {
+                const isChecked = text.startsWith('[x]') || text.startsWith('[X]');
+
+                // Create checkbox
+                const checkbox = document.createElement('input');
+                checkbox.type = 'checkbox';
+                checkbox.checked = isChecked;
+                checkbox.disabled = false; // Allow toggling
+
+                // Remove the [ ] or [x] from the text
+                const textContent = text.substring(3).trim();
+
+                // Clear the li and add checkbox + text
+                li.innerHTML = '';
+                li.appendChild(checkbox);
+                li.appendChild(document.createTextNode(' ' + textContent));
+
+                // Mark the parent ul as a task list
+                const parentUl = li.parentElement;
+                if (parentUl && parentUl.tagName === 'UL') {
+                    parentUl.classList.add('task-list');
+                }
+            }
+        });
+    }
+
+    function renderMarkdown(contentStr, tocData) {
+        // Content is now pre-rendered HTML, not markdown
+        markdownContent.innerHTML = contentStr || '';
+        // No need for ensureHeadingIds - IDs are already in the HTML from python-markdown
+
+        // Render right-side TOC if available
+        renderPageToc(tocData || []);
+
+        // Convert GitHub-style task lists to checkboxes
+        convertTaskLists();
+
+        // Convert mermaid code blocks to diagrams
+        // Mermaid blocks are rendered by Pygments as <div class="codehilite"><pre><code>...
+        // We need to detect language-mermaid or check code content and convert them
+        document.querySelectorAll('#markdown-content .codehilite').forEach(block => {
+            const pre = block.querySelector('pre');
+            const code = pre?.querySelector('code');
+            if (!code) return;
+
+            // Check if this is a mermaid block (look for mermaid syntax)
+            const content = code.textContent.trim();
+            if (content.startsWith('flowchart') || content.startsWith('graph') ||
+                content.startsWith('sequenceDiagram') || content.startsWith('classDiagram') ||
+                content.startsWith('stateDiagram') || content.startsWith('erDiagram') ||
+                content.startsWith('gantt') || content.startsWith('pie') ||
+                content.startsWith('journey')) {
+
+                // This is a mermaid diagram - convert it
+                const wrapper = document.createElement('div');
+                wrapper.className = 'mermaid-wrapper';
+
+                const mermaidDiv = document.createElement('div');
+                mermaidDiv.className = 'mermaid';
+                mermaidDiv.textContent = content;
+
+                wrapper.appendChild(mermaidDiv);
+                block.replaceWith(wrapper);
+                return;
+            }
+        });
+
+        // Add copy buttons to remaining code blocks (not mermaid)
+        document.querySelectorAll('#markdown-content .codehilite, #markdown-content pre:has(code)').forEach(block => {
+            // Skip if already has a copy button or is a mermaid wrapper
+            if (block.querySelector('.copy-btn') || block.classList.contains('mermaid-wrapper')) return;
+
+            const copyBtn = document.createElement('button');
+            copyBtn.className = 'copy-btn';
+            copyBtn.textContent = 'Copy';
+            copyBtn.title = 'Copy code';
+            copyBtn.onclick = function() { copyCode(this); };
+
+            block.style.position = 'relative';
+            block.appendChild(copyBtn);
+        });
+
+        // Initialize Mermaid diagrams
+        if (window.mermaid) {
+            mermaid.initialize({startOnLoad: false, theme: 'default', securityLevel: 'loose', logLevel: 5});
+            try {
+                mermaid.init(undefined, document.querySelectorAll('.mermaid'));
+            } catch (e) {
+                console.warn('Mermaid init failed', e);
+            }
+        }
+
+        // Highlight.js REMOVED - Code is already highlighted by Pygments during pre-rendering
+        // Applying hljs again causes "unescaped HTML" security warnings
+
+        // Process links inside content
+        document.querySelectorAll('#markdown-content a').forEach(link => {
+            const href = link.getAttribute('href') || '';
+            if (/^https?:\/\//i.test(href)) { // external
+                link.setAttribute('target', '_blank');
+                link.setAttribute('rel', 'noopener noreferrer');
+            } else if (href.startsWith('#')) {    // same-doc
+                link.addEventListener('click', e => {
+                    e.preventDefault();
+                    scrollToAnchor(href.slice(1));
+                });
+            }
+            // viewer:// handled globally by the bridge
+        });
+
+        // REMOVED: addTableOfContentsInteractivity() - no longer needed
+        // We now use the right-side TOC pane instead of in-document TOC
+
+        // If page has a hash on first render
+        if (window.location.hash) {
+            const el = document.getElementById(window.location.hash.slice(1));
+            if (el) el.scrollIntoView({behavior: 'smooth'});
+        }
+    }
+
+    function renderPageToc(tocData) {
+        const pageToc = document.getElementById('page-toc');
+        const pageTocList = document.getElementById('page-toc-list');
+
+        // Clear existing TOC
+        pageTocList.innerHTML = '';
+
+        // Hide TOC if no entries
+        if (!tocData || tocData.length === 0) {
+            pageToc.classList.remove('visible');
+            document.body.classList.remove('toc-visible');
+            return;
+        }
+
+        // Build TOC list
+        tocData.forEach(entry => {
+            const li = document.createElement('li');
+            const a = document.createElement('a');
+            a.href = `#${entry.anchor}`;
+            a.textContent = entry.text;
+            a.className = entry.level === 3 ? 'toc-level-3' : 'toc-level-2';
+
+            a.addEventListener('click', e => {
+                e.preventDefault();
+                scrollToAnchor(entry.anchor);
+            });
+
+            li.appendChild(a);
+            pageTocList.appendChild(li);
+        });
+
+        // Show TOC
+        pageToc.classList.add('visible');
+        document.body.classList.add('toc-visible');
+
+        // Add scroll spy for active item
+        setupTocScrollSpy();
+    }
+
+    function setupTocScrollSpy() {
+        const tocLinks = document.querySelectorAll('#page-toc a');
+        if (!tocLinks.length) return;
+
+        const headings = markdownContent.querySelectorAll('h2, h3');
+
+        function updateActiveToc() {
+            tocLinks.forEach(a => a.classList.remove('active'));
+
+            const scrollPos = content.scrollTop + 100; // Offset for better UX
+
+            // Find the current section
+            let currentHeading = null;
+            headings.forEach(h => {
+                if (h.offsetTop <= scrollPos) {
+                    currentHeading = h;
+                }
+            });
+
+            if (currentHeading) {
+                const id = currentHeading.id;
+                tocLinks.forEach(a => {
+                    if (a.getAttribute('href') === `#${id}`) {
+                        a.classList.add('active');
+                    }
+                });
+            } else if (scrollPos < 100) {
+                // At top, activate first item
+                tocLinks[0]?.classList.add('active');
+            }
+        }
+
+        content.addEventListener('scroll', updateActiveToc);
+        updateActiveToc(); // Initial call
+    }
+
+    function addTableOfContentsInteractivity() {
+        const tocList = markdownContent.querySelector('ul:first-of-type, ol:first-of-type');
+        if (!tocList) return;
+        const tocLinks = tocList.querySelectorAll('a');
+        if (!tocLinks.length) return;
+
+        const headings = markdownContent.querySelectorAll('h1,h2,h3,h4,h5,h6');
+
+        function updateActive() {
+            tocLinks.forEach(a => a.classList.remove('active'));
+            const visible = [];
+            headings.forEach(h => {
+                const r = h.getBoundingClientRect();
+                if (r.top > 0 && r.top < window.innerHeight * 0.5) visible.push(h);
+            });
+            if (visible.length) {
+                const active = visible[0].id;
+                tocLinks.forEach(a => {
+                    if (a.getAttribute('href') === `#${active}`) a.classList.add('active');
+                });
+            } else if (content.scrollTop < 200) {
+                tocLinks[0].classList.add('active');
+            }
+        }
+
+        content.addEventListener('scroll', updateActive);
+        updateActive();
+
+        tocLinks.forEach(a => {
+            a.addEventListener('click', e => {
+                e.preventDefault();
+                scrollToAnchor(a.getAttribute('href').slice(1));
+            });
+        });
+    }
+
+    function updateHistory(filePath) {
+        const url = new URL(window.location);
+        url.searchParams.set('file', filePath);
+        history.pushState({filePath}, '', url);
+    }
+
+    function openMarkdownFile(filePath, anchor = '') {
+        try {
+            filePath = decodeURIComponent(filePath);
+        } catch {
+        }
+
+        // Directory path? pick first file under
+        if (filePath.endsWith('/') || !filePath.includes('.')) {
+            const dir = filePath.endsWith('/') ? filePath : filePath + '/';
+            const els = document.querySelectorAll('.file[data-path]');
+            for (const el of els) {
+                if (el.dataset.path.startsWith(dir)) return openMarkdownFile(el.dataset.path, anchor);
+            }
+        }
+
+        const fileEl = document.querySelector(`.file[data-path="${CSS.escape(filePath)}"]`);
+
+        if (!fileEl) return false;
+
+        document.querySelectorAll('.file.active').forEach(el => el.classList.remove('active'));
+        fileEl.classList.add('active');
+
+        // Get TOC data if available
+        const tocData = fileEl.dataset.toc ? JSON.parse(fileEl.dataset.toc) : [];
+        renderMarkdown(fileEl.dataset.content, tocData);
+        updateHistory(filePath);
+
+        // expand parent folders
+        let p = fileEl.parentElement;
+        while (p) {
+            if (p.tagName === 'UL' && p.classList.contains('tree-view')) {
+                p.classList.remove('hidden');
+                const folderDiv = p.previousElementSibling;
+                if (folderDiv?.classList.contains('folder')) folderDiv.classList.add('open');
+            }
+            p = p.parentElement;
+        }
+
+        if (anchor) {
+            const el = document.getElementById(anchor.replace(/^#/, ''));
+            if (el) setTimeout(() => el.scrollIntoView({behavior: 'smooth'}), 100);
+        }
+        return true;
+    }
+
+    function findFileInStructure(structure, path) {
+        for (const item of structure) {
+            if (item.type === 'file' && item.path === path) return item;
+            if (item.type === 'folder' && item.children) {
+                const f = findFileInStructure(item.children, path);
+                if (f) return f;
+            }
+        }
+        return null;
+    }
+
+    function findAndDisplayFirstMarkdownFile(structure) {
+        const findFirst = (items) => {
+            for (const it of items) {
+                if (it.type === 'file' && /\.(md|markdown|mdx)$/i.test(it.path)) return it;
+                if (it.type === 'folder' && it.children?.length) {
+                    const f = findFirst(it.children);
+                    if (f) return f;
+                }
+            }
+            return null;
+        };
+
+        const params = new URLSearchParams(window.location.search);
+        const fileParam = params.get('file');
+        if (fileParam) {
+            const item = findFileInStructure(structure, fileParam);
+            if (item) {
+                setTimeout(() => openMarkdownFile(item.path), 100);
+                return;
+            }
+        }
+
+        const first = findFirst(structure);
+        if (first) setTimeout(() => openMarkdownFile(first.path), 100);
+        else markdownContent.innerHTML = '<h1>No markdown files found</h1>';
+    }
+
+    window.addEventListener('popstate', (e) => {
+        if (e.state?.filePath) openMarkdownFile(e.state.filePath);
+        else findAndDisplayFirstMarkdownFile(fileStructure);
+    });
+
+    function initializeViewer() {
+        createTreeView(fileStructure, treeView);
+        findAndDisplayFirstMarkdownFile(fileStructure);
+        setupSearch();
+    }
+
+    function setupSearch() {
+        const searchInput = document.getElementById('sidebar-search');
+        const clearBtn = document.getElementById('clear-search');
+        if (!searchInput) return;
+
+        let searchTimeout;
+
+        searchInput.addEventListener('input', (e) => {
+            const query = e.target.value.trim();
+
+            // Debounce search
+            clearTimeout(searchTimeout);
+            searchTimeout = setTimeout(() => {
+                if (query.length >= 2) {
+                    performContentSearch(query);
+                } else {
+                    clearSearch();
+                }
+            }, 300);
+        });
+
+        clearBtn?.addEventListener('click', () => {
+            searchInput.value = '';
+            clearSearch();
+        });
+
+        // Clear on Escape key
+        searchInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                searchInput.value = '';
+                clearSearch();
+            }
+        });
+    }
+
+    function performContentSearch(query) {
+        const searchResultsView = document.getElementById('search-results');
+        const searchResultsList = document.getElementById('search-results-list');
+        const searchResultsCount = document.getElementById('search-results-count');
+        const treeView = document.getElementById('tree-view');
+
+        const results = [];
+        const queryLower = query.toLowerCase();
+
+        // Search through all files
+        const allFiles = document.querySelectorAll('#tree-view .file');
+        allFiles.forEach(file => {
+            const path = file.dataset.path;
+            const name = file.textContent.trim();
+            const content = file.dataset.content || '';
+
+            // Strip HTML tags to get plain text
+            const tempDiv = document.createElement('div');
+            tempDiv.innerHTML = content;
+            const textContent = tempDiv.textContent || tempDiv.innerText || '';
+
+            // Search in content
+            const matches = findMatches(textContent, queryLower);
+
+            if (matches.length > 0) {
+                results.push({
+                    path,
+                    name,
+                    content,
+                    matches,
+                    toc: file.dataset.toc
+                });
+            }
+        });
+
+        // Display results
+        if (results.length > 0) {
+            searchResultsList.innerHTML = '';
+            results.forEach(result => {
+                const resultItem = createSearchResultItem(result, query);
+                searchResultsList.appendChild(resultItem);
+            });
+
+            searchResultsCount.textContent = `${results.length} result${results.length !== 1 ? 's' : ''}`;
+
+            // Show results, hide tree
+            searchResultsView.classList.remove('hidden');
+            treeView.classList.add('hidden');
+        } else {
+            searchResultsCount.textContent = 'No results';
+            searchResultsList.innerHTML = '<div style="padding: 20px; text-align: center; color: var(--glacier);">No matches found</div>';
+            searchResultsView.classList.remove('hidden');
+            treeView.classList.add('hidden');
+        }
+    }
+
+    function findMatches(text, query) {
+        const matches = [];
+        const lowerText = text.toLowerCase();
+        let index = 0;
+
+        while ((index = lowerText.indexOf(query, index)) !== -1) {
+            // Get context around the match (50 chars before and after)
+            const start = Math.max(0, index - 50);
+            const end = Math.min(text.length, index + query.length + 50);
+
+            let snippet = text.substring(start, end);
+
+            // Add ellipsis if truncated
+            if (start > 0) snippet = '...' + snippet;
+            if (end < text.length) snippet = snippet + '...';
+
+            matches.push({
+                index,
+                snippet
+            });
+
+            index += query.length;
+
+            // Limit to first 3 matches per document
+            if (matches.length >= 3) break;
+        }
+
+        return matches;
+    }
+
+    function createSearchResultItem(result, query) {
+        const item = document.createElement('div');
+        item.className = 'search-result-item';
+
+        const title = document.createElement('div');
+        title.className = 'search-result-title';
+        title.textContent = result.name;
+
+        const snippets = document.createElement('div');
+        result.matches.slice(0, 2).forEach(match => {
+            const snippetDiv = document.createElement('div');
+            snippetDiv.className = 'search-result-snippet';
+
+            // Highlight the search term
+            const regex = new RegExp(`(${escapeRegex(query)})`, 'gi');
+            snippetDiv.innerHTML = match.snippet.replace(regex, '<mark>$1</mark>');
+
+            snippets.appendChild(snippetDiv);
+        });
+
+        const matchCount = document.createElement('div');
+        matchCount.className = 'search-result-matches';
+        matchCount.textContent = `${result.matches.length} match${result.matches.length !== 1 ? 'es' : ''}`;
+
+        item.appendChild(title);
+        item.appendChild(snippets);
+        item.appendChild(matchCount);
+
+        // Click to navigate
+        item.addEventListener('click', () => {
+            openMarkdownFile(result.path);
+            // Optionally highlight search term in document
+            setTimeout(() => highlightSearchTerm(query), 100);
+        });
+
+        return item;
+    }
+
+    function highlightSearchTerm(query) {
+        // Simple highlighting - you could make this more sophisticated
+        const content = document.getElementById('markdown-content');
+        if (!content) return;
+
+        // Use CSS to highlight (temporary)
+        const style = document.createElement('style');
+        style.id = 'search-highlight-style';
+        style.textContent = `
+            #markdown-content {
+                /* Add custom highlighting here if needed */
+            }
+        `;
+
+        // Remove previous highlight
+        document.getElementById('search-highlight-style')?.remove();
+        document.head.appendChild(style);
+    }
+
+    function escapeRegex(string) {
+        return string.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    }
+
+    function clearSearch() {
+        const searchResultsView = document.getElementById('search-results');
+        const treeView = document.getElementById('tree-view');
+
+        // Show tree, hide results
+        searchResultsView.classList.add('hidden');
+        treeView.classList.remove('hidden');
+
+        // Remove highlight style
+        document.getElementById('search-highlight-style')?.remove();
+    }
+
+    function scrollToAnchor(anchorId) {
+        if (!anchorId || anchorId.trim() === '') return;
+
+        try {
+            anchorId = decodeURIComponent(anchorId);
+        } catch {
+        }
+        const el = document.getElementById(anchorId);
+        if (el) {
+            el.scrollIntoView({behavior: 'smooth'});
+            const orig = el.style.backgroundColor;
+            el.style.backgroundColor = 'rgba(253,184,37,0.2)';
+            setTimeout(() => el.style.backgroundColor = orig, 1200);
+        }
+    }
+
+    // expose for bridge
+    window.openMarkdownFile = openMarkdownFile;
+    window.scrollToAnchor = scrollToAnchor;
+
+    window.addEventListener('DOMContentLoaded', initializeViewer);
+</script>
+
+<!-- Viewer Bridge -->
+<script>
+    // Simple slugger for anchor normalization (browser source of truth)
+    class Slugger {
+        slug(value) {
+            return (value ?? '')
+                .toString()
+                .trim()
+                .toLowerCase()
+                .replace(/[^\w\s-]/g, '')
+                .replace(/[\s_-]+/g, '-')
+                .replace(/^-+|-+$/g, '');
+        }
+    }
+
+    class ViewerBridge {
+        constructor() {
+            this.slugger = new Slugger();
+            this.setupLinkHandlers();
+            this.setupScrollHandlers();
+        }
+
+        setupLinkHandlers() {
+            document.addEventListener('click', (event) => {
+                const link = event.target.closest('a');
+                if (!link) return;
+                const href = link.getAttribute('href') || '';
+
+                // 1) Show popup for unresolved FIRST
+                if (link.classList.contains('unresolved')) {
+                    event.preventDefault();
+                    this.showNotification(link.getAttribute('title') || 'Link not available', 'warning');
+                }
+                // 2) Handle data-doc-path attributes (NEW: for pre-rendered HTML)
+                else if (link.hasAttribute('data-doc-path')) {
+                    event.preventDefault();
+                    const docPath = link.getAttribute('data-doc-path');
+                    const anchor = link.getAttribute('data-doc-anchor') || '';
+                    const viewerUrl = `viewer://${docPath}${anchor ? '#' + anchor : ''}`;
+                    this.handleViewerLink(viewerUrl);
+                }
+                // 3) Handle viewer:// protocol (legacy support)
+                else if (href.startsWith('viewer://')) {
+                    event.preventDefault();
+                    this.handleViewerLink(href);
+                }
+                // 4) Handle same-document anchors
+                else if (href.startsWith('#')) {
+                    event.preventDefault();
+                    this.scrollToAnchor(href.slice(1));
+                }
+                // 5) Handle external links
+                else if (/^https?:\/\//i.test(href)) {
+                    if (!link.hasAttribute('target')) {
+                        link.setAttribute('target', '_blank');
+                        link.setAttribute('rel', 'noopener noreferrer');
+                    }
+                }
+            });
+        }
+
+        setupScrollHandlers() {
+            window.addEventListener('hashchange', () => {
+                const hash = window.location.hash.slice(1);
+                if (hash) this.scrollToAnchor(hash);
+            });
+            if (window.location.hash) {
+                setTimeout(() => this.scrollToAnchor(window.location.hash.slice(1)), 100);
+            }
+        }
+
+        handleViewerLink(href) {
+            // href like: viewer://dir2/02%20meeting-notes.md#section
+            const raw = href.slice('viewer://'.length);
+
+            // Split path and fragment, then decode both
+            let [pathPart, frag] = raw.split('#', 2);
+            try {
+                pathPart = decodeURIComponent(pathPart);
+            } catch {
+            }
+            try {
+                frag = frag ? decodeURIComponent(frag) : '';
+            } catch {
+            }
+
+            // Ask the app to open the file; if it worked, scroll to anchor
+            const ok = (typeof openMarkdownFile === 'function') ? openMarkdownFile(pathPart) : false;
+            if (ok && frag) {
+                setTimeout(() => this.scrollToAnchor(frag), 150);
+            } else if (!ok) {
+                this.showNotification(`Document not found: ${pathPart}`, 'error');
+            }
+        }
+
+
+        scrollToAnchor(anchor) {
+            if (!anchor || anchor.trim() === '') return;
+
+            // 1) direct id
+            let el = document.getElementById(anchor);
+            if (el) return this.performScroll(el, anchor);
+
+            // 2) normalized id
+            const norm = this.slugger.slug(anchor);
+            if (norm && norm !== anchor) {
+                el = document.getElementById(norm);
+                if (el) return this.performScroll(el, anchor);
+            }
+
+            // 3) case-insensitive id match
+            for (const node of document.querySelectorAll('[id]')) {
+                if (node.id.toLowerCase() === anchor.toLowerCase()) return this.performScroll(node, anchor);
+            }
+
+            // 4) match by heading text slug
+            for (const h of document.querySelectorAll('#markdown-content h1,h2,h3,h4,h5,h6')) {
+                const s = this.slugger.slug(h.textContent);
+                if (s === norm || s === anchor.toLowerCase()) return this.performScroll(h, anchor);
+            }
+
+            this.showNotification(`Section not found: ${anchor}`, 'warning');
+        }
+
+        performScroll(el, originalAnchor) {
+            el.scrollIntoView({behavior: 'smooth', block: 'start'});
+            this.highlight(el);
+            if (window.location.hash !== `#${originalAnchor}`) {
+                history.replaceState(null, '', `#${originalAnchor}`);
+            }
+        }
+
+        highlight(el) {
+            const bg = el.style.backgroundColor, tr = el.style.transition;
+            el.style.transition = 'background-color .3s ease';
+            el.style.backgroundColor = 'rgba(253,184,37,0.3)';
+            setTimeout(() => {
+                el.style.backgroundColor = bg;
+                setTimeout(() => el.style.transition = tr, 300);
+            }, 1200);
+        }
+
+        showNotification(message, type = 'info') {
+            let n = document.getElementById('viewer-notification');
+            if (!n) {
+                n = document.createElement('div');
+                n.id = 'viewer-notification';
+                n.style.cssText = `
+            position:fixed;top:20px;right:20px;padding:12px 16px;border-radius:6px;color:#fff;
+            font-family:system-ui,-apple-system,sans-serif;font-size:14px;z-index:10000;opacity:0;transition:opacity .3s;
+            max-width:320px;box-shadow:0 4px 12px rgba(0,0,0,.2);
+          `;
+                document.body.appendChild(n);
+            }
+            const colors = {info: '#2d84bb', warning: '#fdb825', error: '#dc3545', success: '#2fb677'};
+            n.style.backgroundColor = colors[type] || colors.info;
+            n.textContent = message;
+            n.style.opacity = '1';
+            setTimeout(() => n.style.opacity = '0', 2500);
+        }
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', () => {
+            window.viewerBridge = new ViewerBridge();
+        });
+    } else {
+        window.viewerBridge = new ViewerBridge();
+    }
+</script>
+</body>
+</html>
