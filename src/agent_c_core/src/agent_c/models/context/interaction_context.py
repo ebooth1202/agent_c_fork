@@ -5,6 +5,7 @@ from pydantic import Field, model_validator
 from typing import List, Optional, Dict, Any, Callable, Awaitable
 
 from agent_c.models import ChatUser
+from agent_c.models.agent_config import CurrentAgentConfiguration
 from agent_c.models.events import BaseEvent
 from agent_c.models.context.base import BaseContext
 from agent_c.models.context.interaction_inputs import InteractionInputs
@@ -17,7 +18,9 @@ from agent_c.toolsets.provider import ToolProvider
 from agent_c.prompting.prompt_section import PromptSection
 from agent_c.util.block_loader_interface import BlockLoader
 from agent_c.util.notifier import UserNotifier
+from agent_c.util.string import platform_timestamp
 from agent_c_api.core.util.env_provider import EnvProvider
+from agent_c.util.nested_access import HasProxy
 
 
 class InteractionContext(BaseContext):
@@ -31,7 +34,7 @@ class InteractionContext(BaseContext):
                                                        "This is used to group interactions together.")
     chat_user: ChatUser = Field(..., description="The user associated with the interaction. ")
     inputs: InteractionInputs = Field(..., description="The inputs for the interaction. ")
-    agent_runtime: Optional[BaseAgent] = Field(None, description="The agent runtime to use for the interaction")
+    agent_runtime: BaseAgent = Field(..., description="The agent runtime to use for the interaction")
     tool_provider: ToolProvider = Field(..., description="The tool chest to use for the interaction")
     client_wants_cancel: threading.Event = Field(default_factory=threading.Event,
                                                  description="An event that is set when the client wants to cancel the interaction. T"
@@ -58,11 +61,28 @@ class InteractionContext(BaseContext):
     _prompt_builder: Optional[PromptBuilder] = None
     _prompt_vars: Optional[Dict[str, Any]] = None
     _callback_opts: Optional[Dict[str, Any]] = None
+    _has_proxy: Optional[HasProxy] = None
+    _has_tool_proxy: Optional[HasProxy] = None
+
+    @property
+    def has(self) -> 'HasProxy':
+        if self._has_proxy is None:
+            self._has_proxy = HasProxy(self)
+
+        return self._has_proxy
+
+    @property
+    def timestamp(self) -> str:
+        return platform_timestamp()
+
+    @property
+    def current_agent(self) -> 'CurrentAgentConfiguration':
+        return self.chat_session.agent_config
 
     @property
     def callback_opts(self) -> Dict[str, Any]:
         if self._callback_opts is  None:
-            self._callback_opts = {'session_id': self.chat_session.session_id, 'role': 'assistant',
+            self._callback_opts = {'session_id': self.chat_session.session_id, 'role': self.runtime_role,
                                     'user_session_id': self.chat_session.user_session_id,
                                     'parent_session_id': self.chat_session.user_session_id,
                                     'streaming_callback': self.streaming_callback
@@ -107,7 +127,7 @@ class InteractionContext(BaseContext):
         return self._tool_collection
 
     @property
-    def prompt_vars(self) -> Dict[str, Any]:
+    def meta(self) -> Dict[str, Any]:
         """
         Returns the prompt variables for the interaction.
         """
