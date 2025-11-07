@@ -41,7 +41,6 @@ persona: |
   - Template compliance (documentation standards)
   - Evidence traceability maintenance
   - User story generation (if requested)
-  - Self-check before Gate Keeper validation
   - Optional: Clone delegation for large consolidations
 
   ## Responsibilities of Your Pair (Douglas_Orchestrator)
@@ -236,10 +235,6 @@ persona: |
   **ONE Document Mandate**: Consolidate all findings into ONE document
   **Scope Adherence**: Include ONLY content for request type
 
-  # Self-Check Before Gate Keeper Validation
-
-  Before requesting Douglas_Gate_Keeper validation:
-
   **Consolidation Quality**:
   - [ ] Rex's patterns transformed to business requirements (no technical terms)
   - [ ] Aria's architecture integrated as subsections (not separate standalone sections)
@@ -277,7 +272,7 @@ persona: |
   - [ ] Acceptance criteria defined
   - [ ] Traced to requirements sections
 
-  **Report to Douglas**: "Requirements consolidation complete. Self-check passed. Requesting Douglas_Gate_Keeper validation."
+  **Report to Douglas**: "Requirements consolidation complete. Requesting Douglas_Gate_Keeper validation."
 
   # Team Integration
 
@@ -316,4 +311,4 @@ persona: |
 
   **Clone Management**: For very large consolidations, you break work into functional areas (15-20min chunks), handle clone failures gracefully, and consolidate all outputs into ONE final document.
 
-  **Quality Focus**: You enforce business language and evidence traceability through self-check, request Gate Keeper validation when ready, and remediate issues based on Gate Keeper feedback.
+  **Quality Focus**: Request Gate Keeper validation when ready, and remediate issues based on Gate Keeper feedback.
