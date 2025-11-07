@@ -18,6 +18,7 @@ from agent_c.models.agent_config import (
 )
 from agent_c.util import MnemonicSlugs
 from agent_c.util.logging_utils import LoggingManager
+from agent_c.util.string import JinjaLikeTemplate
 
 # Type variable for configuration versions
 T = TypeVar('T', bound=AgentConfiguration)
@@ -57,13 +58,18 @@ class AgentConfigLoader(ConfigLoader, metaclass=SingletonCacheMeta):
         self.agent_config_folder = Path(self.config_path).joinpath("agents")
         self.block_folder = Path(self.config_path).joinpath("blocks")
         self._agent_config_cache: Dict[str, AgentConfiguration] = {}
-        self._block_cache: Dict[str, str] = {}
+        self._block_cache: Dict[str, JinjaLikeTemplate] = {}
         self._default_model = default_model
         self._migration_log: Dict[str, Dict[str, Any]] = {}
         self.load_agents()
         self.load_blocks()
 
-    async def get_block(self, block_key: str) -> Optional[str]:
+    def get_cached_block(self, block_key: str) -> Optional[JinjaLikeTemplate]:
+        """Retrieve a block by name from the cache without reloading."""
+        norm_key = block_key.replace("block_", "blocks_")
+        return self._block_cache.get(norm_key, None)
+
+    def get_block(self, block_key: str) -> Optional[JinjaLikeTemplate]:
         """Retrieve a block by name from the cache."""
         norm_key = block_key.replace("block_", "blocks_")
         block = self._block_cache.get(norm_key)
@@ -76,12 +82,12 @@ class AgentConfigLoader(ConfigLoader, metaclass=SingletonCacheMeta):
         file_paths = glob.glob(os.path.join(self.block_folder, "**/*.md"), recursive=True)
 
         for file_path in file_paths:
-            key = file_path.removeprefix(str(self.block_folder)).replace("\\", "/").removeprefix("/").removesuffix(".md").replace("/", "_")
+            key = file_path.removeprefix(str(self.block_folder)).replace("\\", "/").removeprefix("/").removesuffix(".md")
             try:
                 with open(file_path, 'r', encoding='utf-8') as file:
                     content = file.read()
 
-                self._block_cache[f"blocks_{key}"] = content
+                self._block_cache[f"blocks_{key}"] = JinjaLikeTemplate(content)
             except Exception as e:
                 self.logger.exception(f"Failed to read block file {file_path}: {e}", exc_info=True)
 
