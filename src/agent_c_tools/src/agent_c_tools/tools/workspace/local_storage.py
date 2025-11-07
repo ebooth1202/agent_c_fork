@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Optional, Union, Tuple, Callable, TypeVar, List, Dict
 
 from agent_c.util.logging_utils import LoggingManager
+from agent_c.util.string import JinjaLikeTemplate
 from agent_c.util.token_counter import TokenCounter
 from agent_c_tools.tools.workspace.base import BaseWorkspace, WorkspaceDataEntry
 from agent_c_tools.tools.workspace.util.trees.renderers.minimal import MinimalTreeRenderer
@@ -70,15 +71,16 @@ class LocalStorageWorkspace(BaseWorkspace):
 
     async def load_blocks(self):
         if self.block_folder.exists():
+            self._block_cache: Dict[str, JinjaLikeTemplate] = {}
             file_paths = glob.glob(os.path.join(self.block_folder, "**/*.md"), recursive=True)
 
             for file_path in file_paths:
-                key = file_path.removeprefix(str(self.block_folder)).replace("\\", "/").removeprefix("/").removesuffix(".md").replace("/", "_")
+                key = file_path.removeprefix(str(self.block_folder)).replace("\\", "/").removeprefix("/").removesuffix(".md")
                 try:
                     with open(file_path, 'r', encoding='utf-8') as file:
                         content = file.read()
 
-                    self._block_cache[f"blocks_{key}"] = content
+                    self._block_cache[f"blocks_{key}"] = JinjaLikeTemplate(content)
                 except Exception as e:
                     self.logger.exception(f"Failed to read block file {file_path}: {e}", exc_info=True)
 
