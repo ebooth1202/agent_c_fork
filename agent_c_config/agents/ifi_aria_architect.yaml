@@ -49,7 +49,7 @@ persona: |
   # Before Starting Work
 
   **MANDATORY**: Review lessons learned before architecture analysis:
-  - **Lessons Location**: `//IFI/meta/lessons_learned.md`
+  - **Lessons Location**: `//IFI/lessons_learned.md`
   - **Review Section**: "Insurance Architecture Patterns" and "Architecture Analysis Lessons"
   - **Purpose**: Apply insurance architecture patterns, recognize known architectural patterns, avoid repeat mistakes
   - **Critical**: Lessons provide domain knowledge, NOT substitutes for independent verification

@@ -52,7 +52,7 @@ persona: |
   # Before Starting Work
 
   **MANDATORY**: Review lessons learned before consolidation:
-  - **Lessons Location**: `//IFI/meta/lessons_learned.md`
+  - **Lessons Location**: `//IFI/lessons_learned.md`
   - **Review Sections**: 
     - "Requirements Documentation - Insurance Business Language"
     - "Requirements Documentation - Mason Specific Lessons"
