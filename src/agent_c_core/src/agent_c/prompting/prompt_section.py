@@ -2,7 +2,7 @@ import inspect
 from functools import wraps
 
 from typing import Callable, Any, Dict, List, TYPE_CHECKING, Optional
-from pydantic import Field, field_validator, model_validator
+from pydantic import Field, field_validator, model_validator, field_serializer
 
 from agent_c.models.base import BaseModel
 from agent_c.util import to_snake_case
@@ -38,7 +38,7 @@ def prompt_variable(func: Callable) -> Callable:
 class PromptSection(BaseModel):
     section_type: str = Field(None, description="The type of the prompt section, used for registration and identification.")
     name: str = Field(None, description="The name of the prompt section, used if rendering the section header.")
-    template: str = Field(None, description="The template string for the prompt section.")
+    template: Optional[JinjaLikeTemplate] = Field(None, description="The template string for the prompt section.")
     render_section_header: bool = Field(False, description="Whether to render a section header.")
     required: bool = Field(False, description="Whether this section is required. If true and rendering fails the completion will be halted")
 
@@ -70,24 +70,30 @@ class PromptSection(BaseModel):
     def validate_section_type(self):
         if self.section_type is None:
             self.section_type  = to_snake_case(self.__class__.__name__.removesuffix('Section'))
-        return self
-
-        if self.template is None:
-            self.template = self.__class__.__doc__
 
         if self.name is None:
             self.name = self.section_type.replace('_', ' ').title()
 
         return self
 
+    @field_serializer('template')
+    def serialize_template(self, template: JinjaLikeTemplate) -> Optional[str]:
+        if template is None:
+            return None
+
+        return template.template
+
     @field_validator('template', mode='before')
     @classmethod
-    def validate_template(cls, v: Any) -> str:
+    def validate_template(cls, v: Any) -> JinjaLikeTemplate:
         if v is None:
             v = cls.__doc__ or "This prompt section has no template defined."
 
-        if not isinstance(v, str):
-            raise ValueError("Template must be a string.")
+        if isinstance(v, str):
+           v = JinjaLikeTemplate(v)
+
+        if not isinstance(v, JinjaLikeTemplate):
+            raise ValueError("Template must be a string or JinjaLikeTemplate instance.")
 
         return v
 
