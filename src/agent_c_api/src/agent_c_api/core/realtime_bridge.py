@@ -13,6 +13,7 @@ from agent_c.prompting.basic_sections.agent_instruction import AgentInstructionS
 from agent_c.prompting.basic_sections.markdown import MarkdownFormattingSection
 from agent_c.util.block_loader_interface import BlockLoader
 from agent_c.util.notifier import UserNotifier
+from agent_c.util.string import JinjaLikeTemplate
 from agent_c_api.core.commands.handler import ChatCommandHandler
 from agent_c_api.models.user_runtime_cache_entry import UserRuntimeCacheEntry
 from fastapi import WebSocket, WebSocketDisconnect
@@ -26,7 +27,7 @@ from agent_c.models.heygen import HeygenAvatarSessionData, NewSessionRequest
 from agent_c.models.input import AudioInput, TextInput
 from agent_c.models.input.file_input import FileInput
 from agent_c.models.input.image_input import ImageInput
-from agent_c.prompting.basic_sections.env_info import ChatSessionInformationSection
+from agent_c.prompting.basic_sections.chat_session_info import ChatSessionInformationSection
 from agent_c.toolsets import Toolset, ToolChest
 from agent_c.util import MnemonicSlugs
 from agent_c.util.heygen_streaming_avatar_client import HeyGenStreamingClient
@@ -111,9 +112,9 @@ class RealtimeBridge(ClientEventHandler, UserNotifier, BlockLoader):
 
     def set_sections_for_agent(self):
         if "ThinkTools" in self.chat_session.agent_config.tools:
-            self.agent_sections = [ThinkSection(), ChatSessionInformationSection(), AgentInstructionSection(), MarkdownFormattingSection()]
+            self.agent_sections = [ThinkSection(), ChatSessionInformationSection(), MarkdownFormattingSection()]
         else:
-            self.agent_sections = [ChatSessionInformationSection(), AgentInstructionSection(), MarkdownFormattingSection()]
+            self.agent_sections = [ChatSessionInformationSection(), MarkdownFormattingSection()]
 
     @property
     def agent_config_loader(self) -> AgentConfigLoader:
@@ -462,6 +463,10 @@ class RealtimeBridge(ClientEventHandler, UserNotifier, BlockLoader):
 
         active_workspace = self.chat_session.metadata.get('active_workspace', None)
         if active_workspace:
+            ws = self.get_active_workspace()
+            if ws is not None:
+                await ws.load_blocks()
+
             await self.send_system_message(f"Active workspace set to {active_workspace}", severity="info")
 
         self.set_sections_for_agent()
@@ -576,6 +581,10 @@ class RealtimeBridge(ClientEventHandler, UserNotifier, BlockLoader):
                 agent_workspace = agent_config.prompt_metadata.get('default_workspace', None)
                 if agent_workspace:
                     self.chat_session.metadata['active_workspace'] = agent_workspace
+                    ws = self.get_active_workspace()
+                    if ws is not None:
+                        await ws.load_blocks()
+
                     await self.send_system_message(f"Active workspace set to {agent_workspace}", severity="info")
 
 
@@ -927,17 +936,29 @@ class RealtimeBridge(ClientEventHandler, UserNotifier, BlockLoader):
 
         return None
 
-    async def get_block(self, block_key: str, chat_session = None) -> Optional[str]:
+    def get_cached_block(self, block_key: str, chat_session: 'ChatSession' = None) -> Optional[JinjaLikeTemplate]:
         if chat_session is None:
             chat_session = self.chat_session
 
         workspace = self.get_active_workspace(chat_session)
         if workspace is not None:
-            block = await workspace.get_block(block_key)
+            block = workspace.get_cached_block(block_key)
             if block is not None:
                 return block
 
-        return await self.ui_session_manager.agent_config_loader.get_block(block_key)
+        return self.ui_session_manager.agent_config_loader.get_cached_block(block_key)
+
+    def get_block(self, block_key: str, chat_session: 'ChatSession' = None) -> Optional[JinjaLikeTemplate]:
+        if chat_session is None:
+            chat_session = self.chat_session
+
+        workspace = self.get_active_workspace(chat_session)
+        if workspace is not None:
+            block = workspace.get_cached_block(block_key)
+            if block is not None:
+                return block
+
+        return self.ui_session_manager.agent_config_loader.get_block(block_key)
 
     async def preview_system_prompt(self) :
         try:
@@ -1082,13 +1103,21 @@ class RealtimeBridge(ClientEventHandler, UserNotifier, BlockLoader):
             agent_workspace = agent_config.prompt_metadata.get('default_workspace', None)
             if agent_workspace:
                 chat_session.metadata['active_workspace'] = agent_workspace
+                ws = self.get_active_workspace()
+                if ws is not None:
+                    await ws.load_blocks()
         else:
             chat_session.agent_config = self.ui_session_manager.agent_config_loader.duplicate(agent_key)
 
             if 'active_workspace' not in chat_session.metadata:
                 agent_workspace = chat_session.agent_config.prompt_metadata.get('default_workspace', None)
-                chat_session.metadata['active_workspace'] = agent_workspace
-                await self.send_system_message(f"Active workspace set to {agent_workspace}", severity="info")
+                if agent_workspace:
+                    chat_session.metadata['active_workspace'] = agent_workspace
+                    ws = self.get_active_workspace()
+                    if ws is not None:
+                        await ws.load_blocks()
+
+                    await self.send_system_message(f"Active workspace set to {agent_workspace}", severity="info")
 
         return chat_session
 
