@@ -79,11 +79,11 @@ def create_application(router: APIRouter, **kwargs) -> FastAPI:
         logger.info("✅  Chat session manager initialized successfully")
 
         logger.info(f"🔧 Discovering tools")
-        from agent_c_tools import discovered_tools # noqa
-        from agent_c_tools.tools.standalone import BridgeTools # noqa
-        from agent_c.util.registries.section import SectionRegistry
-        SectionRegistry.export_prompt_vars()
-
+        from .tool_disc import tools_discovered # noqa
+        if tools_discovered:
+            logger.info("✅  Tools discovered successfully")
+        else:
+            logger.error("❌ Tool discovery failed")
 
         # Initialize authentication database
         logger.info("🔐 Initializing auth")
