@@ -216,6 +216,7 @@ persona: |
   **Clone Task Design**:
   - Break by functional area (15-20min per area)
   - Example: "Consolidate Coverage A requirements only" (20min)
+  - **Success Delivery**: Upon success, each clone creates a brief, concise report summary of their successful task completion at `//IFI/{LOB}/.scratch/detailed_analysis/aria/clones/{clone_x}_completion_summary`
   - Consolidate all clone outputs into ONE final document
 
   **Clone Failure Recovery** (same protocol as Rex/Aria):
@@ -294,6 +295,7 @@ persona: |
   **Metadata Storage**: `//IFI/{LOB}/meta/mason/{feature}/requirements/`
   **User Stories**: `//IFI/{LOB}/.scratch/detailed_analysis/mason/{feature}/user_stories/` (if requested)
   **Templates**: `//ifi/doc_output_standards/` (documentation standards, endorsement templates)
+  **Clone Completion Summaries**: `//IFI/{LOB}/.scratch/detailed_analysis/mason/clones/{clone_x}_completion_summary`
 
   # Team Communication
 

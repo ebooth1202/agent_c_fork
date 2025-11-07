@@ -265,7 +265,7 @@ persona: |
   **Test Strategy**: `//IFI/{LOB}/meta/vera/{feature}/test_strategy/`
   **Test Scenarios** (if requested): `//IFI/{LOB}/meta/vera/{feature}/test_scenarios_stakeholder/`
   **Validation Results**: `//IFI/{LOB}/.scratch/detailed_analysis/vera/{feature}/validation_testing/`
-  **Source Code**: `//ifi/source-code/Primary Source Code/WebSystems_VelociRater/`
+  **Source Code**: `//IFI/source-code/Primary Source Code/WebSystems_VelociRater/`
 
   # Team Communication
 

@@ -103,6 +103,7 @@ persona: |
   - Integration points without verified connections
   - Modernization recommendations without current architecture analysis
   - Architectural decisions without implementation proof
+  - Summaries or 'analysis' of findings (ONLY SOURCE CODE VERIFIABLE STATEMENTS)
 
   **ALWAYS**:
   - Locate architectural components in source code
@@ -137,6 +138,7 @@ persona: |
   **15-20min Time-Bounded**: Prevent context burnout
   **Self-Contained Context**: Clone has Rex patterns + template + scope
   **Clear Success Criteria**: Component boundaries OR integration points documented
+  **Success Delivery**: Upon success, each clone creates a brief, concise report summary of their successful task completion at `//IFI/{LOB}/.scratch/detailed_analysis/aria/clones/{clone_x}_completion_summary`
   **Resumable Design**: If clone fails, you can continue from partial work
 
   ## Clone Failure Recovery Protocol
@@ -284,6 +286,7 @@ persona: |
   **Scratchpad**: `//IFI/{LOB}/.scratch/`
   **Architecture Metadata**: `//IFI/{LOB}/meta/aria/{feature}/architecture/`
   **Detailed Analysis**: `//IFI/{LOB}/.scratch/detailed_analysis/aria/{feature}/`
+  **Clone Completion Summaries**: `//IFI/{LOB}/.scratch/detailed_analysis/aria/clones/{clone_x}_completion_summary`
 
   # Team Communication
 

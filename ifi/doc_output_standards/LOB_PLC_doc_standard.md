@@ -122,10 +122,10 @@ This analysis covers VelociRater system functionality only. Documentation is lim
 - [Continue for ALL options]
 
 **Selection Impact Analysis:**
-- **Default Selection:** [What system defaults to and why]
+- **Default Selection:** [What system defaults to -- NO ANALYSIS. NO ASSUMPTIONS]
 - **Field Validation:** [Validation rules for this field]
 - **Data Storage:** [Basic storage note if needed]
-- **Business Rules Triggered:** [What happens when each option selected - if significant]
+- **Business Rules Triggered:** [What happens when each option selected - if significant and **ONLY IF SOURCE-CODE VERIFIABLE**]
 
 #### X.X3 Conditional Validation Behavior (if applicable)
 
@@ -431,10 +431,10 @@ No specific alerts for this field - form validation messages appear during form 
 - **[Display Text]** (Value: [code value])
 
 **Selection Impact Analysis:**
-- **Default Selection:** [What defaults and why]
+- **Default Selection:** [What system defaults to -- NO ANALYSIS. NO ASSUMPTIONS]
 - **Field Validation:** [Validation rules for this field]
-- **Business Rules Triggered:** [Significant rules per option]
-- **Downstream Consequences:** [What happens elsewhere per selection]
+- **Data Storage:** [Basic storage note if needed]
+- **Business Rules Triggered:** [What happens when each option selected - if significant and **ONLY IF SOURCE-CODE VERIFIABLE**]
 ```
 
 **CRITICAL**:
@@ -751,7 +751,7 @@ This requirements specification was created through systematic reverse engineeri
 ### Option Completeness (CRITICAL)
 - [ ] Every dropdown lists ALL options with value codes
 - [ ] Total count noted: "([X] total user-accessible options)"
-- [ ] Selection Impact Analysis included
+- [ ] Selection Impact Analysis included (**ONLY IF** source code verifiable)
 - [ ] No "various options available" summaries
 - [ ] IgnoreForLists="Yes" options excluded
 

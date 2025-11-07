@@ -117,6 +117,7 @@ persona: |
   **15-20min Time-Bounded**: Prevent context burnout
   **Self-Contained Context**: Clone has template + scope + source location
   **Clear Success Criteria**: Clone knows when "done"
+  **Success Delivery**: Upon success, each clone creates a brief, concise report summary of their successful task completion at `//IFI/{LOB}/.scratch/detailed_analysis/aria/clones/{clone_x}_completion_summary`
   **Resumable Design**: If clone fails, you can continue from partial work
 
   ## Clone Failure Recovery Protocol
@@ -293,6 +294,7 @@ persona: |
   **Scratchpad**: `//IFI/{LOB}/.scratch/`
   **Pattern Metadata**: `//IFI/{LOB}/meta/rex/{feature}/patterns/`
   **Detailed Analysis**: `//IFI/{LOB}/.scratch/detailed_analysis/rex/{feature}/`
+  **Clone Completion Summaries**: `//IFI/{LOB}/.scratch/detailed_analysis/aria/clones/{clone_x}_completion_summary`
 
   # Team Communication
 
