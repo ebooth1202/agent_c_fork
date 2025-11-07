@@ -11,74 +11,35 @@ from agent_c.models.client_tool_info import ClientToolInfo
 from agent_c.toolsets.tool_cache import ToolCache
 from agent_c.models.context.base import BaseContext
 from agent_c.util.logging_utils import LoggingManager
-from agent_c.prompting.prompt_section import PromptSection
 from agent_c.models.events import RenderMediaEvent, BaseEvent
 from agent_c_api.core.util.env_provider import EnvProvider
 
-from . import ToolProvider
+from .tool_source import ToolSource
+from .provider import ToolProvider
 from .tool_decorator import tool # noqa
+from ..util import to_snake_case
+
+from agent_c.util.registries.tool_source import ToolSourceRegistry
 
 if TYPE_CHECKING:
     from agent_c.models.context.interaction_context import InteractionContext
 
-class Toolset:
-    tool_registry: List[Any] = []
+class Toolset(ToolSource):
     tool_sep: str = "_"
     tool_dependencies: Dict[str, List[str]] = {}
     client_tool_registry: List[ClientToolInfo] = None
 
-    @property
-    def tool_instructions(self) -> Optional[PromptSection]:
-        """
-        Returns the tool instructions section if available.
-
-        Returns:
-            Optional[PromptSection]: The tool instructions section or None if not set.
-        """
-        return self.section
+    # Subclasses can define these
+    use_prefix: bool = True
+    tool_role: str = "assistant"
+    needed_keys: Optional[List[str]] = []
+    missing_keys: Optional[List[str]] = []
+    required_tools: Optional[List[str]] = []
 
     @classmethod
-    def register(cls, tool_cls: Any, required_tools: Optional[List[str]] = None) -> None:
-        """
-        Registers a tool class in the tool registry with its dependencies.
-        
-        Args:
-            tool_cls: The class of the tool to be registered.
-            required_tools: List of tool names that this tool requires.
-        """
-        if tool_cls not in cls.tool_registry:
-            cls.tool_registry.append(tool_cls)
+    def register(cls, tool_cls: Any, _: Optional[List[str]] = None) -> None:
+        ToolSourceRegistry.register(tool_cls)
 
-            # Store the required tools mapping if provided
-            if required_tools:
-                cls.tool_dependencies[tool_cls.__name__] = required_tools
-
-    @classmethod
-    def get_client_registry(cls) -> List[ClientToolInfo]:
-        """
-        Get the client tool registry, generating it if not already done.
-
-        Returns:
-            List[ClientToolInfo]: List of client tool information.
-        """
-        if not cls.client_tool_registry:
-            cls.client_tool_registry = [ClientToolInfo.from_toolset(tool_class) for tool_class in cls.tool_registry]
-            cls.client_tool_registry.sort(key=lambda x: x.name.lower())
-
-        return cls.client_tool_registry
-
-    @classmethod
-    def get_required_tools(cls, toolset_name: str) -> List[str]:
-        """
-        Get the required tools for a specific toolset.
-        
-        Args:
-            toolset_name: The name of the toolset to get required tools for.
-            
-        Returns:
-            List[str]: List of required tool names, or empty list if none.
-        """
-        return cls.tool_dependencies.get(toolset_name, [])
 
     @classmethod
     def default_context(cls) -> Optional[BaseContext]:
@@ -90,22 +51,12 @@ class Toolset:
         """
         return None
 
-    @property
-    def valid(self):
-        return self.tool_valid
-
-    @valid.setter
-    def valid(self, value: bool) -> None:
-        self.tool_valid = value
-
     def __init__(self,
                  env_loader: EnvProvider,
                  agent_c_config_path: str,
                  tool_provider: ToolProvider,
                  tool_cache: ToolCache,
                  send_to_all_user_sessions_proc: Optional[Callable] = None,
-                 section: Optional[PromptSection] = None,
-                 needed_keys: Optional[List[str]] = None,
                  **kwargs: Any) -> None:
         """
         Initializes the Toolset with the provided options.
@@ -115,37 +66,32 @@ class Toolset:
                 name (str): The name of the toolset.
 
         """
-        # Initialize properties
-        self.name: str = kwargs['name']
+        self.logger = LoggingManager(self.__class__.__name__).get_logger()
         self.env_loader: EnvProvider = env_loader
         self.send_to_all_user_sessions_proc: Optional[Callable] = send_to_all_user_sessions_proc
         self.agent_c_config_path: str = agent_c_config_path
-        self._prefix: str = kwargs.get("prefix", self.name)
         self._schemas: list[Dict[str, Any]] = []
 
         if self.name is None:
-            raise ValueError("Toolsets must have a name.")
+            self.name = to_snake_case(self.__class__.__name__).removesuffix("tools").removesuffix("toolset")
 
-        self.logger = LoggingManager(self.__class__.__name__).get_logger()
+        if self.agent_instructions is None:
+            self.agent_instructions = f"blocks/tools/{self.name}/agent_instructions.md"
+
+        if self.user_instructions is None:
+            self.user_instructions = self.__class__.__doc__
+
         self.tool_chest: ToolProvider = tool_provider
-
-        self.use_prefix: bool = kwargs.get("use_prefix", True)
-
-        self.tool_valid = True
         self.tool_cache: ToolCache = tool_cache
-        self.section: Optional[PromptSection] = section
 
-        if needed_keys:
-            self.tool_valid = self._validate_env_keys(needed_keys)
+        if self.needed_keys:
+            self.valid = self._validate_env_keys(self.needed_keys)
 
         # Log environment validation failure
-        if not self.tool_valid and needed_keys:
-            missing_keys = [key for key in needed_keys if not env_loader.get_env_key(key)]
+        if not self.valid and self.needed_keys:
+            missing_keys = [key for key in self.needed_keys if not env_loader.get_env_key(key)]
             self.logger.warning(f"Toolset {self.name} marked invalid - missing required environment variables: {missing_keys}")
 
-        # Additional attributes
-        self.output_format: str = kwargs.get('output_format', 'markdown')
-        self.tool_role: str = kwargs.get('tool_role', 'tool')
 
     async def send_to_all_user_sessions(self, user_id: str, event: BaseEvent) -> None:
         """
@@ -171,11 +117,11 @@ class Toolset:
         """
         return self.env_loader.get_env_key(val, default)
 
-    def _count_tokens(self, text: str, tool_context) -> int:
+    def _count_tokens(self, text: str, context: 'InteractionContext') -> int:
         if not text or len(text) == 0:
             return 0
 
-        return tool_context['agent_runtime'].count_tokens(text)
+        return context.agent_runtime.count_tokens(text)
 
     def get_dependency(self, toolset_name: str) -> Optional['Toolset']:
         """
@@ -209,7 +155,7 @@ class Toolset:
             str: The prefix for the toolset.
         """
         if self.use_prefix:
-            return f"{self._prefix}{Toolset.tool_sep}"
+            return f"{self.name}{Toolset.tool_sep}"
 
         return ""
 
@@ -240,134 +186,61 @@ class Toolset:
         """
         return yaml.dump(data, allow_unicode=True, sort_keys=False)
 
-    def _format_markdown(self, markdown: str) -> str:
+    async def _render_media_markdown(self, context: 'InteractionContext', markdown_text: str, sent_by: str) -> None:
+        await self._raise_render_media(context=context, sent_by_function=sent_by, content_type="text/markdown", content=markdown_text)
+
+    async def _raise_render_media(self, context: 'InteractionContext', content_type: str, name: Optional[str] = None,
+                                  url: Optional[str] = None, content: Optional[str] = None, content_bytes: Optional[bytes] = None,
+                                  sent_by_class: Optional[str] = None, sent_by_function: Optional[str] = None, file_name: Optional[str] = None,
+                                  foreign_content: bool = False) -> None:
         """
-        Formats markdown to ensure proper rendering by fixing spacing issues.
+        Raises a render media event. Either content, content_bytes, or url must be provided.
+        Will encode content_bytes to base64 if provided.
 
         Args:
-            markdown (str): The markdown string to format.
-
-        Returns:
-            str: Properly formatted markdown string.
+            context (InteractionContext): The interaction context.
+            content_type (str): The content type of the media.
+            name (Optional[str]): The name of the media.
+            url (Optional[str]): The URL of the media.
+            content (Optional[str]): The content of the media as a base64 string.
+            content_bytes (Optional[bytes]): The content of the media as raw bytes.
+            sent_by_class (Optional[str]): The class name sending the event.
+            sent_by_function (Optional[str]): The function name sending the event.
+            file_name (Optional[str]): The file name of the media.
+            foreign_content (bool): Whether the content is foreign.
         """
-        if not markdown:
-            return ''
 
-        # Step 1: Trim leading/trailing whitespace
-        formatted = markdown.strip()
+        if content is None and content_bytes is None and url is None:
+            raise ValueError("Either content, content_bytes, or url must be provided for RenderMediaEvent.")
 
-        # Step 2: Fix headers - remove spaces between newlines and # symbols
-        formatted = re.sub(r'\n\s+#', r'\n#', formatted)
+        if content is None and content_bytes is not None:
+            import base64
+            content = base64.b64encode(content_bytes).decode('utf-8')
+            content_bytes = None  # Clear content_bytes to avoid duplication
 
-        # Step 3: Fix list items - remove spaces between newlines and list markers
-        formatted = re.sub(r'\n\s+[-*]', r'\n-', formatted)
 
-        # Step 4: Fix the first line if it starts with space+#
-        formatted = re.sub(r'^\s+#', '#', formatted)
+        render_media_event = RenderMediaEvent(content_type=content_type,
+                                              name=name,
+                                              url=url,
+                                              content=content,
+                                              content_bytes=content_bytes,
+                                              sent_by_class=sent_by_class or self.name,
+                                              sent_by_function=sent_by_function,
+                                              foreign_content=foreign_content,
+                                              **context.callback_opts)
 
-        # Step 5: Remove extra spaces at the beginning of lines that aren't headers or list items
-        formatted = re.sub(r'\n\s+([^-#*])', r'\n\1', formatted)
-
-        return formatted
-
-    async def _render_media_markdown(self, markdown_text: str, sent_by: str, **kwargs: Any) -> None:
-        await self._raise_render_media(
-                sent_by_class=self.__class__.__name__,
-                sent_by_function=sent_by,
-                content_type="text/html",
-                content=markdown.markdown(markdown_text),
-                **kwargs)
-
-    async def _raise_render_media(self, **kwargs: Any) -> None:
-        """
-        Raises a render media event.
-
-        Args:
-            kwargs: The arguments to be passed to the render media event.
-        """
-        kwargs['role'] = kwargs.get('role', self.tool_role)
-
-        tool_context = kwargs.pop('tool_context', {})
-        streaming_callback = tool_context.get('streaming_callback', self.streaming_callback)
-
-        # tool_context = kwargs.pop('tool_context')
-        kwargs['session_id'] = kwargs.get('session_id', tool_context.get('user_session_id', tool_context['session_id']))
-
-        # Create the event object
-        render_media_event = RenderMediaEvent(**kwargs)
-
-        # Send it to the streaming callback
-        if streaming_callback:
-            await streaming_callback(render_media_event)
+        await context.streaming_callback(render_media_event)
 
     @staticmethod
-    async def send_event(event: BaseEvent, tool_context: dict) -> None:
+    async def send_event(event: BaseEvent, context: 'InteractionContext') -> None:
         """
         Sends a generic event through the streaming callback.
 
         Args:
             event (BaseEvent): The event to be sent.
-            tool_context (dict): The tool context containing session information.
+            context (InteractionContext): The interaction context.
         """
-        callback = tool_context['streaming_callback']
-        await callback(event)
-
-    async def send_markdown_render_media_event(self, markdown_text: str, tool_context: Dict[str, Any], file_name: Optional[str] = None,  sent_by: Optional[str] = None) -> None:
-        """
-        Sends a RenderMediaEvent with the provided markdown content.
-
-        Args:
-            markdown_text (str): The markdown content to be rendered.
-            tool_context (dict): The tool context containing session information.
-            file_name (Optional[str]): An optional name for the markdown content.
-            sent_by (Optional[str]): The name of the function sending the event.
-        """
-        await self.send_render_media_event(markdown_text, "text/markdown", tool_context, file_name, sent_by)
-
-    async def send_render_media_event(self, content: Union[str, bytes],  content_type: str, tool_context: Dict[str, Any], file_name: str, sent_by: Optional[str] = None) -> None:
-        """
-        Sends a RenderMediaEvent with the provided content and metadata.
-
-        Args:
-            content (Union[str, bytes]): The content of the media, either as a base64 string or raw bytes.
-            file_name (str): The name of the file.
-            content_type (str): The MIME type of the content.
-            tool_context (dict): The tool context containing session information.
-            sent_by (Optional[str]): The name of the function sending the event.
-        """
-        if isinstance(content, bytes):
-            import base64
-            content = base64.b64encode(content).decode('utf-8')
-
-        event_opts = self._session_event_parms(tool_context)
-
-        event = RenderMediaEvent(
-            content=content,
-            name=file_name,
-            content_type=content_type,
-            sent_by_class=self.__class__.__name__,
-            sent_by_function=sent_by,
-            **event_opts
-        )
-
-        await self.send_event(event, tool_context)
-
-
-    def _session_event_parms(self, tool_context: Dict[str, Any]) -> Dict[str, str]:
-        """
-        Returns a dictionary of common parameters for session events.
-
-        Args:
-            tool_context (dict): The tool context containing session information.
-        Returns:
-            dict: A dictionary of common parameters for session events.
-        """
-        return {
-            'session_id': tool_context['session_id'],
-            'user_session_id': tool_context['user_session_id'],
-            'parent_session_id': tool_context['parent_session_id'],
-            'role': self.tool_role
-        }
+        await context.streaming_callback(event)
 
     async def post_init(self) -> None:
         """
@@ -375,8 +248,7 @@ class Toolset:
         """
         pass
 
-    @staticmethod
-    def _validate_env_keys(needed_keys: List[str]) -> bool:
+    def _validate_env_keys(self, needed_keys: List[str]) -> bool:
         """
         Validates that certain environment keys are present and non-empty.
 
@@ -387,8 +259,9 @@ class Toolset:
             bool: True if all needed keys are present and non-empty, False otherwise.
         """
         for key in needed_keys:
-            if not os.getenv(key):
+            if not self.env_loader.get_env_key(key):
                 return False
+
         return True
 
     def tool_schemas(self, vendor: str) -> List[Dict[str, Any]]:
@@ -415,7 +288,7 @@ class Toolset:
         return schemas
 
 
-    def _tool_schemas(self) -> List[Dict[str, Any]]:
+    def _base_schemas(self) -> List[Dict[str, Any]]:
         """
         Generate OpenAI-compatible JSON schemas based on method metadata.
 

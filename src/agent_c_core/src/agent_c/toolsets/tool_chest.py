@@ -94,7 +94,7 @@ class ToolChest(ToolProvider):
                 self._activation_stack.remove(name)
                 continue
 
-            required_tools = Toolset.get_required_tools(name)
+            required_tools = toolset_class.required_tools
 
             # Log dependencies for debugging
             if required_tools:
