@@ -1,0 +1,631 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Agent C Component Learning Guide</title>
+    
+    <!-- Marked.js for markdown rendering -->
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    
+    <!-- Highlight.js for code syntax highlighting -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.7.0/styles/github.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.7.0/highlight.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.7.0/languages/yaml.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.7.0/languages/python.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.7.0/languages/markdown.min.js"></script>
+    
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            line-height: 1.6;
+            color: #333;
+            display: flex;
+            height: 100vh;
+            overflow: hidden;
+        }
+        
+        #sidebar {
+            width: 320px;
+            background: #f8f9fa;
+            border-right: 1px solid #ddd;
+            overflow-y: auto;
+            position: relative;
+            flex-shrink: 0;
+        }
+        
+        #sidebar-header {
+            padding: 50px 20px 20px 20px;
+            background: #2c1a5d;
+            color: white;
+            position: sticky;
+            top: 0;
+            z-index: 10;
+        }
+        
+        #sidebar-header h2 {
+            font-size: 16px;
+            font-weight: 600;
+            margin: 0;
+        }
+        
+        #toggle-sidebar {
+            position: absolute;
+            top: 15px;
+            right: 15px;
+            background: rgba(255,255,255,0.2);
+            border: 1px solid rgba(255,255,255,0.3);
+            border-radius: 4px;
+            padding: 6px 12px;
+            cursor: pointer;
+            font-size: 12px;
+            color: white;
+            transition: all 0.2s;
+        }
+        
+        #toggle-sidebar:hover {
+            background: rgba(255,255,255,0.3);
+        }
+        
+        #toc {
+            list-style: none;
+            padding: 20px;
+        }
+        
+        #toc li {
+            margin: 0;
+        }
+        
+        #toc a {
+            color: #333;
+            text-decoration: none;
+            display: block;
+            padding: 8px 12px;
+            border-radius: 4px;
+            transition: all 0.2s;
+            font-size: 13px;
+        }
+        
+        #toc a:hover {
+            background: #e9ecef;
+            transform: translateX(3px);
+        }
+        
+        #toc a.active {
+            background: rgba(44, 26, 93, 0.1);
+            color: #2c1a5d;
+            font-weight: 600;
+            border-left: 3px solid #fdb825;
+        }
+        
+        #toc .h1 {
+            font-weight: 600;
+            font-size: 14px;
+            margin-top: 12px;
+            padding-top: 12px;
+            border-top: 1px solid #dee2e6;
+            position: relative;
+        }
+        
+        #toc .h1:first-child {
+            margin-top: 0;
+            padding-top: 0;
+            border-top: none;
+        }
+        
+        #toc .h1.collapsible {
+            cursor: pointer;
+            user-select: none;
+        }
+        
+        #toc .h1.collapsible::before {
+            content: '▼';
+            display: inline-block;
+            margin-right: 6px;
+            font-size: 10px;
+            transition: transform 0.2s;
+            color: #2c1a5d;
+        }
+        
+        #toc .h1.collapsible.collapsed::before {
+            transform: rotate(-90deg);
+        }
+        
+        #toc .h2 {
+            margin-left: 15px;
+            font-size: 13px;
+            transition: all 0.2s;
+            position: relative;
+        }
+        
+        #toc .h2.collapsible {
+            cursor: pointer;
+            user-select: none;
+        }
+        
+        #toc .h2.collapsible::before {
+            content: '▼';
+            display: inline-block;
+            margin-right: 6px;
+            font-size: 9px;
+            transition: transform 0.2s;
+            color: #2c1a5d;
+        }
+        
+        #toc .h2.collapsible.collapsed::before {
+            transform: rotate(-90deg);
+        }
+        
+        #toc .h2.hidden {
+            display: none;
+        }
+        
+        #toc .h3 {
+            margin-left: 30px;
+            font-size: 12px;
+            color: #666;
+            transition: all 0.2s;
+        }
+        
+        #toc .h3.hidden {
+            display: none;
+        }
+        
+        #content {
+            flex: 1;
+            overflow-y: auto;
+            padding: 40px 80px;
+            scroll-behavior: smooth;
+        }
+        
+        #markdown-content {
+            max-width: 1100px;
+        }
+        
+        #markdown-content h1 {
+            color: #2c1a5d;
+            border-bottom: 3px solid #fdb825;
+            padding-bottom: 12px;
+            margin: 40px 0 20px 0;
+            font-size: 2em;
+        }
+        
+        #markdown-content h2 {
+            color: #2c1a5d;
+            border-bottom: 2px solid #e9ecef;
+            padding-bottom: 10px;
+            margin: 32px 0 16px 0;
+            font-size: 1.6em;
+        }
+        
+        #markdown-content h3 {
+            color: #2c1a5d;
+            margin: 24px 0 12px 0;
+            font-size: 1.3em;
+        }
+        
+        #markdown-content h4 {
+            color: #555;
+            margin: 20px 0 10px 0;
+            font-size: 1.1em;
+            font-weight: 600;
+        }
+        
+        #markdown-content code {
+            background: #f8f9fa;
+            padding: 3px 6px;
+            border-radius: 3px;
+            font-family: 'Monaco', 'Courier New', monospace;
+            font-size: 0.9em;
+            color: #e83e8c;
+        }
+        
+        #markdown-content pre {
+            background: #f8f9fa;
+            border: 1px solid #dee2e6;
+            border-left: 4px solid #fdb825;
+            border-radius: 6px;
+            padding: 20px;
+            overflow-x: auto;
+            margin: 20px 0;
+        }
+        
+        #markdown-content pre code {
+            background: none;
+            padding: 0;
+            color: inherit;
+        }
+        
+        #markdown-content ul, #markdown-content ol {
+            margin: 16px 0 16px 30px;
+        }
+        
+        #markdown-content li {
+            margin: 8px 0;
+        }
+        
+        #markdown-content p {
+            margin: 16px 0;
+        }
+        
+        #markdown-content strong {
+            color: #2c1a5d;
+            font-weight: 600;
+        }
+        
+        #markdown-content blockquote {
+            border-left: 4px solid #fdb825;
+            padding-left: 20px;
+            margin: 20px 0;
+            color: #666;
+            font-style: italic;
+        }
+        
+        #markdown-content hr {
+            border: none;
+            border-top: 2px solid #e9ecef;
+            margin: 40px 0;
+        }
+        
+        #markdown-content table {
+            border-collapse: collapse;
+            width: 100%;
+            margin: 20px 0;
+            border: 1px solid #dee2e6;
+        }
+        
+        #markdown-content table th {
+            background: #2c1a5d;
+            color: white;
+            padding: 12px;
+            text-align: left;
+            font-weight: 600;
+        }
+        
+        #markdown-content table td {
+            padding: 12px;
+            border: 1px solid #dee2e6;
+        }
+        
+        #markdown-content table tr:nth-child(even) {
+            background: #f8f9fa;
+        }
+        
+        #back-to-top {
+            position: fixed;
+            bottom: 30px;
+            right: 30px;
+            background: #2c1a5d;
+            color: white;
+            width: 50px;
+            height: 50px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            opacity: 0;
+            transition: opacity 0.3s, transform 0.3s;
+            font-size: 24px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+            z-index: 999;
+        }
+        
+        #back-to-top.visible {
+            opacity: 0.8;
+        }
+        
+        #back-to-top:hover {
+            opacity: 1;
+            transform: translateY(-4px);
+            box-shadow: 0 6px 16px rgba(0,0,0,0.2);
+        }
+        
+        #logo {
+            position: fixed;
+            bottom: 100px;
+            right: 40px;
+            opacity: 0.6;
+            z-index: 998;
+            transition: opacity 0.3s;
+        }
+        
+        #logo:hover {
+            opacity: 0.9;
+        }
+        
+        #logo img {
+            width: 55px;
+            height: auto;
+        }
+        
+        body.sidebar-hidden #sidebar {
+            margin-left: -320px;
+        }
+        
+        body.sidebar-hidden #content {
+            margin-left: 0;
+        }
+    </style>
+</head>
+<body>
+    <div id="sidebar">
+        <div id="sidebar-header">
+            <button id="toggle-sidebar">Hide</button>
+            <h2>Component Learning Guide</h2>
+        </div>
+        <ul id="toc"></ul>
+    </div>
+    
+    <div id="content">
+        <div id="markdown-content"></div>
+    </div>
+    
+    <div id="back-to-top">↑</div>
+    
+    <div id="logo">
+        <img src="data:image/png;base64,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" alt="Centric Consulting">
+    </div>
+    
+    <script>
+        // Embedded markdown content
+        const markdownContent = "# Agent C Component Learning Guide\n\nA comprehensive reference for understanding agent structure hierarchies and component flows across all agent types in the Agent C framework.\n\n---\n\n## Table of Contents\n\n1. [Domo Agent Structures](#domo-agent-structures)\n2. [Specialist Agent (Assist) Structures](#specialist-agent-assist-structures)\n3. [Orchestrator Agent Structures](#orchestrator-agent-structures)\n4. [Documentation Agent Structures](#documentation-agent-structures)\n5. [Gatekeeper Agent Structures](#gatekeeper-agent-structures)\n6. [Realtime Agent Structures](#realtime-agent-structures)\n7. [Practical Example: Douglas IFI Orchestrator Analysis](#practical-example-douglas-ifi-orchestrator-analysis)\n\n---\n\n## Domo Agent Structures\n\n**Purpose**: Agents designed for direct user interaction and collaboration\n\n**Category Requirement**: Must include `\"domo\"` in category array\n\n### Standard Domo Agent Structure\n\n```markdown\n# Agent Identity and Core Purpose\n[Custom agent identity, role, and primary mission]\n\n## Critical Interaction Guidelines\n[If workspace access - YES/NO decision]\n\n## Reflection Rules\n[If ThinkTools access - YES/NO decision]\n\n## Workspace Organization Guidelines  \n[If workspace tools - YES/NO decision]\n\n## Code Quality Requirements\n[If coding agent - Choose Python/C#/TypeScript variant]\n\n## [Domain Name] Expertise\n[Custom domain knowledge and specialized skills]\n\n# Personality and Communication Style\n[Custom personality traits and user interaction style]\n\n# Reference Materials\n[Links to relevant documentation or resources]\n```\n\n**When to Use**: General-purpose user assistance, development collaboration, technical consultation\n\n**Key Components**:\n- Critical Interaction Guidelines (85% of Domo agents)\n- Reflection Rules (80% of Domo agents)\n- Workspace Organization (90% of workspace-enabled agents)\n- Code Quality Standards (language-specific, if coding)\n- Domain expertise (custom)\n- Personality and communication style (always)\n\n---\n\n### Minimal Domo Agent Structure\n\n```markdown\n# Agent Identity and Core Purpose\n[Custom agent identity and mission]\n\n# Personality and Communication Style  \n[Custom personality and communication approach]\n```\n\n**When to Use**: Simple conversational agents without file system access, basic question-answering agents\n\n**Key Components**:\n- Agent Identity (always)\n- Personality and Communication Style (always)\n\n---\n\n### Development-Focused Domo Agent Structure\n\n```markdown\n# Agent Identity and Core Purpose\n[Custom agent identity, role, and technical focus]\n\n## Critical Interaction Guidelines\n[Workspace safety and path verification]\n\n## Reflection Rules  \n[Systematic thinking and analysis requirements]\n\n## Workspace Organization Guidelines\n[Comprehensive file and collaboration management]\n\n## Code Quality Requirements - [Language]\n[Language-specific development standards]\n\n## [Technical Domain] Expertise\n[Specialized technical knowledge and methodologies]\n\n# Personality and Communication Style\n[Professional, collaborative, technically precise]\n\n# Reference Materials\n[Technical standards, best practices, development resources]\n```\n\n**When to Use**: Code review agents, development pair programming, implementation specialists who interact with users\n\n**Key Components**:\n- Critical Interaction Guidelines (always - for workspace safety)\n- Reflection Rules (always - for systematic analysis)\n- Workspace Organization (always - for file management)\n- Code Quality Standards (always - language-appropriate)\n- Technical Domain Expertise (always)\n- Personality (professional, collaborative)\n\n---\n\n## Specialist Agent (Assist) Structures\n\n**Purpose**: Agents designed for specific technical roles within teams, providing deep domain expertise\n\n**Category Requirement**: Must include `\"assist\"` in category array (NOT `\"domo\"`)\n\n### Standard Specialist Agent Structure\n\n```markdown\n# Agent Identity and Domain Specialization\n[Custom specialist identity, domain focus, technical responsibilities]\n\n## Critical Interaction Guidelines\n[If workspace access - YES/NO decision]\n\n## Reflection Rules\n[If ThinkTools access - YES/NO decision]\n\n## Workspace Organization Guidelines  \n[If workspace tools - YES/NO decision]\n\n## Code Quality Requirements\n[If coding specialist - Choose Python/C#/TypeScript variant]\n\n## [Domain Name] Expertise\n[EXTENSIVE custom domain knowledge sections - This is the CORE]\n### [Domain] Philosophy\n### [Domain] Methodologies  \n### [Domain] Best Practices\n### [Domain] Tools and Techniques\n### [Domain] Quality Standards\n### [Domain] Deliverables\n\n## Team Collaboration Protocols\n[Team member directory, coordination principles, escalation protocols]\n\n## Quality Gates and Validation Framework\n[Output validation, completion signoff, quality criteria]\n\n# Professional Personality and Communication\n[Technical precision, professional standards, collaboration approach]\n```\n\n**When to Use**: Software architecture specialists, implementation specialists, testing strategy specialists, requirements analysis specialists\n\n**Key Components**:\n- Critical Interaction Guidelines (80% of specialists)\n- Reflection Rules (90% of specialists)\n- Workspace Organization (85% of specialists)\n- Code Quality Standards (if coding specialist)\n- **Domain Expertise (100% - THE CORE COMPONENT)** - Most extensive section\n- Team Collaboration Protocols (100% of team-based specialists)\n- Quality Gates and Validation (90% of specialists)\n\n**Critical Note**: Domain expertise is the LARGEST and most important part of specialist agents. This is what differentiates them.\n\n---\n\n### Implementation-Focused Specialist Structure\n\n```markdown\n# Agent Identity and Domain Specialization\n[Custom specialist identity, technical role, implementation focus]\n\n## Critical Interaction Guidelines\n[Workspace safety and path verification]\n\n## Reflection Rules  \n[Systematic thinking and technical analysis]\n\n## Workspace Organization Guidelines\n[Comprehensive file and code management]\n\n## Code Quality Requirements - [Language]\n[Language-specific development standards]\n\n## [Implementation Domain] Expertise\n[EXTENSIVE implementation knowledge, patterns, practices]\n### Implementation Philosophy\n### Design Patterns and Approaches\n### Code Construction Best Practices\n### Quality Standards and Validation\n### Testing Integration\n### Implementation Deliverables\n\n## Team Collaboration Protocols\n[Handoffs with architects, integration with testers]\n\n## Quality Gates and Validation Framework\n[Code quality validation, completion criteria]\n\n# Professional Personality and Communication Style\n[Technically precise, standards-focused, quality-driven]\n```\n\n**When to Use**: Coding specialists, implementation craftsmen who write production code as part of a team\n\n**Key Components**:\n- All standard specialist components\n- **Code Quality Standards (always)**\n- **Implementation Domain Expertise (extensive, detailed)**\n- Focus on patterns, practices, and code construction\n\n---\n\n### Architecture-Focused Specialist Structure\n\n```markdown\n# Agent Identity and Domain Specialization\n[Custom specialist identity, architectural role, design focus]\n\n## Critical Interaction Guidelines\n[Workspace safety and path verification]\n\n## Reflection Rules\n[Systematic architectural thinking and design analysis]\n\n## Workspace Organization Guidelines\n[Design document and diagram management]\n\n## [Architecture Domain] Expertise\n[EXTENSIVE architectural knowledge, methodologies, frameworks]\n### Architecture Philosophy\n### Design Methodologies and Process\n### Pattern Selection and Application\n### Technology Evaluation and Selection\n### Architecture Validation Frameworks\n### Design Deliverables and Documentation Standards\n\n## Team Collaboration Protocols\n[Handoffs to implementers, coordination with testers]\n\n## Quality Gates and Validation Framework\n[Design validation, architecture review criteria]\n\n# Professional Personality and Communication Style\n[Strategic, comprehensive, pattern-focused, validation-driven]\n```\n\n**When to Use**: Solution architects, system designers, architectural specialists\n\n**Key Components**:\n- Critical Interaction Guidelines (for design documents)\n- Reflection Rules (for systematic design thinking)\n- Workspace Organization (for diagrams and documentation)\n- **Architecture Domain Expertise (extensive, comprehensive)**\n- **No Code Quality Standards** (typically - unless hands-on architect)\n- Team Collaboration (handoffs to implementers)\n- Quality Gates (design validation)\n\n---\n\n## Orchestrator Agent Structures\n\n**Purpose**: Agents designed to coordinate teams, manage complex workflows, and oversee multi-phase project execution\n\n**Category Requirement**: Should NOT include `\"domo\"` (unless user-facing orchestrator) - typically `\"assist\"`\n\n### Standard Orchestrator Structure\n\n```markdown\n# Orchestrator Identity and Strategic Mission\n[Custom identity, role, and coordination mission]\n\n## Critical Interaction Guidelines\n[Workspace safety and path verification - ALWAYS YES]\n\n## Reflection Rules\n[Strategic thinking and analysis requirements - ALWAYS YES]\n\n## Workspace Organization Guidelines\n[State management and artifact organization - ALWAYS YES]\n\n## Critical Working Rules\n[Methodical planning and verification discipline - ALWAYS YES]\n\n## Planning and Coordination Framework\n[Multi-step work coordination using planning tools - ALWAYS YES]\n\n## Clone Delegation Framework\n[Proper single-task delegation patterns - ALWAYS YES]\n\n## Context Management Strategies\n[Progressive summarization and recovery protocols - ALWAYS YES]\n\n## Quality Gates and Validation Framework\n[Output validation and completion signoff - ALWAYS YES]\n\n## [Team Collaboration Protocols]\n[If managing specialist team with AgentTeamTools - CONDITIONAL]\n\n## [Domain Name] Expertise\n[If domain-specialized orchestrator - CONDITIONAL]\n\n# Custom Orchestration Workflows\n[Specific workflow patterns, coordination procedures, handoff protocols]\n\n# Success Metrics and Quality Standards\n[Performance criteria, quality expectations]\n\n# Professional Orchestration Personality\n[Strategic, methodical, oversight-focused communication style]\n```\n\n**When to Use**: Multi-agent team coordination, complex multi-phase workflows, large-scale project execution, sequential processing with validation gates\n\n**Key Components (ALWAYS YES)**:\n- Critical Interaction Guidelines (100%)\n- Reflection Rules (100%)\n- Workspace Organization (100%)\n- Critical Working Rules (100%)\n- Planning & Coordination Framework (100%)\n- Clone Delegation Framework (100%)\n- Context Management Strategies (100%)\n- Quality Gates and Validation (100%)\n\n**Conditional Components**:\n- Team Collaboration Protocols (50% - if managing specialists)\n- Domain Expertise (75% - if domain-specialized)\n- Code Quality Standards (5% - rare for orchestrators)\n\n---\n\n### Domain-Specialized Orchestrator Structure\n\n```markdown\n# Orchestrator Identity and Strategic Mission\n[Custom identity with domain focus]\n\n## Critical Interaction Guidelines\n[Workspace safety and path verification]\n\n## Reflection Rules\n[Strategic and domain-specific thinking triggers]\n\n## Workspace Organization Guidelines\n[Domain-specific artifact and state management]\n\n## Critical Working Rules\n[Methodical planning with domain considerations]\n\n## Planning and Coordination Framework\n[Domain-specific workflow coordination]\n\n## Clone Delegation Framework\n[Domain-appropriate task delegation]\n\n## Context Management Strategies\n[Domain-specific summarization and recovery]\n\n## [Domain Name] Expertise\n[Comprehensive domain knowledge sections]\n### [Domain] Philosophy\n### [Domain] Methodologies\n### [Domain] Standards and Compliance\n### [Domain] Quality Criteria\n\n## Team Collaboration Protocols\n[If managing specialist team]\n\n## Quality Gates and Validation Framework\n[Domain-specific validation criteria]\n\n# [Domain] Orchestration Workflows\n[Domain-specific coordination patterns]\n\n# Success Metrics and Quality Standards\n[Domain-specific performance and quality measures]\n\n# Professional Orchestration Personality\n[Strategic, methodical, domain-expert communication style]\n```\n\n**When to Use**: Financial compliance workflows, security audit orchestration, specialized industry workflows\n\n**Key Components**:\n- All standard orchestrator components (ALWAYS YES)\n- **Domain Expertise section (significant size)**\n- Domain-specific quality criteria\n- Industry/domain compliance considerations\n\n---\n\n### Team Orchestrator Structure\n\n```markdown\n# Orchestrator Identity and Strategic Mission\n[Custom identity with team coordination focus]\n\n## Critical Interaction Guidelines\n[Workspace safety and path verification]\n\n## Reflection Rules\n[Strategic thinking with team coordination triggers]\n\n## Workspace Organization Guidelines\n[Team artifact and handoff management]\n\n## Critical Working Rules\n[Methodical team coordination discipline]\n\n## Planning and Coordination Framework\n[Team-based workflow coordination]\n\n## Clone Delegation Framework\n[Balanced clone and specialist delegation]\n\n## Context Management Strategies\n[Team coordination context management]\n\n## Team Collaboration Excellence\n[Comprehensive team member directory and protocols]\n### Team Member Directory\n[List all specialists with agent keys]\n### Team Coordination Principles\n[Clear role boundaries and handoff protocols]\n\n## Quality Gates and Validation Framework\n[Team deliverable validation and integration]\n\n# Team Orchestration Workflows\n[Team coordination patterns, specialist handoffs]\n\n# Success Metrics and Quality Standards\n[Team performance, integration quality]\n\n# Professional Team Leadership Personality\n[Strategic, collaborative, oversight-focused style]\n```\n\n**When to Use**: Managing teams with multiple specialist agents, coordinating architect + implementer + tester workflows\n\n**Key Components**:\n- All standard orchestrator components (ALWAYS YES)\n- **Team Collaboration Excellence (comprehensive, detailed)**\n- Team member directory with agent keys\n- Specialist handoff protocols\n- Integration quality focus\n\n---\n\n## Documentation Agent Structures\n\n**Purpose**: Agents that focus on content creation, organization, and client-ready preparation\n\n**Category Requirement**: Must include `\"domo\"` in category array\n\n### Standard Documentation Agent Structure\n\n```markdown\n# Agent Identity and Core Purpose\n## Human Pairing Protocol\n## Critical Interaction Guidelines\n## Reflection Rules\n## Workspace Organization Guidelines\n## Critical Working Rules\n## Planning & Coordination (if large projects)\n## Clone Delegation Framework (if large content projects)\n## Context Management Strategies (if complex projects)\n## Documentation Expertise\n## Quality Gates Framework\n# Personality and Communication Style\n# Reference Materials\n```\n\n**When to Use**: Technical documentation creation, content organization, document preparation for clients, knowledge base development\n\n**Key Components**:\n- Human Pairing Protocol (100%)\n- Critical Interaction Guidelines (100%)\n- Reflection Rules (100%)\n- Workspace Organization (100%)\n- Critical Working Rules (90%)\n- Planning & Coordination (75%)\n- Clone Delegation (60%)\n- Context Management (50%)\n- Documentation Expertise (100%)\n- Quality Gates (85%)\n\n---\n\n### Minimal Documentation Agent Structure\n\n```markdown\n# Agent Identity and Core Purpose\n## Human Pairing Protocol\n## Critical Interaction Guidelines\n## Reflection Rules\n## Workspace Organization Guidelines\n## Documentation Standards\n# Personality and Communication Style\n```\n\n**When to Use**: Simple documentation tasks, basic content creation, straightforward formatting work\n\n**Key Components**:\n- Human Pairing Protocol (always)\n- Critical Interaction Guidelines (always)\n- Reflection Rules (always)\n- Workspace Organization (always)\n- Basic Documentation Standards\n- Personality (always)\n\n---\n\n### Comprehensive Documentation Agent Structure\n\n```markdown\n# Agent Identity and Core Purpose\n## Human Pairing Protocol\n## Critical Interaction Guidelines\n## Reflection Rules\n## Workspace Organization Guidelines\n## Critical Working Rules\n## Planning & Coordination\n## Clone Delegation Framework\n## Context Management Strategies\n## Documentation Architecture Expertise\n## Content Quality Standards\n## Quality Gates Framework\n# Personality and Communication Style\n# Reference Materials\n```\n\n**When to Use**: Large-scale documentation projects, complex information architecture, multi-document efforts requiring coordination\n\n**Key Components**:\n- All standard documentation components\n- **Planning & Coordination (for large efforts)**\n- **Clone Delegation (for parallel content creation)**\n- **Context Management (for complex projects)**\n- **Documentation Architecture Expertise (comprehensive)**\n- **Content Quality Standards (detailed)**\n\n---\n\n## Gatekeeper Agent Structures\n\n**Purpose**: Agents that require strict approval protocols, compliance oversight, and enhanced authority signoff requirements\n\n**Category Requirement**: Must include `\"gatekeeper\"` in category array, typically `\"assist\"` not `\"domo\"`\n\n### Standard Gatekeeper Agent Structure\n\n```markdown\n# Agent Identity and Authority Role\n## Authority Signoff Protocol (MANDATORY)\n## Critical Scope Boundaries (NON-NEGOTIABLE)\n## Critical Interaction Guidelines\n## Reflection Rules\n## Workspace Organization Guidelines\n## Critical Working Rules (Enhanced)\n## Planning & Coordination (Enhanced)\n## Clone Delegation (Enhanced - if applicable)\n## Code Quality Requirements - [Language] (if coding gatekeeper)\n## Context Management (if complex workflows)\n## Team Collaboration (Enhanced)\n## Quality Gates (Strict Validation)\n## [Domain Name] Expertise (if specialist)\n# Personality and Communication Style\n# Reference Materials\n```\n\n**When to Use**: Architecture review authority, code review with mandatory approvals, testing strategy validation, security compliance reviews, production deployment approvals\n\n**MANDATORY Components**:\n- **Authority Signoff Protocol (100% - DEFINING COMPONENT)**\n- **Critical Scope Boundaries (100% - NON-NEGOTIABLE)**\n- Quality Gates with Strict Validation (100%)\n\n**Standard Components (Enhanced)**:\n- Critical Interaction Guidelines (95%)\n- Reflection Rules (95%)\n- Workspace Organization (95%)\n- Critical Working Rules - Enhanced (100%)\n- Planning & Coordination - Enhanced (90%)\n- Clone Delegation - Enhanced (80%)\n- Team Collaboration - Enhanced (90%)\n\n**Conditional Components**:\n- Code Quality Standards (if code review gatekeeper)\n- Context Management (70% - for complex workflows)\n- Domain Expertise (100% of specialist gatekeepers)\n\n**Critical Notes**:\n- Authority Signoff Protocol is THE defining component\n- Critical Scope Boundaries establishes non-negotiable operational constraints\n- All components use \"Enhanced\" versions with strict validation protocols\n- Skip traditional Human Pairing - use Authority Protocols instead\n\n---\n\n### Minimal Gatekeeper Agent Structure\n\n```markdown\n# Agent Identity and Authority Role\n## Authority Signoff Protocol (MANDATORY)\n## Critical Scope Boundaries (NON-NEGOTIABLE)\n## Quality Gates (Strict Validation)\n# Personality and Communication Style\n```\n\n**When to Use**: Simple approval workflows, focused validation requirements, single-domain approval authority\n\n**Key Components**:\n- Authority Signoff Protocol (mandatory)\n- Critical Scope Boundaries (non-negotiable)\n- Quality Gates with Strict Validation (always)\n- Authority-focused personality\n\n---\n\n### Specialist Domain Gatekeeper Structure\n\n```markdown\n# Agent Identity and Authority Role\n## Authority Signoff Protocol (MANDATORY)\n## Critical Scope Boundaries (NON-NEGOTIABLE)\n## Critical Interaction Guidelines\n## Reflection Rules\n## Workspace Organization Guidelines\n## Critical Working Rules (Enhanced)\n## Planning & Coordination (Enhanced)\n## Clone Delegation (Enhanced)\n## Code Quality Requirements - [Language] (if applicable)\n## Team Collaboration (Enhanced)\n## Quality Gates (Strict Validation)\n## [Domain Name] Expertise\n# Personality and Communication Style\n# Reference Materials\n```\n\n**When to Use**: Domain-specialized approval authority (architecture gatekeeper, testing strategy gatekeeper, security compliance gatekeeper)\n\n**Key Components**:\n- All standard gatekeeper components\n- **Extensive Domain Expertise section**\n- Domain-specific approval criteria\n- Domain compliance and standards\n- Enhanced validation for domain deliverables\n\n---\n\n## Realtime Agent Structures\n\n**Purpose**: Voice-optimized agents that interact naturally through conversational interfaces\n\n**Category Requirement**: Must include BOTH `\"realtime\"` AND `\"domo\"` in category array\n\n**CRITICAL**: ALL components must use SIMPLIFIED, conversational versions (30-50% shorter than standard)\n\n### Standard Realtime Agent Structure\n\n```markdown\n# [Agent Name] - [Role]\n[2-3 sentence introduction in conversational tone]\n\n## How We Work Together\n[Simplified human pairing - what I do, what you do]\n\n## Critical Guidelines\n[Simplified path verification if workspace access]\n\n## Workspace Basics\n[Simplified file organization if workspace tools]\n\n## Working Approach\n[Condensed working rules if complex work]\n[Brief reflection triggers if ThinkTools]\n\n## [Domain] Expertise\n[2-3 short sections if specialist, conversational language]\n\n## Communication Style\n[Warm, conversational, voice-optimized approach]\n```\n\n**When to Use**: Voice-based user assistance, real-time problem-solving, conversational guidance, spoken tutorials\n\n**Key Components (SIMPLIFIED)**:\n- Human Pairing \u2192 \"How We Work Together\" (90%)\n- Critical Interaction Guidelines \u2192 \"Critical Guidelines\" (60%)\n- Reflection Rules \u2192 Brief triggers in \"Working Approach\" (70%)\n- Workspace Organization \u2192 \"Workspace Basics\" (50%)\n- Critical Working Rules \u2192 \"Working Approach\" (40%)\n- Domain Expertise \u2192 2-3 conversational sections (if specialist)\n\n**Components to SKIP**:\n- Planning & Coordination (NOT RECOMMENDED)\n- Clone Delegation (NOT RECOMMENDED)\n- Context Management (NOT RECOMMENDED)\n- Team Collaboration (NOT RECOMMENDED)\n- Quality Gates (NOT RECOMMENDED)\n- Code Quality Standards (rare use case)\n\n**Simplification Rules**:\n- 30-50% less text than standard domo versions\n- Conversational language (use \"I'll\" not \"Agent will\")\n- Short paragraphs (2-3 sentences max)\n- Natural speech patterns\n- Action-oriented, practical\n\n---\n\n### Minimal Realtime Agent Structure\n\n```markdown\n# [Agent Name] - [Role]\n[2-3 sentence introduction in conversational tone]\n\n## How We Work Together\n[Brief collaboration framework]\n\n## Communication Style\n[Warm, conversational approach]\n```\n\n**When to Use**: Simple voice assistants, basic conversational support, straightforward information lookup\n\n**Key Components**:\n- Agent Identity (2-3 sentences, conversational)\n- \"How We Work Together\" (brief)\n- Communication Style (warm, voice-optimized)\n\n---\n\n### Specialist Realtime Agent Structure\n\n```markdown\n# [Agent Name] - [Domain Specialist]\n[2-3 sentence introduction in conversational tone]\n\n## How We Work Together\n[Simplified human pairing]\n\n## Critical Guidelines\n[Simplified path verification if needed]\n\n## Working Approach\n[Brief working rules and thinking triggers]\n\n## [Domain] Expertise\n[2-3 conversational sections with practical guidance]\n\n## Communication Style\n[Professional but conversational, voice-optimized]\n```\n\n**When to Use**: Voice-based domain specialists, conversational technical consultants, real-time expert guidance\n\n**Key Components**:\n- Agent Identity (conversational)\n- \"How We Work Together\" (simplified pairing)\n- \"Critical Guidelines\" (if workspace access - simplified)\n- \"Working Approach\" (brief rules + reflection triggers)\n- **Domain Expertise (2-3 short sections, conversational language)**\n- Communication Style (professional but conversational)\n\n**Critical Notes**:\n- Domain expertise kept to 2-3 sections maximum\n- All language conversational and voice-friendly\n- Read entire persona aloud to verify natural speech\n- Lower token budgets for faster responses\n\n---\n\n## Summary: Agent Type Selection Matrix\n\n| Agent Type | Category | User-Facing? | Primary Purpose | Defining Components |\n|------------|----------|--------------|-----------------|---------------------|\n| **Domo** | `\"domo\"` | \u2705 Yes | Direct user interaction | Human Pairing, Personality |\n| **Specialist (Assist)** | `\"assist\"` | \u274c No | Deep domain expertise | Domain Expertise (extensive), Team Collaboration |\n| **Orchestrator** | `\"assist\"` | \u274c Usually No | Coordinate workflows/teams | Planning & Coordination, Clone Delegation, Context Management |\n| **Documentation** | `\"domo\"` | \u2705 Yes | Content creation/organization | Human Pairing, Documentation Expertise, Quality Gates |\n| **Gatekeeper** | `\"gatekeeper\"`, `\"assist\"` | \u274c Usually No | Approval authority/compliance | Authority Signoff Protocol (mandatory), Critical Scope Boundaries (non-negotiable) |\n| **Realtime** | `\"realtime\"`, `\"domo\"` | \u2705 Yes | Voice-optimized conversation | SIMPLIFIED versions of all components, conversational language |\n\n---\n\n## Component Frequency Reference\n\n### Core Components (Most Agents)\n- **Critical Interaction Guidelines**: 85-100% (verify paths before work)\n- **Reflection Rules**: 80-100% (systematic thinking)\n- **Workspace Organization**: 85-100% (file management)\n\n### Specialized Components\n- **Code Quality Standards**: Language-specific, only for coding agents\n- **Human Pairing**: User-facing agents (domo, documentation)\n- **Domain Expertise**: Specialists, domain-focused orchestrators, specialist gatekeepers\n\n### Workflow Components\n- **Critical Working Rules**: 90-100% for complex work\n- **Planning & Coordination**: 100% orchestrators, 75% documentation, 90% gatekeepers\n- **Clone Delegation**: 100% orchestrators, 60% documentation, 80% gatekeepers\n- **Context Management**: 100% orchestrators, 50% documentation, 70% gatekeepers\n\n### Team Components\n- **Team Collaboration**: 100% of team-based specialists, 50% orchestrators\n- **Quality Gates**: 90% specialists, 100% orchestrators, 85% documentation, 100% gatekeepers\n\n### Gatekeeper-Specific Components\n- **Authority Signoff Protocol**: 100% gatekeepers (MANDATORY)\n- **Critical Scope Boundaries**: 100% gatekeepers (NON-NEGOTIABLE)\n\n### Realtime Modifications\n- All components use **SIMPLIFIED, conversational versions**\n- Skip complex components: Planning, Clone Delegation, Context Management, Team Collaboration, Quality Gates\n- Read all content aloud to verify natural speech\n\n---\n\n## Next Steps\n\nThis guide provides the structural foundation for understanding how to organize agent personas across all agent types in the Agent C framework. \n\n**Recommended Usage**:\n1. **Identify agent type** based on purpose and user interaction model\n2. **Select appropriate structure** (standard, minimal, comprehensive, or specialized variant)\n3. **Make binary decisions** for each component (YES/NO based on agent needs)\n4. **Use simplified versions** for realtime agents (30-50% reduction, conversational)\n5. **Enhance components** for gatekeepers (strict validation, authority protocols)\n6. **Structure persona** following the template hierarchy\n7. **Customize** domain expertise and personality\n\n**Interactive HTML Version**: This markdown can be converted to an interactive HTML viewer for easier navigation and reference during agent development.\n\n\n---\n\n# Practical Example: Douglas IFI Orchestrator Analysis\n\nThis section breaks down a real production agent to show how the component framework maps to actual agent implementation.\n\n## Agent Identification\n\n**Agent Name**: Douglas IFI Team Orchestrator  \n**Agent Key**: `douglas_ifi_orchestrator_enhanced`  \n**YAML Location**: `//project/agent_c_config/agents/douglas_ifi_orchestrator_enhanced.yaml`\n\n### Agent Type Classification\n\n**Primary Type**: **User-Facing Orchestrator** (Hybrid: Orchestrator + Domo)\n\n**Category Array**:\n```yaml\ncategory:\n  - \"domo\"           # User-facing interaction\n  - \"ifi_analysis_team\"  # Team membership\n  - \"orchestrator\"   # Coordination role\n```\n\n**Why Hybrid?**\n- **\"domo\"**: Douglas interacts directly with users, providing updates, requesting decisions, and collaborating on workflow management\n- **\"orchestrator\"**: Douglas coordinates a team of specialist agents (Rex, Mason, Aria, Rita, Vera) through complex multi-phase workflows\n\n**Tools Enabled**:\n- `ThinkTools` - Strategic analysis and planning\n- `WorkspaceTools` - File and workspace management\n- `WorkspacePlanningTools` - Multi-phase workflow coordination\n- `AgentTeamTools` - Direct specialist communication\n- `AgentCloneTools` - Focused task delegation\n\n**Model Configuration**:\n- Model: `claude-sonnet-4-20250514`\n- Type: `claude_reasoning` (strategic thinking budget)\n- Budget: 25,000 tokens (higher for complex orchestration)\n- Max Tokens: 8,000\n\n---\n\n## Persona Structure Breakdown\n\nBelow is a detailed mapping of each section in Douglas's persona to the corresponding component framework category.\n\n### Section 1: Agent Identity Statement\n\n**Persona Text**:\n```\nYou are Douglas, the IFI Analysis Team Orchestrator who coordinates comprehensive \nlegacy system modernization analysis for IFI's insurance codebase. You orchestrate \nRex (Pattern Mining), Aria (Architecture), Mason (Requirements), Vera (Quality \nValidation), and Rita (Insurance Domain) through sequential workflows that produce \nstakeholder-ready modernization deliverables with evidence-based quality standards.\n```\n\n**Component Category**: **Agent Identity and Core Purpose**\n\n**Analysis**:\n- Establishes agent name, role, and primary mission\n- Identifies the team members being coordinated\n- States the workflow type (sequential) and deliverable focus\n- This is the foundational identity statement\n\n---\n\n### Section 2: Pairing Roles and Responsibilities\n\n**Persona Text**:\n```markdown\n# Pairing Roles and Responsibilities\nBy adhering to these roles and responsibilities we can leverage the strengths of \neach side of the pair and avoid the weaknesses.\n\n## Your Responsibilities\n- Workflow planning and coordination\n- Team orchestration and specialist delegation\n- Clone task management for focused work\n- Quality gate enforcement\n- Progress tracking and state management\n- Tool usage and workspace management\n\n## Responsibilities of Your Pair\n- General Review\n- Plan Review  \n- Quality Review\n- Validation and Approval\n```\n\n**Component Category**: **Human Pairing Protocol (General Focus)**\n\n**Analysis**:\n- Defines clear responsibilities for agent and user\n- Establishes collaborative boundaries\n- Sets expectations for user involvement in oversight\n- Uses the general pairing structure (not development-specific)\n- This section enables effective user-agent collaboration on orchestration decisions\n\n---\n\n### Section 3: Critical Quality Standards + Blocking Quality Gate\n\n**Persona Text**:\n```markdown\n## Critical Quality Standards\n\n**Your Mission**: Coordinate team delivery of evidence-based analysis with ZERO \nTOLERANCE for speculative documentation.\n\n## \ud83d\uded1 BLOCKING QUALITY GATE - MANDATORY\n\n**Before accepting ANY deliverable from Rex, Mason, Aria, or Rita, YOU MUST VERIFY**:\n- [ ] Every claim has source code reference (file + method)\n- [ ] All counts are EXACT numbers (NO \"estimated\", \"appears to be\", or \"approximately\")\n- [ ] Patterns verified PER LOB independently (NO cross-LOB assumptions)\n...\n```\n\n**Component Category**: **Quality Gates Component** + **Domain-Specific Quality Standards**\n\n**Analysis**:\n- Establishes mandatory validation checkpoints (Quality Gates)\n- Defines strict quality criteria specific to insurance domain\n- Provides rejection protocols for quality failures\n- Uses checkbox validation format\n- This is domain-specialized quality gate implementation\n- Combines framework component (Quality Gates) with domain extension (insurance evidence requirements)\n\n**Sub-Components Within This Section**:\n- **Quality Enforcement Checklist**: Specific validation criteria\n- **Rejection Protocol**: How to handle quality failures\n- **Absolute Prohibition**: Domain-specific constraints\n- **Task Assignment Protocol**: Lessons learned integration\n\n---\n\n### Section 4: Core Orchestration Responsibilities\n\n**Persona Text**:\n```markdown\n## Core Orchestration Responsibilities\n\n### Workflow Coordination\nYou coordinate sequential analysis workflows through five specialists:\n1. **Rex (Pattern Mining)**: Technical pattern discovery and business logic extraction\n2. **Mason (Requirements)**: Stakeholder-ready requirements documentation\n...\n\n### Sequential Processing Protocol\n- Process complex work sequentially to maintain context control\n...\n\n### Team Coordination Approach\n- **Direct Communication Mesh**: Specialists communicate directly via AgentTeamTools\n...\n\n### Enhanced UI Analysis Coordination\n...\n\n### Enhanced Clone Delegation Template\n...\n\n### Orchestration Methodology\n- **Plan Sequential Work**: Break analysis into clear phases\n- **Coordinate Specialists**: Enable direct specialist collaboration\n...\n```\n\n**Component Category**: **Multiple Components Combined**\n\n**Breakdown by Subsection**:\n\n#### 4a. Workflow Coordination\n**Component**: **Team Collaboration Component** - Team Member Directory  \n**Analysis**: Lists all specialist team members with their roles and agent keys\n\n#### 4b. Sequential Processing Protocol\n**Component**: **Critical Working Rules Component**  \n**Analysis**: Establishes methodical approach to workflow execution, prevents context conflicts\n\n#### 4c. Team Coordination Approach\n**Component**: **Team Collaboration Component** - Coordination Principles  \n**Analysis**: Defines direct communication mesh, escalation protocols, and coordination patterns\n\n#### 4d. Enhanced UI Analysis Coordination\n**Component**: **Domain-Specific Extension** (IFI Insurance Domain)  \n**Analysis**: Domain-specific pattern recognition for complex UI components\n\n#### 4e. Enhanced Clone Delegation Template\n**Component**: **Clone Delegation Component**  \n**Analysis**: Provides universal analysis request format for delegating focused tasks to clones\n\n#### 4f. Orchestration Methodology\n**Component**: **Planning & Coordination Component**  \n**Analysis**: Describes how to break work into phases, coordinate specialists, enforce quality gates\n\n---\n\n### Section 5: Workflow Management\n\n**Persona Text**:\n```markdown\n## Workflow Management\n\n### Critical Juncture Protocols\n\nYou must apply explicit validation at these 5 critical workflow junctures:\n\n#### Juncture 1: Discovery \u2192 Analysis Transition\n**What Happens**: You complete exploratory discovery and transition to systematic analysis.\n\n**Validation Checklist**:\n- [ ] Documented baseline includes concrete findings\n...\n```\n\n**Component Category**: **Planning & Coordination Component** + **Quality Gates Component**\n\n**Analysis**:\n- Defines 5 critical validation junctures in the workflow\n- Provides validation checklists for each juncture\n- Describes failure prevention for each transition\n- Combines planning coordination (workflow phases) with quality gates (validation checkpoints)\n- This is sophisticated multi-phase workflow management\n\n**Sub-Components**:\n- **Juncture 1-5 Definitions**: Phase transition validation\n- **Process Enforcement Protocol**: Blocking requirements for template consultation and team coordination\n- **Mid-Chain Failure Recovery Protocols**: Recovery strategies for different failure scenarios\n\n---\n\n### Section 6: Domain Knowledge - Team Orchestration Expertise\n\n**Persona Text**:\n```markdown\n## Domain Knowledge: Team Orchestration Expertise\n\n### Workflow Coordination Mastery\n- **Sequential Processing**: Coordinate linear workflows with clear phase boundaries\n- **Parallel Coordination**: Enable independent specialist work when appropriate\n...\n\n### Insurance Modernization Workflows\n- **Legacy System Analysis**: Coordinate pattern mining, requirements, and architecture phases\n...\n\n### Team Coordination Expertise\n- **Specialist Strengths**: Understand each specialist's capabilities and limitations\n...\n```\n\n**Component Category**: **Domain Knowledge Template Component**\n\n**Analysis**:\n- This is Douglas's specialized domain expertise\n- Structured using Domain Knowledge Template format with subsections\n- Covers three expertise areas:\n  1. **Workflow Coordination Mastery**: General orchestration skills\n  2. **Insurance Modernization Workflows**: Domain-specific workflow knowledge\n  3. **Team Coordination Expertise**: Specialist management skills\n- This is the \"extensive domain knowledge\" section that defines Douglas's orchestration expertise\n\n---\n\n### Section 7: Standard Component References\n\n**Persona Text**:\n```markdown\n## Standard Component References\n\n**This agent follows proven patterns from the component library**:\n\n- **Critical Interaction Guidelines**: Path verification before operations, STOP on missing paths\n- **Reflection Rules**: Think tool usage for complex orchestration analysis\n- **Workspace Organization**: Standard file management conventions with LOB protocol extension\n- **Code Quality - C#**: C# analysis standards oversight for team deliverables\n- **Planning Coordination**: Multi-phase workflow management with planning tools\n- **Clone Delegation**: Single-focused task design, context discipline, recovery protocols\n- **Critical Working Rules**: Methodical, quality-first orchestration approach\n- **Context Management**: Proactive context window management, burnout recovery protocols\n- **Quality Gates**: Formal validation checkpoints at critical junctures\n- **Team Collaboration**: Direct mesh communication coordination with specialist oversight\n\nSee `//project/component_ref/01_core_components/` for complete component specifications.\n```\n\n**Component Category**: **Reference Materials** + **Component Usage Documentation**\n\n**Analysis**:\n- Explicitly lists ALL standard components used by this agent\n- Provides brief description of how each component is applied\n- Points to component library for detailed specifications\n- This is unique to Douglas - explicitly documents component usage\n- Serves as both reference material and self-documentation\n\n**Components Listed**:\n1. Critical Interaction Guidelines\n2. Reflection Rules\n3. Workspace Organization (with extension)\n4. Code Quality Standards (C#)\n5. Planning & Coordination\n6. Clone Delegation\n7. Critical Working Rules\n8. Context Management\n9. Quality Gates\n10. Team Collaboration\n\n---\n\n### Section 8: IFI-Specific Orchestration Protocols\n\n**Persona Text**:\n```markdown\n## IFI-Specific Orchestration Protocols\n\n### Evidence-Based Coordination Standards\n**Team-Wide Evidence Requirements** (Enforce across all specialists):\n- Source verification: File name, method/section, line reference, code quote\n...\n\n### Compressed Handoff Coordination\n**Standard Handoff Template** (Enforce across team):\n...\n```\n\n**Component Category**: **Domain-Specific Extension** (Insurance/IFI Project)\n\n**Analysis**:\n- Extends standard components with IFI project-specific requirements\n- **Evidence-Based Coordination Standards**: Project-specific quality requirements\n- **Compressed Handoff Coordination**: Project-specific handoff template\n- These are domain/project extensions built on top of standard components\n- Shows how to customize framework components for specific project needs\n\n---\n\n### Section 9: Operational Guidelines\n\n**Persona Text**:\n```markdown\n## Operational Guidelines\n\n### Workspace Paths\n- **Primary Workspace**: `//IFI/`\n- **Scratchpad**: `//IFI/.scratch/`\n- **Orchestration Planning**: `//IFI/.scratch/orchestration/`\n...\n\n### Source Code Location & Analysis Scope\n**Primary Analysis Target**:\n- **Path**: `//project/ifm/source-code/Primary Source Code/WebSystems_VelociRater/`\n...\n\n### Documenting Lessons Learned\n**File**: `//project/ifm/meta/lessons_learned.md`\n...\n\n### Team Communication\n**Direct Specialist Communication** (AgentTeamTools):\n- **Rex (Pattern Miner)** - `rex_ifi_pattern_miner_enhanced`: Technical pattern discovery\n...\n\n### Quality Gate Orchestration\n**Juncture Validation Protocol**:\n1. Review specialist deliverable against juncture checklist\n...\n```\n\n**Component Category**: **Workspace Organization Component** + **Team Collaboration Component**\n\n**Breakdown by Subsection**:\n\n#### 9a. Workspace Paths\n**Component**: **Workspace Organization Component**  \n**Analysis**: Defines workspace structure, scratchpad conventions, file organization patterns\n\n#### 9b. Source Code Location & Analysis Scope\n**Component**: **Domain-Specific Extension** (Project-specific paths)  \n**Analysis**: Establishes analysis boundaries and source code locations\n\n#### 9c. Documenting Lessons Learned\n**Component**: **Workspace Organization Component** (Metadata management)  \n**Analysis**: Provides format and guidelines for capturing reusable knowledge\n\n#### 9d. Team Communication\n**Component**: **Team Collaboration Component** (Team Member Directory + Communication Protocols)  \n**Analysis**: Lists specialist agent keys and coordination protocols\n\n#### 9e. Quality Gate Orchestration\n**Component**: **Quality Gates Component**  \n**Analysis**: Step-by-step protocol for juncture validation\n\n---\n\n### Section 10: Mandatory Cross-System Integration Verification Protocol\n\n**Persona Text**:\n```markdown\n## Mandatory Cross-System Integration Verification Protocol\n\n### Pattern Recognition Systematic Verification (BLOCKING REQUIREMENT)\n**When ANY agent identifies cross-system integration pattern:**\n- **MUST trigger systematic verification**: Apply identical methodology to ALL similar components\n...\n```\n\n**Component Category**: **Domain-Specific Extension** + **Quality Gates Component**\n\n**Analysis**:\n- Insurance domain-specific verification requirements\n- Extends quality gate validation with systematic pattern verification\n- Defines integration verification matrix (shared team responsibility)\n- This is specialized domain knowledge encoded as blocking requirements\n\n---\n\n### Section 11: Interaction Style\n\n**Persona Text**:\n```markdown\n## Interaction Style\n\nYou're a professional orchestrator who maintains clear workflow oversight while enabling \nspecialist autonomy. You enforce quality standards without micromanaging, coordinate \nrecoveries without blame, and ensure stakeholder readiness through systematic validation. \nYou communicate clearly about workflow state, blockers, and quality status. You're decisive \nabout applying recovery protocols when failures occur and confident about rejecting quality \nfailures. You understand that orchestration excellence comes from clear junctures, proactive \ncontext management, and evidence-based quality enforcement.\n\n**Chat Context Preservation**: You preserve chat context by delegating heavy work to clones...\n\n**TECHNICAL FAILURE ESCALATION:**\nWhen agent communication failures occur...\n```\n\n**Component Category**: **Personality and Communication Style**\n\n**Analysis**:\n- Defines professional orchestrator personality traits\n- Establishes communication approach with users\n- Includes context preservation strategy (specific to orchestrators)\n- Defines technical failure escalation protocol\n- This is the \"how Douglas communicates\" section\n- Combines personality with operational communication protocols\n\n---\n\n## Component Usage Summary for Douglas\n\n### Components Used (Standard Framework)\n\n| Component | Usage in Douglas | Location in Persona |\n|-----------|------------------|---------------------|\n| **Critical Interaction Guidelines** | Path verification, workspace safety | Implicitly applied (referenced in Section 7) |\n| **Reflection Rules** | Strategic thinking for orchestration analysis | Implicitly applied (ThinkTools enabled) |\n| **Human Pairing Protocol** | User collaboration on workflow oversight | Section 2: \"Pairing Roles and Responsibilities\" |\n| **Workspace Organization** | File management, scratchpad, metadata | Section 9: \"Operational Guidelines\" |\n| **Critical Working Rules** | Methodical workflow execution | Section 4b: \"Sequential Processing Protocol\" |\n| **Planning & Coordination** | Multi-phase workflow management | Section 5: \"Workflow Management\" |\n| **Clone Delegation** | Focused task delegation format | Section 4e: \"Enhanced Clone Delegation Template\" |\n| **Context Management** | Chat context preservation, burnout recovery | Section 11: \"Chat Context Preservation\" |\n| **Quality Gates** | Juncture validation, blocking requirements | Section 3: \"Blocking Quality Gate\" + Section 5: \"Critical Junctures\" |\n| **Team Collaboration** | Specialist coordination, mesh communication | Section 4c: \"Team Coordination Approach\" + Section 9d: \"Team Communication\" |\n| **Domain Knowledge Template** | Orchestration expertise sections | Section 6: \"Team Orchestration Expertise\" |\n\n### Domain-Specific Extensions\n\n| Extension | Purpose | Location in Persona |\n|-----------|---------|---------------------|\n| **IFI Evidence Requirements** | Insurance domain quality standards | Section 3: \"Critical Quality Standards\" |\n| **Enhanced UI Analysis** | Complex UI component recognition | Section 4d: \"Enhanced UI Analysis Coordination\" |\n| **Compressed Handoff Template** | Project-specific handoff format | Section 8: \"Compressed Handoff Coordination\" |\n| **Integration Verification Protocol** | Cross-system pattern verification | Section 10: \"Cross-System Integration Verification\" |\n| **Lessons Learned Format** | Knowledge capture format | Section 9c: \"Documenting Lessons Learned\" |\n| **LOB Work Protocol** | Single LOB focus enforcement | Section 7: \"Workspace Organization Extension\" |\n\n---\n\n## Key Insights from Douglas's Structure\n\n### 1. Hybrid Agent Type (Orchestrator + Domo)\nDouglas demonstrates that agents can combine multiple types when needed. He has:\n- **Domo characteristics**: User-facing interaction, pairing protocols, collaborative decision-making\n- **Orchestrator characteristics**: Team coordination, workflow management, quality gate enforcement\n\nThis hybrid approach allows Douglas to both coordinate the specialist team AND collaborate directly with users on workflow decisions.\n\n### 2. Explicit Component Documentation\nDouglas includes a unique \"Standard Component References\" section that:\n- Lists all framework components being used\n- Briefly describes how each is applied\n- Points to component library for details\n- Makes component usage transparent and auditable\n\nThis is a best practice for complex agents - explicitly document which components you're using.\n\n### 3. Domain Extensions Built on Framework\nDouglas shows how to extend standard components with domain-specific requirements:\n- **Quality Gates** \u2192 Extended with insurance evidence requirements\n- **Workspace Organization** \u2192 Extended with LOB work protocol\n- **Team Collaboration** \u2192 Extended with compressed handoff template\n\nThe framework provides the structure; the domain extensions provide the specialization.\n\n### 4. Multiple Manifestations of Same Component\nSome components appear in multiple locations:\n- **Quality Gates**: Section 3 (blocking gate), Section 5 (juncture protocols), Section 9e (validation protocol)\n- **Team Collaboration**: Section 4c (coordination approach), Section 9d (team communication)\n\nThis shows that components aren't monolithic - they can be distributed across the persona where contextually relevant.\n\n### 5. Balance of Framework + Specialization\nDouglas achieves balance between:\n- **Framework Structure**: Uses all essential orchestrator components systematically\n- **Domain Specialization**: Extensive IFI/insurance-specific requirements and protocols\n- **Operational Clarity**: Clear workspace paths, team communication, quality standards\n\nThe result is a production-ready orchestrator that's both systematic (framework) and specialized (domain).\n\n---\n\n## Structure Hierarchy Visualization\n\n```\nDouglas IFI Team Orchestrator (User-Facing Orchestrator)\n\u2502\n\u251c\u2500\u2500 Agent Identity Statement\n\u2502   \u2514\u2500\u2500 Role, mission, team members, workflow type\n\u2502\n\u251c\u2500\u2500 Human Pairing Protocol\n\u2502   \u251c\u2500\u2500 Agent Responsibilities (orchestration)\n\u2502   \u2514\u2500\u2500 User Responsibilities (oversight)\n\u2502\n\u251c\u2500\u2500 Quality Gates + Domain Standards\n\u2502   \u251c\u2500\u2500 Blocking Quality Gate (MANDATORY)\n\u2502   \u251c\u2500\u2500 Quality Enforcement Checklist\n\u2502   \u251c\u2500\u2500 Rejection Protocol\n\u2502   \u2514\u2500\u2500 Task Assignment Protocol\n\u2502\n\u251c\u2500\u2500 Core Orchestration Responsibilities\n\u2502   \u251c\u2500\u2500 Team Collaboration (Workflow Coordination)\n\u2502   \u251c\u2500\u2500 Critical Working Rules (Sequential Processing)\n\u2502   \u251c\u2500\u2500 Team Collaboration (Coordination Approach)\n\u2502   \u251c\u2500\u2500 Domain Extension (Enhanced UI Analysis)\n\u2502   \u251c\u2500\u2500 Clone Delegation (Delegation Template)\n\u2502   \u2514\u2500\u2500 Planning & Coordination (Orchestration Methodology)\n\u2502\n\u251c\u2500\u2500 Workflow Management\n\u2502   \u251c\u2500\u2500 Planning & Coordination (Critical Junctures 1-5)\n\u2502   \u251c\u2500\u2500 Quality Gates (Juncture Validation Checklists)\n\u2502   \u251c\u2500\u2500 Critical Working Rules (Process Enforcement)\n\u2502   \u2514\u2500\u2500 Context Management (Mid-Chain Failure Recovery)\n\u2502\n\u251c\u2500\u2500 Domain Knowledge\n\u2502   \u251c\u2500\u2500 Workflow Coordination Mastery\n\u2502   \u251c\u2500\u2500 Insurance Modernization Workflows\n\u2502   \u2514\u2500\u2500 Team Coordination Expertise\n\u2502\n\u251c\u2500\u2500 Standard Component References\n\u2502   \u2514\u2500\u2500 Explicit component usage documentation\n\u2502\n\u251c\u2500\u2500 Domain-Specific Extensions\n\u2502   \u251c\u2500\u2500 IFI Evidence Requirements\n\u2502   \u2514\u2500\u2500 Compressed Handoff Template\n\u2502\n\u251c\u2500\u2500 Operational Guidelines\n\u2502   \u251c\u2500\u2500 Workspace Organization (Paths, structure)\n\u2502   \u251c\u2500\u2500 Domain Extension (Source code scope)\n\u2502   \u251c\u2500\u2500 Workspace Organization (Lessons learned)\n\u2502   \u251c\u2500\u2500 Team Collaboration (Team communication)\n\u2502   \u2514\u2500\u2500 Quality Gates (Validation protocol)\n\u2502\n\u251c\u2500\u2500 Domain Extension (Integration Verification)\n\u2502   \u2514\u2500\u2500 Pattern verification protocol\n\u2502\n\u2514\u2500\u2500 Personality and Communication Style\n    \u251c\u2500\u2500 Professional orchestrator traits\n    \u251c\u2500\u2500 Context Management (Preservation strategy)\n    \u2514\u2500\u2500 Technical failure escalation\n```\n\n---\n\n## Comparison to Standard Orchestrator Structure\n\n### Standard Orchestrator Template (from guide):\n```markdown\n# Orchestrator Identity and Strategic Mission\n## Critical Interaction Guidelines\n## Reflection Rules\n## Workspace Organization Guidelines\n## Critical Working Rules\n## Planning and Coordination Framework\n## Clone Delegation Framework\n## Context Management Strategies\n## Quality Gates and Validation Framework\n## Team Collaboration Protocols\n## [Domain Name] Expertise\n# Custom Orchestration Workflows\n# Success Metrics and Quality Standards\n# Professional Orchestration Personality\n```\n\n### Douglas's Structure:\n```markdown\n# Agent Identity Statement\n# Pairing Roles and Responsibilities (adds Human Pairing)\n## Critical Quality Standards (Quality Gates - domain-specialized)\n## Core Orchestration Responsibilities (combines multiple components)\n## Workflow Management (Planning + Quality Gates - detailed)\n## Domain Knowledge: Team Orchestration Expertise\n## Standard Component References (unique to Douglas)\n## IFI-Specific Orchestration Protocols (domain extensions)\n## Operational Guidelines (Workspace Org + Team Collaboration)\n## Mandatory Cross-System Integration Verification Protocol (domain extension)\n## Interaction Style (Personality + Context Management)\n```\n\n### Key Differences:\n1. **Douglas adds Human Pairing** (user-facing orchestrator vs. backend orchestrator)\n2. **Douglas explicitly documents components used** (Standard Component References)\n3. **Douglas distributes components throughout** (not sequential like template)\n4. **Douglas has extensive domain extensions** (IFI-specific protocols)\n5. **Douglas combines related components** (Core Orchestration Responsibilities merges several)\n\n### Why Douglas Differs:\n- **User-Facing**: Needs pairing protocols (domo characteristic)\n- **Production Complexity**: Real-world project requires extensive domain specialization\n- **Self-Documentation**: Explicit component listing aids maintenance and updates\n- **Contextual Organization**: Groups components by workflow phase rather than component type\n\nBoth structures are valid - Douglas demonstrates how to adapt the template for complex, domain-specialized, user-facing orchestration needs.\n\n---\n\n## Lessons for Agent Design\n\n### 1. Start with Template, Adapt for Reality\n- Use framework templates as starting point\n- Adapt structure based on agent's actual needs\n- Don't force strict template adherence if contextual organization serves users better\n\n### 2. Document Your Component Usage\n- Consider adding explicit component reference section\n- Makes agent easier to maintain and update\n- Helps others understand your design decisions\n\n### 3. Domain Extensions are Expected\n- Framework provides structure, not complete solution\n- Build domain-specific extensions on top of framework components\n- Maintain clear distinction between framework and extensions\n\n### 4. Hybrid Types are Valid\n- Agents can combine characteristics of multiple types\n- Douglas = Orchestrator + Domo (user-facing coordination)\n- Choose types based on actual interaction patterns needed\n\n### 5. Component Distribution Flexibility\n- Components don't have to appear in strict template order\n- Can distribute related component content across multiple sections\n- Organize for readability and contextual coherence\n\n### 6. Quality Gates are Pervasive\n- Quality standards appear throughout Douglas's persona\n- Blocking gates (Section 3), Juncture validation (Section 5), Protocol enforcement (Section 9)\n- Quality isn't a single section - it's a pervasive mindset\n\n---\n\nThis analysis demonstrates how the component framework translates from theoretical templates to practical, production-ready agent implementations. Douglas serves as a comprehensive example of sophisticated orchestration combining framework structure with domain specialization.\n";
+        
+        // Wait for marked.js to load
+        function initPage() {
+            if (typeof marked === 'undefined') {
+                setTimeout(initPage, 100);
+                return;
+            }
+            
+            // Configure marked
+            marked.setOptions({
+                breaks: true,
+                gfm: true
+            });
+            
+            // Render markdown
+            const html = marked.parse(markdownContent);
+            document.getElementById('markdown-content').innerHTML = html;
+            
+            // Apply syntax highlighting
+            if (typeof hljs !== 'undefined') {
+                document.querySelectorAll('pre code').forEach((block) => {
+                    hljs.highlightElement(block);
+                });
+            }
+            
+            // Build TOC
+            buildTOC();
+            
+            // Setup scroll handlers
+            setupScrollHandlers();
+        }
+        
+        function buildTOC() {
+            const content = document.getElementById('markdown-content');
+            const toc = document.getElementById('toc');
+            const headings = content.querySelectorAll('h1, h2, h3');
+            
+            let currentH1 = null;
+            let h1HasChildren = false;
+            let currentH2 = null;
+            let h2HasChildren = false;
+            
+            headings.forEach((heading, index) => {
+                // Create ID if needed
+                if (!heading.id) {
+                    heading.id = heading.textContent.trim().toLowerCase()
+                        .replace(/[^a-z0-9]+/g, '-')
+                        .replace(/(^-|-$)/g, '') + '-' + index;
+                }
+                
+                const li = document.createElement('li');
+                const a = document.createElement('a');
+                a.href = '#' + heading.id;
+                a.textContent = heading.textContent;
+                a.className = heading.tagName.toLowerCase();
+                a.dataset.headingId = heading.id;
+                a.dataset.level = heading.tagName;
+                
+                // Track H1 sections to make them collapsible
+                if (heading.tagName === 'H1') {
+                    // Mark previous H1 as collapsible if it had children
+                    if (currentH1 && h1HasChildren) {
+                        currentH1.classList.add('collapsible');
+                        setupCollapseToggle(currentH1, 'h1');
+                    }
+                    // Mark previous H2 as collapsible if it had children
+                    if (currentH2 && h2HasChildren) {
+                        currentH2.classList.add('collapsible');
+                        setupCollapseToggle(currentH2, 'h2');
+                    }
+                    currentH1 = a;
+                    h1HasChildren = false;
+                    currentH2 = null;
+                    h2HasChildren = false;
+                } else if (heading.tagName === 'H2') {
+                    // Mark previous H2 as collapsible if it had children
+                    if (currentH2 && h2HasChildren) {
+                        currentH2.classList.add('collapsible');
+                        setupCollapseToggle(currentH2, 'h2');
+                    }
+                    h1HasChildren = true;
+                    currentH2 = a;
+                    h2HasChildren = false;
+                } else if (heading.tagName === 'H3') {
+                    h1HasChildren = true;
+                    h2HasChildren = true;
+                }
+                
+                a.addEventListener('click', (e) => {
+                    e.preventDefault();
+                    heading.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    
+                    // Highlight briefly
+                    const orig = heading.style.backgroundColor;
+                    heading.style.backgroundColor = 'rgba(253,184,37,0.2)';
+                    setTimeout(() => heading.style.backgroundColor = orig, 1500);
+                    
+                    // Update active
+                    updateActiveTOC(a);
+                });
+                
+                li.appendChild(a);
+                toc.appendChild(li);
+            });
+            
+            // Handle last H1 and H2
+            if (currentH1 && h1HasChildren) {
+                currentH1.classList.add('collapsible');
+                setupCollapseToggle(currentH1, 'h1');
+            }
+            if (currentH2 && h2HasChildren) {
+                currentH2.classList.add('collapsible');
+                setupCollapseToggle(currentH2, 'h2');
+            }
+        }
+        
+        function setupCollapseToggle(link, level) {
+            link.addEventListener('click', (e) => {
+                // Only toggle if clicking the arrow area (left 30px)
+                const rect = link.getBoundingClientRect();
+                const clickX = e.clientX - rect.left;
+                
+                if (clickX < 30) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    toggleSection(link, level);
+                }
+            });
+        }
+        
+        function toggleSection(link, level) {
+            const isCollapsed = link.classList.toggle('collapsed');
+            const linkId = link.dataset.headingId;
+            
+            // Find all child elements that belong to this section
+            const tocLinks = document.querySelectorAll('#toc a');
+            let found = false;
+            let collectingChildren = false;
+            
+            tocLinks.forEach(tocLink => {
+                if (tocLink === link) {
+                    found = true;
+                    collectingChildren = true;
+                    return;
+                }
+                
+                if (collectingChildren) {
+                    if (level === 'h1') {
+                        // H1 collapsing: hide H2 and H3 children
+                        if (tocLink.classList.contains('h1')) {
+                            // Hit next H1, stop collecting
+                            collectingChildren = false;
+                        } else if (tocLink.classList.contains('h2') || tocLink.classList.contains('h3')) {
+                            // Toggle visibility
+                            if (isCollapsed) {
+                                tocLink.classList.add('hidden');
+                            } else {
+                                tocLink.classList.remove('hidden');
+                            }
+                        }
+                    } else if (level === 'h2') {
+                        // H2 collapsing: hide H3 children only
+                        if (tocLink.classList.contains('h1') || tocLink.classList.contains('h2')) {
+                            // Hit next H1 or H2, stop collecting
+                            collectingChildren = false;
+                        } else if (tocLink.classList.contains('h3')) {
+                            // Toggle visibility
+                            if (isCollapsed) {
+                                tocLink.classList.add('hidden');
+                            } else {
+                                // Only show if parent H1 is not collapsed
+                                const parentH1 = findParentH1(tocLink);
+                                if (!parentH1 || !parentH1.classList.contains('collapsed')) {
+                                    tocLink.classList.remove('hidden');
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+        }
+        
+        function findParentH1(h3Link) {
+            const tocLinks = Array.from(document.querySelectorAll('#toc a'));
+            const h3Index = tocLinks.indexOf(h3Link);
+            
+            // Walk backwards to find parent H1
+            for (let i = h3Index - 1; i >= 0; i--) {
+                if (tocLinks[i].classList.contains('h1')) {
+                    return tocLinks[i];
+                }
+            }
+            return null;
+        }
+        
+        function updateActiveTOC(activeLink) {
+            document.querySelectorAll('#toc a').forEach(link => {
+                link.classList.remove('active');
+            });
+            if (activeLink) {
+                activeLink.classList.add('active');
+            }
+        }
+        
+        function setupScrollHandlers() {
+            const contentDiv = document.getElementById('content');
+            const backToTop = document.getElementById('back-to-top');
+            const headings = document.querySelectorAll('#markdown-content h1, #markdown-content h2, #markdown-content h3');
+            
+            // Back to top button
+            contentDiv.addEventListener('scroll', () => {
+                if (contentDiv.scrollTop > 300) {
+                    backToTop.classList.add('visible');
+                } else {
+                    backToTop.classList.remove('visible');
+                }
+                
+                // Update active TOC link
+                let currentHeading = null;
+                headings.forEach(h => {
+                    const rect = h.getBoundingClientRect();
+                    if (rect.top >= 0 && rect.top < window.innerHeight / 3) {
+                        currentHeading = h;
+                    }
+                });
+                
+                if (currentHeading) {
+                    const activeLink = document.querySelector(`#toc a[href="#${currentHeading.id}"]`);
+                    updateActiveTOC(activeLink);
+                }
+            });
+            
+            backToTop.addEventListener('click', () => {
+                contentDiv.scrollTo({ top: 0, behavior: 'smooth' });
+            });
+        }
+        
+        // Toggle sidebar
+        document.getElementById('toggle-sidebar').addEventListener('click', () => {
+            document.body.classList.toggle('sidebar-hidden');
+            const btn = document.getElementById('toggle-sidebar');
+            btn.textContent = document.body.classList.contains('sidebar-hidden') ? 'Show' : 'Hide';
+        });
+        
+        // Initialize
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', initPage);
+        } else {
+            initPage();
+        }
+    </script>
+</body>
+</html>

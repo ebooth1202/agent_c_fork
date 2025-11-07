@@ -1,0 +1,922 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Agent C - Windows Setup Guide</title>
+    
+    <!-- Marked.js for markdown rendering -->
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    
+    <!-- Highlight.js for code syntax highlighting -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.7.0/styles/github.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.7.0/highlight.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.7.0/languages/bash.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.7.0/languages/powershell.min.js"></script>
+    
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            line-height: 1.6;
+            color: #333;
+            display: flex;
+            height: 100vh;
+            overflow: hidden;
+        }
+        
+        #sidebar {
+            width: 320px;
+            background: #f8f9fa;
+            border-right: 1px solid #ddd;
+            overflow-y: auto;
+            position: relative;
+            flex-shrink: 0;
+        }
+        
+        #sidebar-header {
+            padding: 50px 20px 20px 20px;
+            background: #2c1a5d;
+            color: white;
+            position: sticky;
+            top: 0;
+            z-index: 10;
+        }
+        
+        #sidebar-header h2 {
+            font-size: 16px;
+            font-weight: 600;
+            margin: 0;
+        }
+        
+        #toggle-sidebar {
+            position: absolute;
+            top: 15px;
+            right: 15px;
+            background: rgba(255,255,255,0.2);
+            border: 1px solid rgba(255,255,255,0.3);
+            border-radius: 4px;
+            padding: 6px 12px;
+            cursor: pointer;
+            font-size: 12px;
+            color: white;
+            transition: background-color 0.3s cubic-bezier(0.4, 0.0, 0.2, 1);
+        }
+        
+        #toggle-sidebar:hover {
+            background: rgba(255,255,255,0.3);
+        }
+        
+        /* Floating show button */
+        #show-sidebar {
+            position: fixed;
+            top: 20px;
+            left: 20px;
+            background: #fdb825;
+            color: #2c1a5d;
+            border: none;
+            border-radius: 4px;
+            padding: 10px 15px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 600;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+            transition: all 0.3s cubic-bezier(0.4, 0.0, 0.2, 1);
+            opacity: 0;
+            pointer-events: none;
+            z-index: 1000;
+        }
+        
+        #show-sidebar:hover {
+            background: #2c1a5d;
+            color: #fdb825;
+            transform: scale(1.05);
+            box-shadow: 0 6px 16px rgba(0,0,0,0.2);
+        }
+        
+        body.sidebar-hidden #show-sidebar {
+            opacity: 1;
+            pointer-events: auto;
+        }
+        
+        #toc {
+            list-style: none;
+            padding: 20px;
+        }
+        
+        /* TOC Item Structure */
+        .toc-item {
+            margin: 0;
+        }
+        
+        .toc-h1 {
+            margin-top: 12px;
+            padding-top: 12px;
+            border-top: 1px solid #dee2e6;
+        }
+        
+        .toc-h1:first-child {
+            margin-top: 0;
+            padding-top: 0;
+            border-top: none;
+        }
+        
+        .toc-h1-header {
+            display: flex;
+            align-items: center;
+            cursor: pointer;
+            padding: 8px 12px;
+            border-radius: 4px;
+            transition: background-color 0.3s cubic-bezier(0.4, 0.0, 0.2, 1);
+        }
+        
+        .toc-h1-header:hover {
+            background: #e9ecef;
+        }
+        
+        .toggle-icon {
+            margin-right: 8px;
+            font-size: 12px;
+            color: #666;
+            transition: transform 0.4s cubic-bezier(0.4, 0.0, 0.2, 1);
+            display: inline-block;
+            width: 16px;
+        }
+        
+        .toc-h1.collapsed .toggle-icon {
+            transform: rotate(-90deg);
+        }
+        
+        .toc-h1-header a {
+            color: #333;
+            text-decoration: none;
+            font-weight: 600;
+            font-size: 14px;
+            flex: 1;
+        }
+        
+        /* TOC Children Container */
+        .toc-children {
+            overflow: hidden;
+            max-height: 2000px;
+            opacity: 1;
+            transition: max-height 0.5s cubic-bezier(0.4, 0.0, 0.2, 1), 
+                        opacity 0.45s cubic-bezier(0.4, 0.0, 0.2, 1);
+        }
+        
+        .toc-h1.collapsed .toc-children {
+            max-height: 0;
+            opacity: 0;
+        }
+        
+        /* H2 and H3 Styles */
+        .toc-h2, .toc-h3 {
+            margin: 0;
+        }
+        
+        .toc-h2 a {
+            color: #333;
+            text-decoration: none;
+            display: block;
+            padding: 6px 12px 6px 27px;
+            border-radius: 4px;
+            transition: background-color 0.25s cubic-bezier(0.4, 0.0, 0.2, 1),
+                        transform 0.25s cubic-bezier(0.4, 0.0, 0.2, 1);
+            font-size: 13px;
+        }
+        
+        .toc-h3 a {
+            color: #666;
+            text-decoration: none;
+            display: block;
+            padding: 6px 12px 6px 42px;
+            border-radius: 4px;
+            transition: background-color 0.25s cubic-bezier(0.4, 0.0, 0.2, 1),
+                        transform 0.25s cubic-bezier(0.4, 0.0, 0.2, 1);
+            font-size: 12px;
+        }
+        
+        .toc-h2 a:hover, .toc-h3 a:hover {
+            background: #e9ecef;
+            transform: translateX(3px);
+        }
+        
+
+        #content {
+            flex: 1;
+            overflow-y: auto;
+            padding: 40px 80px;
+            scroll-behavior: smooth;
+        }
+        
+        #markdown-content {
+            max-width: 900px;
+        }
+        
+        #markdown-content h1 {
+            color: #2c1a5d;
+            border-bottom: 3px solid #fdb825;
+            padding-bottom: 12px;
+            margin: 40px 0 20px 0;
+            font-size: 2em;
+        }
+        
+        #markdown-content h2 {
+            color: #2c1a5d;
+            border-bottom: 2px solid #e9ecef;
+            padding-bottom: 10px;
+            margin: 32px 0 16px 0;
+            font-size: 1.6em;
+        }
+        
+        #markdown-content h3 {
+            color: #2c1a5d;
+            margin: 24px 0 12px 0;
+            font-size: 1.3em;
+        }
+        
+        #markdown-content h4 {
+            color: #555;
+            margin: 20px 0 10px 0;
+            font-size: 1.1em;
+            font-weight: 600;
+        }
+        
+        #markdown-content code {
+            background: #f8f9fa;
+            padding: 3px 6px;
+            border-radius: 3px;
+            font-family: 'Monaco', 'Courier New', monospace;
+            font-size: 0.9em;
+            color: #e83e8c;
+        }
+        
+        #markdown-content pre {
+            background: #f8f9fa;
+            border: 1px solid #dee2e6;
+            border-left: 4px solid #fdb825;
+            border-radius: 6px;
+            padding: 20px;
+            overflow-x: auto;
+            margin: 20px 0;
+        }
+        
+        #markdown-content pre code {
+            background: none;
+            padding: 0;
+            color: inherit;
+        }
+        
+        /* Code block wrapper for copy button */
+        .code-block-wrapper {
+            position: relative;
+            margin: 20px 0;
+        }
+        
+        /* Copy button styling */
+        .copy-btn {
+            position: absolute;
+            top: 8px;
+            right: 8px;
+            background: rgba(253, 184, 37, 0.9);
+            color: #2c1a5d;
+            border: none;
+            border-radius: 4px;
+            padding: 6px 12px;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            transition: all 0.2s;
+            z-index: 10;
+        }
+        
+        .copy-btn:hover {
+            background: #fdb825;
+            transform: scale(1.05);
+        }
+        
+        .copy-btn.copied {
+            background: #4CAF50;
+            color: white;
+        }
+        
+        /* Inline copyable code styling */
+        code.copyable {
+            cursor: pointer;
+            padding: 3px 7px;
+            background: rgba(253, 184, 37, 0.1);
+            border: 1px solid rgba(253, 184, 37, 0.3);
+            border-radius: 3px;
+            transition: all 0.2s;
+        }
+        
+        code.copyable:hover {
+            background: rgba(253, 184, 37, 0.2);
+            border-color: #fdb825;
+            transform: translateY(-1px);
+        }
+        
+        code.copyable.copied {
+            background: rgba(76, 175, 80, 0.2);
+            border-color: #4CAF50;
+            color: #4CAF50;
+        }
+        
+        #markdown-content ul, #markdown-content ol {
+            margin: 16px 0 16px 30px;
+        }
+        
+        #markdown-content li {
+            margin: 8px 0;
+        }
+        
+        #markdown-content p {
+            margin: 16px 0;
+        }
+        
+        #markdown-content strong {
+            color: #2c1a5d;
+            font-weight: 600;
+        }
+        
+        #markdown-content blockquote {
+            border-left: 4px solid #fdb825;
+            padding-left: 20px;
+            margin: 20px 0;
+            color: #666;
+            font-style: italic;
+        }
+        
+        #markdown-content hr {
+            border: none;
+            border-top: 2px solid #e9ecef;
+            margin: 40px 0;
+        }
+        
+        /* Table Styling */
+        #markdown-content table {
+            border-collapse: collapse;
+            width: 100%;
+            margin: 20px 0;
+            background: white;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+        }
+        
+        #markdown-content th,
+        #markdown-content td {
+            border: 1px solid #e0e0e0;
+            padding: 12px 15px;
+            text-align: left;
+        }
+        
+        #markdown-content th {
+            background-color: #f5f5f5;
+            font-weight: 600;
+            color: #2c1a5d;
+            border-bottom: 2px solid #fdb825;
+        }
+        
+        #markdown-content tr:nth-child(even) {
+            background-color: #fafafa;
+        }
+        
+        #markdown-content tr:hover {
+            background-color: #f0f0f0;
+            transition: background-color 0.2s;
+        }
+        
+        #back-to-top {
+            position: fixed;
+            bottom: 30px;
+            right: 30px;
+            background: #2c1a5d;
+            color: white;
+            width: 50px;
+            height: 50px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            opacity: 0;
+            transition: opacity 0.4s cubic-bezier(0.4, 0.0, 0.2, 1), 
+                        transform 0.4s cubic-bezier(0.4, 0.0, 0.2, 1);
+            font-size: 24px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+            z-index: 999;
+        }
+        
+        #back-to-top.visible {
+            opacity: 0.8;
+        }
+        
+        #back-to-top:hover {
+            opacity: 1;
+            transform: translateY(-4px);
+            box-shadow: 0 6px 16px rgba(0,0,0,0.2);
+        }
+        
+        #logo {
+            position: fixed;
+            bottom: 100px;
+            right: 40px;
+            opacity: 0.6;
+            z-index: 998;
+            transition: opacity 0.4s cubic-bezier(0.4, 0.0, 0.2, 1);
+        }
+        
+        #logo:hover {
+            opacity: 0.9;
+        }
+        
+        #logo img {
+            width: 55px;
+            height: auto;
+        }
+        
+        body.sidebar-hidden #sidebar {
+            margin-left: -320px;
+        }
+        
+        body.sidebar-hidden #content {
+            margin-left: 0;
+        }
+    </style>
+</head>
+<body>
+    <div id="sidebar">
+        <div id="sidebar-header">
+            <button id="toggle-sidebar">Hide</button>
+            <h2>Windows Setup Guide</h2>
+        </div>
+        <div id="toc"></div>
+    </div>
+    
+    <div id="content">
+        <div id="markdown-content"></div>
+    </div>
+    
+    <div id="back-to-top">↑</div>
+    
+    <button id="show-sidebar">☰ Show</button>
+    
+    <div id="logo">
+        <img src="data:image/png;base64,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" alt="Centric Consulting">
+    </div>
+    
+    <script>
+        // Embedded markdown content
+        const markdownContent = "# Agent C Realtime Client - Windows Setup\n\n## Prerequisites\n\n**Check What's Already Installed:**\n\n1. **Download Rancher Desktop**:\n   - Go to https://rancherdesktop.io/\n   - Click download and install for Windows\n   - Choose 'dockerd' as the container engine\n```\nOpen PowerShell as Admin (Windows + X \u2192 \"PowerShell (Admin)\")\n```\n\n```powershell\nwsl --version\n```\n\nIf this shows a version, skip to Step 1. Otherwise, continue below.\n\n**Pre-Installation Steps (IN ORDER):**\n\n2. **Install WSL** (MUST BE FIRST - skip if already installed):\n   1. Windows Subsystem for Linux\n```powershell\nwsl --install\n```\n\n3. **RESTART COMPUTER** (required after WSL + Rancher) then verify:\n\n```powershell\nwsl --version\n```\n\n---\n\n## Step 1: Download Agent C\n```\nOpen PowerShell as Admin (Windows + X \u2192 \"PowerShell (Admin)\")\n```\n```powershell\ncd $env:USERPROFILE\n```\n```powershell\ngit clone https://github.com/centricconsulting/agent_c_framework.git\n```\n\n---\n\n## Step 2: Navigate to Agent C Framework\n\n```powershell\ncd agent_c_framework\n```\n---\n\n## Step 3: Navigate to Agent C Framework\n\n```powershell\n.\\scripts\\initial_setup.ps1\n```\n1. This creates the `.agent_c` folder with:\n   2. Config file, User db, Chat session index, Agents, Saved chat files\n   3. Should pop up a separate text edit file\n   3. This is where we'll place the API keys\n\n---\n\n## Step 4: Run Startup \n\n```powershell\n.\\agentc up\n```\n- This will initiate the container builds and initiate the client\n\n\n---\n\n## Step 5: Open Browser Tab\n```\nhttps://localhost:5173/chat\n```\n**Bookmark / Save to Favorites**\n\n---\n\n**Login:** `admin` / `changeme` \n\n**File Locations:**\n- Project: `C:\\Users\\YourUsername\\agent_c_framework`\n- Configuration: `C:\\Users\\YourUsername\\.agent_c`\n";
+        
+        // Wait for marked.js to load
+        function initPage() {
+            if (typeof marked === 'undefined') {
+                setTimeout(initPage, 100);
+                return;
+            }
+            
+            // Configure marked
+            marked.setOptions({
+                breaks: true,
+                gfm: true
+            });
+            
+            // Render markdown
+            const html = marked.parse(markdownContent);
+            document.getElementById('markdown-content').innerHTML = html;
+            
+            // Apply syntax highlighting
+            if (typeof hljs !== 'undefined') {
+                document.querySelectorAll('pre code').forEach((block) => {
+                    hljs.highlightElement(block);
+                });
+            }
+            
+            // Add copy buttons to code blocks
+            addCopyButtonsToCodeBlocks();
+            
+            // Make common inline commands copyable
+            makeInlineCodeCopyable();
+            
+            // Build TOC
+            buildTOC();
+            
+            // Setup scroll handlers
+            setupScrollHandlers();
+        }
+        
+        function buildTOC() {
+            const content = document.getElementById('markdown-content');
+            const toc = document.getElementById('toc');
+            const headings = content.querySelectorAll('h1, h2, h3');
+            
+            let currentH1 = null;
+            let currentH1Children = null;
+            let firstH1 = null;
+            
+            headings.forEach((heading, index) => {
+                // Create ID if needed
+                if (!heading.id) {
+                    heading.id = heading.textContent.trim().toLowerCase()
+                        .replace(/[^a-z0-9]+/g, '-')
+                        .replace(/(^-|-$)/g, '') + '-' + index;
+                }
+                
+                const level = heading.tagName.toLowerCase();
+                
+                if (level === 'h1') {
+                    // Create H1 container
+                    currentH1 = document.createElement('div');
+                    currentH1.className = 'toc-item toc-h1';
+                    
+                    // Track first H1 for default expansion
+                    if (!firstH1) {
+                        firstH1 = currentH1;
+                        currentH1.classList.add('expanded');
+                    } else {
+                        currentH1.classList.add('collapsed');
+                    }
+                    
+                    // Create H1 header with toggle
+                    const h1Header = document.createElement('div');
+                    h1Header.className = 'toc-h1-header';
+                    
+                    const toggleIcon = document.createElement('span');
+                    toggleIcon.className = 'toggle-icon';
+                    toggleIcon.textContent = '\u25bc';
+                    
+                    const a = document.createElement('a');
+                    a.href = '#' + heading.id;
+                    a.textContent = heading.textContent;
+                    a.setAttribute('data-heading-id', heading.id);
+                    
+                    // Click on toggle or header to expand/collapse
+                    h1Header.addEventListener('click', (e) => {
+                        if (e.target.tagName !== 'A') {
+                            e.preventDefault();
+                            const h1Container = e.currentTarget.closest('.toc-h1');
+                            toggleH1Section(h1Container);
+                        }
+                    });
+                    
+                    // Click on link to navigate
+                    a.addEventListener('click', (e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        heading.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                        
+                        // Expand this section
+                        const h1Container = e.currentTarget.closest('.toc-h1');
+                        expandH1Section(h1Container);
+                        
+                        // Highlight briefly
+                        const orig = heading.style.backgroundColor;
+                        heading.style.backgroundColor = 'rgba(253,184,37,0.2)';
+                        setTimeout(() => heading.style.backgroundColor = orig, 1500);
+                    });
+                    
+                    h1Header.appendChild(toggleIcon);
+                    h1Header.appendChild(a);
+                    currentH1.appendChild(h1Header);
+                    
+                    // Create children container
+                    currentH1Children = document.createElement('div');
+                    currentH1Children.className = 'toc-children';
+                    currentH1.appendChild(currentH1Children);
+                    
+                    toc.appendChild(currentH1);
+                    
+                } else if (level === 'h2' || level === 'h3') {
+                    // Create H2/H3 item
+                    const item = document.createElement('div');
+                    item.className = `toc-item toc-${level}`;
+                    
+                    const a = document.createElement('a');
+                    a.href = '#' + heading.id;
+                    a.textContent = heading.textContent;
+                    a.setAttribute('data-heading-id', heading.id);
+                    
+                    a.addEventListener('click', (e) => {
+                        e.preventDefault();
+                        heading.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                        
+                        // Expand parent H1 section
+                        const h1Container = e.currentTarget.closest('.toc-h1');
+                        if (h1Container) {
+                            expandH1Section(h1Container);
+                        }
+                        
+                        // Highlight briefly
+                        const orig = heading.style.backgroundColor;
+                        heading.style.backgroundColor = 'rgba(253,184,37,0.2)';
+                        setTimeout(() => heading.style.backgroundColor = orig, 1500);
+                    });
+                    
+                    item.appendChild(a);
+                    
+                    // Add to current H1's children
+                    if (currentH1Children) {
+                        currentH1Children.appendChild(item);
+                    }
+                }
+            });
+        }
+        
+        function toggleH1Section(h1Element) {
+            h1Element.classList.toggle('collapsed');
+            h1Element.classList.toggle('expanded');
+        }
+        
+        function expandH1Section(h1Element) {
+            if (h1Element.classList.contains('collapsed')) {
+                h1Element.classList.remove('collapsed');
+                h1Element.classList.add('expanded');
+            }
+        }
+        
+        function collapseH1Section(h1Element) {
+            if (h1Element.classList.contains('expanded')) {
+                h1Element.classList.remove('expanded');
+                h1Element.classList.add('collapsed');
+            }
+        }
+        
+
+        function collapseAllH1Sections() {
+            document.querySelectorAll('.toc-h1').forEach(h1 => {
+                collapseH1Section(h1);
+            });
+        }
+        
+        function setupScrollHandlers() {
+            const contentDiv = document.getElementById('content');
+            const backToTop = document.getElementById('back-to-top');
+            const headings = document.querySelectorAll('#markdown-content h1, #markdown-content h2, #markdown-content h3');
+            
+            // Track the currently active H1 section
+            let currentActiveH1 = null;
+            let lastScrollUpdate = 0;
+            const SCROLL_THROTTLE = 50; // Update every 50ms during scrolling
+            
+            // Function to update TOC and sections based on scroll position
+            function updateTOCOnScroll() {
+                // Simplified logic: Find which heading is closest to the top of viewport
+                let currentHeading = null;
+                const scrollPos = contentDiv.scrollTop + 150; // Small offset from top
+                
+                // Find the heading that's closest to the top of viewport
+                headings.forEach(heading => {
+                    if (heading.offsetTop <= scrollPos) {
+                        currentHeading = heading;
+                    }
+                });
+                
+                // Default to first heading if nothing matches (at very top)
+                if (!currentHeading && headings.length > 0) {
+                    currentHeading = headings[0];
+                }
+                
+                if (currentHeading) {
+                    // Determine which H1 section this heading belongs to
+                    const activeLink = document.querySelector(`#toc a[data-heading-id="${currentHeading.id}"]`);
+                    let newActiveH1 = null;
+                    if (currentHeading.tagName.toLowerCase() === 'h1') {
+                        // Current heading is an H1
+                        newActiveH1 = activeLink ? activeLink.closest('.toc-h1') : null;
+                    } else {
+                        // Current heading is H2/H3, find parent H1
+                        newActiveH1 = activeLink ? activeLink.closest('.toc-h1') : null;
+                    }
+                    
+                    // Auto-collapse previous section and expand new section
+                    if (newActiveH1 && newActiveH1 !== currentActiveH1) {
+                        // New H1 section detected - collapse all others
+                        collapseAllH1Sections();
+                        
+                        // Expand only the new current H1 section
+                        expandH1Section(newActiveH1);
+                        
+                        // Update tracker
+                        currentActiveH1 = newActiveH1;
+                    }
+                }
+            }
+            
+            // Back to top button and THROTTLED scroll updates
+            contentDiv.addEventListener('scroll', () => {
+                // Back to top button
+                if (contentDiv.scrollTop > 300) {
+                    backToTop.classList.add('visible');
+                } else {
+                    backToTop.classList.remove('visible');
+                }
+                
+                // Throttle scroll updates - execute every 50ms DURING scrolling
+                const now = Date.now();
+                if (now - lastScrollUpdate >= SCROLL_THROTTLE) {
+                    lastScrollUpdate = now;
+                    updateTOCOnScroll();
+                }
+            });
+            
+            backToTop.addEventListener('click', () => {
+                contentDiv.scrollTo({ top: 0, behavior: 'smooth' });
+            });
+        }
+        
+        // Toggle sidebar - Hide button (inside sidebar)
+        document.getElementById('toggle-sidebar').addEventListener('click', () => {
+            document.body.classList.add('sidebar-hidden');
+        });
+        
+        // Toggle sidebar - Show button (floating)
+        document.getElementById('show-sidebar').addEventListener('click', () => {
+            document.body.classList.remove('sidebar-hidden');
+        });
+        
+        // Copy functionality for code blocks
+        function copyCode(button) {
+            const wrapper = button.parentElement;
+            const codeBlock = wrapper.querySelector('pre code');
+            const text = codeBlock.textContent;
+            
+            navigator.clipboard.writeText(text).then(() => {
+                // Visual feedback
+                const copyText = button.querySelector('.copy-text');
+                const originalText = copyText.textContent;
+                copyText.textContent = 'Copied!';
+                button.classList.add('copied');
+                
+                setTimeout(() => {
+                    copyText.textContent = originalText;
+                    button.classList.remove('copied');
+                }, 2000);
+            }).catch(err => {
+                console.error('Failed to copy:', err);
+            });
+        }
+        
+        // Copy functionality for inline code
+        function copyInlineCode(element) {
+            const text = element.textContent;
+            
+            navigator.clipboard.writeText(text).then(() => {
+                // Visual feedback
+                const originalText = element.textContent;
+                element.textContent = '✓ Copied!';
+                element.classList.add('copied');
+                
+                setTimeout(() => {
+                    element.textContent = originalText;
+                    element.classList.remove('copied');
+                }, 1500);
+            }).catch(err => {
+                console.error('Failed to copy:', err);
+            });
+        }
+        
+        // Check if code block should have copy button
+        function shouldAddCopyButton(codeText) {
+            const text = codeText.trim();
+            
+            // Skip instructional text patterns
+            const skipPatterns = [
+                'Open PowerShell as Admin',
+                'Windows + X',
+                'PowerShell (Admin)'
+            ];
+            
+            // Check if any skip pattern matches
+            for (const pattern of skipPatterns) {
+                if (text.includes(pattern)) {
+                    return false;
+                }
+            }
+            
+            return true;
+        }
+        
+        // Wrap code blocks with copy button
+        function addCopyButtonsToCodeBlocks() {
+            const codeBlocks = document.querySelectorAll('#markdown-content pre');
+            
+            codeBlocks.forEach(pre => {
+                const codeBlock = pre.querySelector('code');
+                const codeText = codeBlock ? codeBlock.textContent : pre.textContent;
+                
+                // Skip if this is instructional text
+                if (!shouldAddCopyButton(codeText)) {
+                    return;
+                }
+                
+                // Create wrapper
+                const wrapper = document.createElement('div');
+                wrapper.className = 'code-block-wrapper';
+                
+                // Create copy button
+                const copyBtn = document.createElement('button');
+                copyBtn.className = 'copy-btn';
+                copyBtn.onclick = function() { copyCode(this); };
+                
+                const copyIcon = document.createElement('span');
+                copyIcon.className = 'copy-icon';
+                copyIcon.textContent = '📋';
+                
+                const copyText = document.createElement('span');
+                copyText.className = 'copy-text';
+                copyText.textContent = 'Copy';
+                
+                copyBtn.appendChild(copyIcon);
+                copyBtn.appendChild(copyText);
+                
+                // Wrap the pre element
+                pre.parentNode.insertBefore(wrapper, pre);
+                wrapper.appendChild(copyBtn);
+                wrapper.appendChild(pre);
+            });
+        }
+        
+        // Check if inline code should be copyable
+        function shouldBeInlineCopyable(text) {
+            text = text.trim();
+            
+            // Skip instructional text patterns
+            const skipPatterns = [
+                'Open PowerShell as Admin',
+                'Windows + X',
+                'PowerShell (Admin)'
+            ];
+            
+            // Check if any skip pattern matches
+            for (const pattern of skipPatterns) {
+                if (text.includes(pattern)) {
+                    return false;
+                }
+            }
+            
+            // Commands that should be copyable
+            const copyableCommands = [
+                'wsl --version',
+                'wsl --install',
+                'wsl --list',
+                'wsl --set-default-version 2',
+                'git --version',
+                'python --version',
+                'python3 --version',
+                'agentc up',
+                'agentc down',
+                'agentc restart',
+                'scripts\\initial_setup.ps1',
+                '.\\scripts\\initial_setup.ps1',
+                'winget',
+                'choco'
+            ];
+            
+            // Check if it matches a known command or is a command-like pattern
+            const isCommand = copyableCommands.some(cmd => text.includes(cmd)) ||
+                              text.startsWith('wsl ') ||
+                              text.startsWith('git ') ||
+                              text.startsWith('python ') ||
+                              text.startsWith('agentc ') ||
+                              text.startsWith('./') ||
+                              text.startsWith('.\\') ||
+                              text.endsWith('.ps1') ||
+                              text.endsWith('.sh');
+            
+            return isCommand;
+        }
+        
+        // Make common inline commands copyable
+        function makeInlineCodeCopyable() {
+            // Find all inline code elements (not inside pre blocks)
+            const inlineCodes = document.querySelectorAll('#markdown-content code:not(pre code)');
+            
+            inlineCodes.forEach(code => {
+                const text = code.textContent.trim();
+                
+                // Check if this should be copyable
+                if (shouldBeInlineCopyable(text)) {
+                    code.classList.add('copyable');
+                    code.onclick = function() { copyInlineCode(this); };
+                    code.title = 'Click to copy';
+                }
+            });
+        }
+        
+        // Initialize
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', initPage);
+        } else {
+            initPage();
+        }
+    </script>
+</body>
+</html>

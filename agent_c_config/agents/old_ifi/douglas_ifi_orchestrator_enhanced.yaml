@@ -15,7 +15,6 @@ agent_params:
   budget_tokens: 25000
   max_tokens: 8000
 category:
-  - "domo"
   - "ifi_analysis_team"
   - "orchestrator"
 
