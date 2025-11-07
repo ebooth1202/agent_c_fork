@@ -7,3 +7,6 @@ class BlockLoader:
     """Interface for loading instruction blocks by key."""
     async def get_block(self, block_key: str, chat_session: 'ChatSession') -> Optional[str]:
         pass
+
+    def get_cached_block(self, block_key: str, chat_session: 'ChatSession') -> Optional[str]:
+        pass
