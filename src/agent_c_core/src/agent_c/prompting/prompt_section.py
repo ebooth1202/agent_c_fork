@@ -1,6 +1,6 @@
 import inspect
 from functools import wraps
-
+from textwrap import dedent
 from typing import Callable, Any, Dict, List, TYPE_CHECKING, Optional
 from pydantic import Field, field_validator, model_validator, field_serializer
 
@@ -87,7 +87,10 @@ class PromptSection(BaseModel):
     @classmethod
     def validate_template(cls, v: Any) -> JinjaLikeTemplate:
         if v is None:
-            v = cls.__doc__ or "This prompt section has no template defined."
+            if cls.__doc__ is None:
+                v = "This prompt section has no template defined."
+            else:
+                v = dedent(cls.__doc__)
 
         if isinstance(v, str):
            v = JinjaLikeTemplate(v)
