@@ -1,4 +1,4 @@
-from typing import Any, Dict,  Optional,  cast
+from typing import Any, Dict,  Optional,  cast, TYPE_CHECKING
 import base64
 import os
 import tempfile
@@ -6,15 +6,20 @@ import uuid
 import yaml
 from datetime import datetime
 
-
 from agent_c.toolsets.tool_set import Toolset
 from agent_c.toolsets.json_schema import json_schema
-from agent_c_tools.tools.browser_playwright.prompt import BrowserPlaywrightSection
+
+
+
 from agent_c_tools.tools.browser_playwright.models import (
     BrowserSessionModel, SnapshotModel, TabModel, ElementModel, 
     ElementType, TabActionType
 )
 from agent_c_tools.tools.workspace.tool import WorkspaceTools
+
+if TYPE_CHECKING:
+    from agent_c.models.context.interaction_context import InteractionContext
+
 
 
 class BrowserPlaywrightTools(Toolset):
@@ -23,10 +28,12 @@ class BrowserPlaywrightTools(Toolset):
     take screenshots, and automate web tasks. Your agent can navigate pages, click buttons, type in forms,
     and extract information from web pages as if it were using a real browser.
     """
+    name = "browser"
+    agent_instructions = "{{ blocks/tools/browser/agent_instructions }}"
+    required_tools = ['workspace']
 
     def __init__(self, **kwargs: Any):
-        super().__init__(name='browser', **kwargs)
-        self.section = BrowserPlaywrightSection()
+        super().__init__(**kwargs)
         self.workspace_tool: Optional[WorkspaceTools] = None
         self.sessions: Dict[str, Any] = {}  # Will hold Playwright browser sessions
         self.current_session_id: Optional[str] = None
@@ -497,7 +504,7 @@ class BrowserPlaywrightTools(Toolset):
             }
         }
     )
-    async def take_screenshot(self, **kwargs) -> str:
+    async def take_screenshot(self, context: 'InteractionContext', **kwargs) -> str:
         """
         Take a screenshot of the current page or a specific element.
         """
@@ -506,7 +513,7 @@ class BrowserPlaywrightTools(Toolset):
         full_page = kwargs.get("full_page", False)
         quality = kwargs.get("quality", 80)
         file_format = kwargs.get("file_format", "png")
-        tool_context = kwargs.get("tool_context", {})
+
         
         if not session_id or session_id not in self.sessions:
             return "ERROR: No active browser session. Initialize a browser first."
@@ -551,21 +558,12 @@ class BrowserPlaywrightTools(Toolset):
             
             with open(filepath, "wb") as f:
                 f.write(screenshot_bytes)
-            
-            # Convert the screenshot to base64 for display
-            base64_screenshot = base64.b64encode(screenshot_bytes).decode("utf-8")
-            
+
             # Get the media type
             media_type = f"image/{file_format}"
             
             # Raise a media event to display the screenshot
-            await self._raise_render_media(
-                content_type=media_type,
-                name=filename,
-                content_bytes=screenshot_bytes,
-                content=f"data:{media_type};base64,{base64_screenshot}",
-                tool_context=tool_context
-            )
+            await self._raise_render_media(content_type=media_type, name=filename, content_bytes=screenshot_bytes, context=context)
             
             result = {
                 "success": True,
