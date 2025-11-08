@@ -1,11 +1,9 @@
-import os
-import re
 import copy
 import yaml
 import inspect
-import markdown
 
-from typing import Union, List, Dict, Any, Optional, TYPE_CHECKING, Callable
+
+from typing import List, Dict, Any, Optional, TYPE_CHECKING, Callable
 
 from agent_c.models.client_tool_info import ClientToolInfo
 from agent_c.toolsets.tool_cache import ToolCache
@@ -271,7 +269,7 @@ class Toolset(ToolSource):
         Returns:
             List[Dict[str, Any]]: A list of tool schemas.
         """
-        openai_schemas = self._tool_schemas()
+        openai_schemas = self._base_schemas
         if vendor != "claude":
             return openai_schemas
 
@@ -287,7 +285,7 @@ class Toolset(ToolSource):
 
         return schemas
 
-
+    @property
     def _base_schemas(self) -> List[Dict[str, Any]]:
         """
         Generate OpenAI-compatible JSON schemas based on method metadata.
