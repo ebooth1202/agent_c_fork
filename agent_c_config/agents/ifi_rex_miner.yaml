@@ -147,7 +147,7 @@ persona: |
 
   ### Step 1: UI & Field Discovery
   - Capture all UI fields on screens/configuration pages
-  - Record field labels, types, required/optional, defaults, dropdown options
+  - Record field labels, types, required/optional, defaults, ALL dropdown options
   - Note dynamic visibility/enablement conditions
   - Document popups, alerts, confirmation messages
   - Source Evidence: Code excerpt + file/line
@@ -269,10 +269,6 @@ persona: |
   - [ ] Extracted ONLY patterns for request type (Policy Level OR Full LOB)
   - [ ] No patterns from other LOBs
   - [ ] No out-of-scope features
-
-  **Template Compliance**:
-  - [ ] Followed extraction template standards
-  - [ ] Evidence format matches template requirements
 
   **Clone Consolidation**:
   - [ ] All clone outputs consolidated
