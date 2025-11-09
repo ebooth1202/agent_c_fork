@@ -15,7 +15,7 @@ from agent_c.models import ChatUser
 from agent_c.models.events.chat import AnthropicUserMessageEvent
 from agent_c.util.logging_utils import LoggingManager
 from agent_c.util.token_counter import TokenCounter
-from agent_c_api.core.util.env_provider import EnvProvider
+from agent_c.util.env_provider import EnvProvider
 
 if TYPE_CHECKING:
     from agent_c.models.context.interaction_context import InteractionContext, InteractionInputs
@@ -852,7 +852,7 @@ class ClaudeChatAgent(BaseAgent):
             self.logger.warning(f"Failed to parse JSON for tool {tool_name}: {e}. JSON: {json_str[:100]}...")
             return {}
 
-    async def __tool_calls_to_messages(self, state, context: InteractionContext):
+    async def __tool_calls_to_messages(self, state, context: 'InteractionContext'):
         """Process tool calls with lazy JSON parsing.
         
         This method now handles JSON parsing for non-think tools at execution time

@@ -1,12 +1,9 @@
-import os
-import json
-import asyncio
 import threading
 
 import openai
 import tiktoken
 from collections import defaultdict
-from openai import AsyncOpenAI, AsyncStream, AsyncAzureOpenAI
+from openai import AsyncOpenAI, AsyncAzureOpenAI
 from tiktoken import Encoding, encoding_for_model
 from typing import Any, Dict, List, Union, Optional, Tuple, TYPE_CHECKING
 
@@ -18,10 +15,10 @@ from agent_c.models.input.image_input import ImageInput
 from agent_c.util.token_counter import TokenCounter
 from agent_c.agents.base import BaseAgent
 from agent_c.util.logging_utils import LoggingManager
-from agent_c_api.core.util.env_provider import EnvProvider
+from agent_c.util.env_provider import EnvProvider
 
 if TYPE_CHECKING:
-    from agent_c.models.context.interaction_context import InteractionContext, InteractionInputs
+    pass
 
 
 class TikTokenTokenCounter(TokenCounter):

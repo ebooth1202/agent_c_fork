@@ -4,15 +4,14 @@ import asyncio
 from asyncio import Semaphore
 
 from typing import Any, Dict, List, Optional, Callable, Awaitable, TYPE_CHECKING
-from agent_c.models.events.chat import ThoughtDeltaEvent, HistoryDeltaEvent, CompleteThoughtEvent, SystemPromptEvent, UserMessageEvent
+from agent_c.models.events.chat import ThoughtDeltaEvent, HistoryDeltaEvent, CompleteThoughtEvent, SystemPromptEvent
 from agent_c.models.events import ToolCallEvent, InteractionEvent, TextDeltaEvent, HistoryEvent, CompletionEvent, ToolSelectDeltaEvent, SystemMessageEvent, SessionEvent
 
 from agent_c.util.logging_utils import LoggingManager
 from agent_c.util.token_counter import TokenCounter
-from agent_c_api.core.util.env_provider import EnvProvider
+from agent_c.util.env_provider import EnvProvider
 
 if TYPE_CHECKING:
-    from agent_c.models.agent_config import CurrentAgentConfiguration
     from agent_c.models.context.interaction_context import InteractionContext
 
 
