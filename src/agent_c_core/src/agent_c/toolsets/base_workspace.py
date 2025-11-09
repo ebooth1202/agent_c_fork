@@ -1,15 +1,13 @@
-import asyncio
-import logging
-import os
-from typing import Optional, List, Any, Tuple, Literal, Dict
-
 import yaml
+import asyncio
+
+from typing import Optional, List, Any, Tuple, Literal, Dict
 from pydantic import Field, model_validator
-
 from yaml import FullLoader
-
 from agent_c.models import BaseModel
 from agent_c.util.logging_utils import LoggingManager
+from agent_c.util.string import JinjaLikeTemplate
+
 
 class WorkspaceDataEntry(BaseModel):
     name: Optional[str] = Field(None, description="The name of the workspace to add.")
@@ -62,7 +60,7 @@ class BaseWorkspace:
                       - 'description' (str): The description of the workspace.
                       - 'read_only' (bool): If the workspace should be read-only.
         """
-        self._block_cache: Dict[str, str] = {}
+        self._block_cache: Dict[str, JinjaLikeTemplate] = {}
         self.entry = entry
         self.name: str = self.entry.name
         self.meta_file_path: str = kwargs.get('meta_file_path', '.agent_c.meta.yaml')
@@ -270,10 +268,14 @@ class BaseWorkspace:
         """
         raise NotImplementedError
 
-    async def get_block(self, block_key: str) -> Optional[str]:
-        """Retrieve a block by name from the cache."""
-        norm_key =block_key.replace("block_", "blocks_")
-        block = self._block_cache.get(norm_key)
+    def get_cached_block(self, block_key: str) -> Optional[JinjaLikeTemplate]:
+        """Retrieve a block by name from the cache without loading."""
+        norm_key = block_key.replace("block_", "blocks_")
+        return self._block_cache.get(norm_key, None)
+
+    async def get_block(self, block_key: str) -> Optional[JinjaLikeTemplate]:
+        norm_key = block_key.replace("block_", "blocks_")
+        block = self._block_cache.get(norm_key, None)
         try:
             if not block:
                 await self.load_blocks()

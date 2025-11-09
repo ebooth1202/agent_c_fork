@@ -7,6 +7,8 @@ from typing import Type, List, Union, Dict, Any, Tuple, Optional
 from .tool_set import Toolset
 from .provider import ToolProvider
 from agent_c.util.logging_utils import LoggingManager
+from .tool import ToolDefinition
+from .tool_source import ToolSource
 
 
 class ToolChest(ToolProvider):
@@ -18,6 +20,10 @@ class ToolChest(ToolProvider):
         self.__toolsets_awaiting_init = {}
         self._tool_name_to_instance_map: Dict[str, Toolset] = {}
         self._activation_stack = []
+
+    def instantiate_source_for_user(self, user: 'ChatUser', tool_source: Union[str, ToolDefinition, Type[ToolSource]]) -> ToolSource:
+        source_class: Type[ToolSource] = self._resolve_source(tool_source)
+        return source_class(**self.tool_opts)
 
 
     @property

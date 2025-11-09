@@ -1,7 +1,8 @@
 import inspect
 import re
+from textwrap import dedent
 from typing import Callable, Dict, Any, Optional, Union, List, get_origin, get_args
-
+from .tool import ToolDefinition
 
 def parse_docstring_params(docstring: str) -> Dict[str, str]:
     """
@@ -80,26 +81,108 @@ def python_type_to_json_schema(py_type: type) -> Dict[str, Any]:
     return {"type": "string"}
 
 
-def tool(user_description: Optional[str] = None, skip_params: Optional[List[str]] = None) -> Callable:
-    """
-    A decorator that automatically generates JSON schema from function signature and docstring.
+class ToolDescriptor(ToolDefinition):
+    """Descriptor that automatically generates and prefixes tool schemas"""
 
-    Args:
-        user_description: Optional description override. If not provided, uses function docstring.
-        skip_params: List of parameter names to exclude from schema (e.g., internal context params)
+    def __init__(self, func: Callable, user_description: Optional[str], block: Optional[str],
+                 skip_params: Optional[List[str]], name_prefix: Optional[str], name_sep: Optional[str], use_prefix: Optional[bool],
+                 provider: Optional[str] = "agent_c"):
+        super().__init__(user_description=user_description, block=block, provider=provider)
+        self.func = func
+        self._user_description = user_description
+        self.block = block
+        self.skip_params = skip_params or []
+        self._name_prefix = name_prefix
+        self._name_sep = name_sep
+        self._use_prefix = use_prefix
 
-    Returns:
-        The decorated function with attached schema.
-    """
+        # Detect if we're decorating a bound method (from an instance)
+        self._is_bound_method = inspect.ismethod(func)
+        if self._is_bound_method:
+            # Extract info from bound method
+            self.tool_source = type(func.__self__)  # The class
+            self._wrapped_func = func.__func__  # The original function
+            self._is_classmethod = False
+            self._is_staticmethod = False
+        else:
+            # Detect if this is wrapping a classmethod or staticmethod
+            self._is_classmethod = isinstance(func, classmethod)
+            self._is_staticmethod = isinstance(func, staticmethod)
 
-    def decorator(func: Callable) -> Callable:
-        # Get function signature
-        sig = inspect.signature(func)
+            # Extract the actual function if wrapped
+            if self._is_classmethod or self._is_staticmethod:
+                self._wrapped_func = func.__func__
+            else:
+                self._wrapped_func = func
 
+        # Detect if the function is async
+        owner = type(func.__self__) if self._is_bound_method else None
+        self.is_async = inspect.iscoroutinefunction(self._wrapped_func)
+
+        if use_prefix != False:
+            # If use_prefix is not explicitly False, check class attribute if available
+            if owner and hasattr(owner, 'prefix_tool_names'):
+                self._use_prefix = getattr(owner, 'prefix_tool_names')
+            else:
+                self._use_prefix = True
+
+        if name_prefix is None and owner and hasattr(owner, 'name'):
+            self._name_prefix = getattr(owner, 'name')
+
+        if name_sep is None and owner and hasattr(owner, 'tool_sep'):
+            self._name_sep = getattr(owner, 'tool_sep')
+
+        if self._use_prefix:
+            # Build initial schema for bare function usage (no prefix)
+            prefix = f"{name_prefix}{name_sep}" if name_prefix and name_sep else ""
+            tool_name = f"{prefix}{self._wrapped_func.__name__}"
+            self.name = tool_name
+        else:
+            tool_name = self._wrapped_func.__name__
+            self.name = tool_name
+
+        self.schemas, self.user_description = self._build_schema(tool_name)
+
+    def __set_name__(self, owner, name):
+        """Called when descriptor is assigned to a class - rebuilds with class prefix"""
+        # Set the tool_source to the owner class (unless already set from bound method)
+        if not self._is_bound_method:
+            self.tool_source = owner
+
+        if owner.name is None:
+            from agent_c.util.string import to_snake_case
+            computed_name = to_snake_case(owner.__name__, remove_suffixes=["tools", "toolset", "source", "tool"])
+        else:
+            computed_name = owner.name
+
+        use_prefix = self._use_prefix if self._use_prefix is not None else getattr(owner, 'prefix_tool_names', True)
+        if use_prefix:
+            class_name = self._name_prefix if self._name_prefix else computed_name
+            tool_sep = self._name_sep if self._name_sep else getattr(owner, 'tool_sep', '')
+
+            prefix = f"{class_name}{tool_sep}" if class_name else ""
+            tool_name = f"{prefix}{self._wrapped_func.__name__}"
+            self.name = tool_name
+        else:
+            tool_name = self._wrapped_func.__name__
+            self.name = tool_name
+
+        self.schemas, self.user_description = self._build_schema(tool_name)
+
+    def _build_schema(self, tool_name: str):
+        """Build the tool schema from function signature and docstring"""
+        # Use the unwrapped function for inspection
+        sig = inspect.signature(self._wrapped_func)
+
+        # Detect if 'context' parameter is present
+        param_names = list(sig.parameters.keys())
+        self.requires_context = 'context' in param_names
+        self.requires_tool_call_id = 'tool_call_id' in param_names
         # Always extract description from docstring for JSON schema
         schema_description = None
-        docstring = inspect.getdoc(func)
+        docstring = inspect.getdoc(self._wrapped_func)
         if docstring:
+            docstring = dedent(docstring)
             # Get everything before "Args:" or use first paragraph
             desc_match = re.search(r'^(.*?)(?:\n\s*\n|Args:|Parameters:|\Z)', docstring, re.DOTALL)
             if desc_match:
@@ -108,23 +191,30 @@ def tool(user_description: Optional[str] = None, skip_params: Optional[List[str]
                 schema_description = docstring.strip()
 
         # Use schema description as fallback for user description
-        if user_description is None:
+        if self._user_description is None:
             final_user_description = schema_description
         else:
-            final_user_description = user_description
+            final_user_description = self._user_description
 
         # Fallback if no docstring found
         if schema_description is None:
-            schema_description = f"Function {func.__name__}"
+            schema_description = f"{tool_name} Tool"
+
+        self.description = schema_description
 
         # Parse parameter descriptions from docstring
         param_descriptions = parse_docstring_params(docstring or "")
 
         # Set default parameters to skip (internal framework params)
-        params_to_skip = ['self', 'tool_context', 'context', '_']
+        # For classmethods, skip 'cls'; for staticmethods, skip nothing extra
+        if self._is_classmethod:
+            params_to_skip = ['cls', 'context', 'tool_call_id']
+        elif self._is_staticmethod:
+            params_to_skip = ['context', 'tool_call_id']
+        else:
+            params_to_skip = ['self', 'context', 'tool_call_id']
 
-        if skip_params is not None:
-            params_to_skip.extend(skip_params)
+        params_to_skip.extend(self.skip_params)
 
         # Build parameters schema
         properties = {}
@@ -132,7 +222,7 @@ def tool(user_description: Optional[str] = None, skip_params: Optional[List[str]
 
         for param_name, param in sig.parameters.items():
             # Skip internal parameters
-            if param_name in params_to_skip:
+            if param_name in params_to_skip or param_name.startswith('_'):
                 continue
 
             # Get type information
@@ -149,14 +239,7 @@ def tool(user_description: Optional[str] = None, skip_params: Optional[List[str]
             if param.default == inspect.Parameter.empty:
                 required.append(param_name)
 
-        # Build the complete schema
-        schema = {
-            "type": "function",
-            "function": {
-                "name": func.__name__,
-                "description": schema_description
-            }
-        }
+        parameters: Optional[Dict[str, Any]] = None
 
         if properties:
             parameters = {
@@ -165,62 +248,96 @@ def tool(user_description: Optional[str] = None, skip_params: Optional[List[str]
             }
             if required:
                 parameters["required"] = required
-            schema["function"]["parameters"] = parameters
 
-        # Attach schema and user description to function
-        func.schema = schema
-        func.user_description = final_user_description
+        claude_schema = {
+            "name": tool_name,
+            "description": schema_description,
+        }
 
-        return func
+        if parameters:
+            claude_schema["input_schema"] = parameters
+
+        # Build the complete schema
+        openai_schema = {
+            "type": "function",
+            "function": {
+                "name": tool_name,
+                "description": schema_description
+            }
+        }
+
+        if parameters:
+            openai_schema["function"]["parameters"] = parameters
+
+        schema = {
+            "openai": openai_schema,
+            "claude": claude_schema
+        }
+
+        return schema, final_user_description
+
+    def __get__(self, instance, owner):
+        """Make it callable like a normal method, classmethod, or staticmethod"""
+        # If this was created from a bound method, return the original func bound to that instance
+        if self._is_bound_method:
+            return self.func  # Return the original bound method
+
+        if instance is None:
+            # Accessing from the class
+            if self._is_classmethod:
+                # Return a bound method with the class
+                return self._wrapped_func.__get__(None, owner)
+            elif self._is_staticmethod:
+                # Return the unwrapped function
+                return self._wrapped_func
+            else:
+                # Return descriptor for schema access
+                return self
+
+        # Accessing from an instance
+        if self._is_classmethod:
+            # Classmethods get the class, not the instance
+            return self._wrapped_func.__get__(None, owner)
+        elif self._is_staticmethod:
+            # Staticmethods get neither
+            return self._wrapped_func
+        else:
+            # Regular methods get bound to the instance
+            return self._wrapped_func.__get__(instance, owner)
+
+    def __call__(self, *args, **kwargs):
+        """Allow calling as a bare function or bound method"""
+        if self._is_bound_method:
+            return self.func(*args, **kwargs)
+        return self._wrapped_func(*args, **kwargs)
+
+def tool(
+        user_description: Optional[str] = None,
+        block: Optional[str] = None,
+        skip_params: Optional[List[str]] = None,
+        name_prefix: Optional[str] = None,
+        name_sep: Optional[str] = None,
+        use_prefix: Optional[bool] = None,
+) -> Callable:
+    """
+    A decorator that automatically generates JSON schema from function signature and docstring.
+
+    When used on class methods, automatically prefixes tool name with parent class's
+    name and tool_sep attributes (unless overridden).
+
+    Args:
+        user_description: Optional description override. If not provided, uses function docstring.
+        block: Optional block identifier
+        skip_params: List of parameter names to exclude from schema (e.g., internal context params)
+        name_prefix: Optional explicit name prefix (overrides class 'name' attribute)
+        name_sep: Optional explicit separator (overrides class 'tool_sep' attribute)
+        use_prefix: Optional flag to force prefixing (overrides class 'prefix_tool_names' attribute)
+
+    Returns:
+        The decorated function with attached schema.
+    """
+
+    def decorator(func: Callable) -> ToolDescriptor:
+        return ToolDescriptor(func, user_description, block, skip_params, name_prefix, name_sep, use_prefix)
 
     return decorator
-
-
-
-# Example usage:
-if __name__ == "__main__":
-
-    @tool(user_description="List the keys in a section of the metadata for a workspace using a UNC style path")
-    async def get_meta_keys(tool_context: Dict[str, Any], path: str, max_tokens: int = 20000) -> str:
-        """
-        List the keys in a section of the metadata for a workspace using a UNC style path.
-        This tool will allow you gain insight into the structure of the metadata without consuming too many tokens.
-
-        Args:
-            path: UNC style path in the form of //[workspace]/meta/toplevel/subkey1/subkey2
-            max_tokens: Maximum size in tokens for the response. Default is 20k.
-
-        Returns:
-            str: The value for the specified key as a YAML formatted string or an error message.
-        """
-        # Your implementation here - context is available but not in schema
-        pass
-
-
-    # Or even simpler - auto-infer everything:
-    @tool
-    async def search_files(tool_context: Dict[str, Any], query: str, file_type: Optional[str] = None, limit: int = 10) -> str:
-        """
-        Search for files in the workspace based on query.
-
-        Args:
-            query: The search query string
-            file_type: Optional file type filter (e.g., 'pdf', 'txt')
-            limit: Maximum number of results to return
-
-        Returns:
-            List of matching file paths as JSON string
-        """
-        pass
-
-
-    # Print the generated schemas to show context is excluded
-    import json
-
-    print("get_meta_keys schema (context excluded):")
-    print(json.dumps(get_meta_keys.schema, indent=2))
-    print(f"User description: {get_meta_keys.user_description}")
-
-    print("\nsearch_files schema (context excluded):")
-    print(json.dumps(search_files.schema, indent=2))
-    print(f"User description: {search_files.user_description}")

@@ -10,12 +10,12 @@ from agent_c.toolsets.tool_cache import ToolCache
 from agent_c.models.context.base import BaseContext
 from agent_c.util.logging_utils import LoggingManager
 from agent_c.models.events import RenderMediaEvent, BaseEvent
-from agent_c_api.core.util.env_provider import EnvProvider
+
 
 from .tool_source import ToolSource
 from .provider import ToolProvider
-from .tool_decorator import tool # noqa
-from ..util import to_snake_case
+from .tool_decorator import tool, ToolDescriptor  # noqa
+from agent_c.util import to_snake_case
 
 from agent_c.util.registries.tool_source import ToolSourceRegistry
 
@@ -26,6 +26,7 @@ class Toolset(ToolSource):
     tool_sep: str = "_"
     tool_dependencies: Dict[str, List[str]] = {}
     client_tool_registry: List[ClientToolInfo] = None
+    provider: str = "agent_c"
 
     # Subclasses can define these
     use_prefix: bool = True
@@ -50,7 +51,6 @@ class Toolset(ToolSource):
         return None
 
     def __init__(self,
-                 env_loader: EnvProvider,
                  agent_c_config_path: str,
                  tool_provider: ToolProvider,
                  tool_cache: ToolCache,
@@ -65,7 +65,7 @@ class Toolset(ToolSource):
 
         """
         self.logger = LoggingManager(self.__class__.__name__).get_logger()
-        self.env_loader: EnvProvider = env_loader
+
         self.send_to_all_user_sessions_proc: Optional[Callable] = send_to_all_user_sessions_proc
         self.agent_c_config_path: str = agent_c_config_path
         self._schemas: list[Dict[str, Any]] = []
@@ -262,6 +262,8 @@ class Toolset(ToolSource):
 
         return True
 
+
+
     def tool_schemas(self, vendor: str) -> List[Dict[str, Any]]:
         """
         Returns the tool schemas for the Toolset, in vendor format
@@ -285,32 +287,7 @@ class Toolset(ToolSource):
 
         return schemas
 
-    @property
-    def _base_schemas(self) -> List[Dict[str, Any]]:
-        """
-        Generate OpenAI-compatible JSON schemas based on method metadata.
 
-        Returns:
-            List[Dict[str, Any]]: A list of JSON schemas for the registered methods in the Toolset.
-        """
-        if len(self._schemas) > 0:
-            return self._schemas
-
-        for name in dir(self):
-            if name.startswith('_') or name == 'tool_schemas':
-                continue
-            try:
-                attr = getattr(self, name)
-                if inspect.ismethod(attr) and hasattr(attr, 'schema'):
-                    schema = copy.deepcopy(attr.schema)
-                    if self.use_prefix:
-                        schema['function']['name'] = f"{self.prefix}{schema['function']['name']}"
-                    self._schemas.append(schema)
-            except (AttributeError, RecursionError):
-                # Skip attributes that cause issues
-                continue
-
-        return self._schemas
 
     @classmethod
     def get_tool_schemas(cls) -> List[Dict[str, Any]]:
