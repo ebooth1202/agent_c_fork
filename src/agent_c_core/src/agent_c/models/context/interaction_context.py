@@ -2,8 +2,9 @@ import os
 import threading
 
 from pydantic import Field, model_validator
-from typing import List, Optional, Dict, Any, Callable, Awaitable
+from typing import List, Optional, Dict, Any, Callable, Awaitable, TYPE_CHECKING, Union
 
+from agent_c.config import ModelConfigurationLoader
 from agent_c.models import ChatUser
 from agent_c.models.agent_config import CurrentAgentConfiguration
 from agent_c.models.events import BaseEvent
@@ -12,15 +13,21 @@ from agent_c.models.context.interaction_inputs import InteractionInputs
 from agent_c.models.chat_history.chat_session import ChatSession, MnemonicSlugs
 from agent_c.agents.base import BaseAgent
 from agent_c.prompting import PromptBuilder
-from agent_c.toolsets import ToolCollection
+from agent_c.toolsets import ToolCollection, ToolCache
 
 from agent_c.toolsets.provider import ToolProvider
 from agent_c.prompting.prompt_section import PromptSection
 from agent_c.util.block_loader_interface import BlockLoader
 from agent_c.util.notifier import UserNotifier
 from agent_c.util.string import platform_timestamp
-from agent_c_api.core.util.env_provider import EnvProvider
+from agent_c.util.env_provider import EnvProvider
 from agent_c.util.nested_access import HasProxy
+
+if TYPE_CHECKING:
+    from agent_c.config.agent_config_loader import AgentConfigLoader
+    from agent_c.chat.session_manager import ChatSessionManager
+    from agent_c.util.string import JinjaLikeTemplate
+
 
 
 class InteractionContext(BaseContext):
@@ -35,7 +42,7 @@ class InteractionContext(BaseContext):
     chat_user: ChatUser = Field(..., description="The user associated with the interaction. ")
     inputs: InteractionInputs = Field(..., description="The inputs for the interaction. ")
     agent_runtime: BaseAgent = Field(..., description="The agent runtime to use for the interaction")
-    tool_provider: ToolProvider = Field(..., description="The tool chest to use for the interaction")
+    tool_providers: Dict[str, ToolProvider] = Field(..., description="The tool chest to use for the interaction")
     client_wants_cancel: threading.Event = Field(default_factory=threading.Event,
                                                  description="An event that is set when the client wants to cancel the interaction. T"
                                                              "his is used to signal the agent to stop processing.")
@@ -45,8 +52,7 @@ class InteractionContext(BaseContext):
         description="A callback function that is called when a streaming event occurs. This is used to handle streaming events from the agent."
     )
 
-    sections: List['PromptSection'] = Field(default_factory=list, description="The prompt sections used in the interaction. "
-                                                                             "This is used to build the prompt for the interaction.")
+    sections: List[Union[str, 'PromptSection', 'JinjaLikeTemplate' ]] = Field(default_factory=list, description="The prompt sections used in the interaction.")
 
     parent_context: Optional['InteractionContext'] = Field(None, description="The parent context of this interaction. "
                                                                              "This is used to link interactions together in a hierarchy.")
@@ -56,6 +62,10 @@ class InteractionContext(BaseContext):
     block_loader: BlockLoader = Field(..., description="The block loader to use for loading instruction blocks.")
     notifier: UserNotifier = Field(..., description="The notifier to use for sending messages to the user.")
     env_loader: EnvProvider = Field(..., description="The environment provider to use for loading environment variables.")
+    tool_cache: ToolCache = Field(..., description="The cache for tools to use for storing data.")
+    agent_config_loader: 'AgentConfigLoader' = Field(..., description="The agent configuration loader to use for loading agent configurations.")
+    model_config_loader: 'ModelConfigurationLoader' = Field(..., description="The model configuration loader to use for loading model configurations.")
+    chat_session_manager: 'ChatSessionManager' = Field(..., description="The chat session manager to use for managing chat sessions.")
 
     _tool_collection: Optional[ToolCollection] = None
     _prompt_builder: Optional[PromptBuilder] = None
