@@ -1,95 +1,97 @@
 from typing import List, Dict, Any, Optional, Callable, Union
 
+from .tool import CallableTool
 from .tool_source import ToolSource
 from .provider import ToolProvider
 from ..util.nested_access import HasProxy
-from ..util.registries.tool_source import ToolSourceRegistry
+from ..util.registries.tool_defs import CallableToolRegistry
+
 
 
 class ToolCollection:
     """
     Provides an interface to a subset of tools from a ToolProvider.
     """
-    def __init__(self, toolsets: List[str], tool_provider: ToolProvider, schema_filter_fn: Optional[Callable]):
-        self.toolsets = toolsets
-        self.tool_provider = tool_provider
-        self.instances = tool_provider.get_tool_instances(toolsets)
-        self.schema_filter_fn = schema_filter_fn
+    def __init__(self, tool_source_list: List[str], tool_provider: ToolProvider, user: 'ChatUser', tool_filter_fn: Optional[Callable]):
+        self.tool_source_list: List[str] = tool_source_list
+        self.tool_source_instances: List[ToolSource] = []
+        self.tools: List[CallableTool] = []
+        self.tool_provider: ToolProvider = tool_provider
+        self.tool_filter_fn: Callable = tool_filter_fn
         self.has_tool = HasProxy(self, yes="{name}_q", no="no_tool_{name}")
+        self.user = user
+        self._lookup_tools()
 
-    async def ensure_initialized(self, tool_opts: Optional[Dict[str, any]] = None):
-        await self.tool_provider.instantiate_tools(self.toolsets, tool_opts)
-        self.instances = self.tool_provider.get_tool_instances(self.toolsets)
+    def _lookup_tools(self):
+        self.tool_source_instances = CallableToolRegistry.instantiate_source(self.tool_source_list, self.user)
+        self.tools = CallableToolRegistry.get_or_instantiate_for_source(self.tool_source_list, self.user)
+        if self.tool_filter_fn:
+            self.tools = self.tool_filter_fn(self.tools)
 
-    def have_missing_tools(self) -> bool:
-        return len(self.instances) < len(self.toolsets)
+
+    def refresh_tools(self):
+        self._lookup_tools()
+
+    def have_missing_sources(self) -> bool:
+        return len(self.tool_source_instances) < len(self.tool_source_list)
 
     def missing(self) -> List[str]:
-        if not self.have_missing_tools():
+        if not self.have_missing_sources():
             return []
 
-        active_names = [instance.__class__.__name__ for instance in self.instances]
-        return [name for name in self.toolsets if name not in active_names]
+        active_names = [instance.__class__.__name__ for instance in self.tool_source_instances]
+        return [name for name in self.tool_source_list if name not in active_names]
 
     def get_instance(self, toolset_name: str) -> Optional[ToolSource]:
-        for instance in self.instances:
+        for instance in self.tool_source_instances:
             if instance.__class__.__name__ == toolset_name:
                 return instance
 
         return None
 
     def tool_schemas(self, vendor: str) -> List[Dict[str, Any]]:
-        schemas = []
-        for instance in self.instances:
-            schemas.extend(instance.tool_schemas(vendor))
-
-        if self.schema_filter_fn:
-            return self.schema_filter_fn(schemas)
-
-        return schemas
+        return [tool.schemas[vendor] for tool in self.tools]
 
     def equipped(self) -> List[str]:
-        return [instance.name for instance in self.instances]
+        return [instance.name for instance in self.tool_source_instances]
 
     @property
     def tool_sections(self) -> List:
-        return [toolset.agent_instructions for toolset in self.instances if toolset.agent_instructions is not None]
+        return [toolset.agent_instructions for toolset in self.t if toolset.agent_instructions is not None]
 
-    async def call_tools(self, tool_calls: List[dict], context, format_type: str) -> List[Dict[str, Any]]:
-        return await self.tool_provider.call_tools(tool_calls, context, format_type)
-
-    async def equip_toolset(self, toolset_name: str) -> bool:
-        if toolset_name in self.toolsets:
-            return True
-
-        tool_class = ToolSourceRegistry.get_provider_class(toolset_name)
-        if not tool_class:
-            return False
-
-        self.toolsets.append(toolset_name)
+    def equip_tool_source(self, toolset_name: str) -> bool:
+        for instance in self.tool_source_instances:
+            if toolset_name == instance.name or toolset_name == instance.__class__.__name__:
+                return True
         try:
-            await self.ensure_initialized()
+            toolset_instance = CallableToolRegistry.instantiate_source(toolset_name, self.user)
         except Exception:
             return False
+
+        self.tool_source_list.append(toolset_name)
+        self.tool_source_instances.append(toolset_instance)
         return True
 
-    async def did_equip_toolset(self, toolset_name: str) -> str:
-        equipped = await self.equip_toolset(toolset_name)
+    def did_equip_tool_source(self, toolset_name: str) -> str:
+        equipped = self.equip_tool_source(toolset_name)
         if not equipped:
             return f"did_not_equip_{toolset_name}"
 
         return f"equipped_{toolset_name}"
 
-    async def remove_toolset(self, toolset_name: str) -> bool:
-        if toolset_name not in self.toolsets:
+    def remove_tool_source(self, toolset_name: str):
+        if toolset_name not in self.tool_source_list:
             return True
 
-        self.toolsets.remove(toolset_name)
-        await self.ensure_initialized()
+        self.tool_source_list.remove(toolset_name)
+        for instance in self.tool_source_instances:
+            if toolset_name == instance.name or toolset_name == instance.__class__.__name__:
+                self.tool_source_instances.remove(instance)
+                break
         return True
 
-    async def did_remove_toolset(self, toolset_name: str) -> str:
-        removed = await self.remove_toolset(toolset_name)
+    def did_remove_tool_source(self, toolset_name: str) -> str:
+        removed = self.remove_tool_source(toolset_name)
         if not removed:
             return f"did_not_remove_{toolset_name}"
 
