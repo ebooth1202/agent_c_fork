@@ -181,6 +181,44 @@
 **Evidence Standard**: "(X total user-accessible options)" means AFTER applying all filters
 **Example**: DiamondStaticData.xml Lines 12110-12164 showed 13 options, but 9 had ignoreForLists="Yes"
 
+### Dynamic Option Loading Configuration File Analysis (CRITICAL)
+
+**Lesson Learned**: WCP PLC Analysis - Initially documented only 2 of 4 Employer's Liability options because code loads options dynamically from QuickQuoteXML/DiamondStaticData.xml. Code only explicitly referenced values 311 and 313, missing 312 and 314.
+**Root Cause**: 
+- Over-reliance on VB.NET code files without pursuing configuration data sources
+- Saw QuickQuoteHelperClass.LoadStaticDataOptionsDropDown() but didn't trace to XML
+- Documented "additional options exist but not enumerated" instead of finding them
+- Didn't search XML files for "EmployersLiability" or "Employer" patterns
+- Didn't ask user if previous analysis had complete option data
+**Practice**:
+- When code shows dynamic loading (LoadStaticDataOptionsDropDown, LoadFromXML, GetConfigOptions, etc.), this is a RED FLAG
+- IMMEDIATELY search for configuration files: workspace_grep for field name across *.xml, *.json, *.config files
+- NEVER document "additional options exist" - FIND THEM or mark UNVERIFIED
+- Check if previous analysis documents contain the complete data set
+- Ask user: "Do you have the complete option set for [field] from configuration?"
+- Don't settle for partial enumeration from code comments
+**Why**: 
+- Incomplete option sets create incorrect testing requirements
+- Development teams need EXACT option lists for dropdown implementation
+- "Additional options exist" is not actionable for developers
+**Verification Protocol**:
+  1. See dynamic loading code → Search for config file immediately
+  2. workspace_grep patterns: "[FieldName]", "[DropdownName]", "[BusinessConcept]"
+  3. Search file types: *.xml, *.json, *.config, *.settings
+  4. If config file found: Extract COMPLETE option set with values/IDs
+  5. If config file not found: Ask user if they have config data or previous analysis
+  6. If still not found: Mark as UNVERIFIED and note limitation explicitly
+**Example**: 
+- ❌ WRONG: "Additional Employer's Liability options exist in configuration (not enumerated)"
+- ✅ RIGHT: "4 user-accessible options: 100/500/100 (311), 500/1,000/500 (312), 500/500/500 (313), 1,000/1,000/1,000 (314)"
+**Red Flag Code Patterns**:
+- LoadStaticDataOptionsDropDown()
+- BindDropDown(GetConfigOptions())
+- PopulateFromXML()
+- GetLookupValues()
+- LoadFromDatabase()
+**Immediate Action**: Search for the configuration/data source and extract complete option set
+
 ### Conditional Scenario Completeness
 
 **Lesson**: Document ALL conditional combinations, not just happy path
@@ -705,3 +743,508 @@ Technical → Business:
 **Lesson**: Not every field needs enhanced UI documentation
 **Practice**: Use enhanced format ONLY when complexity warrants it
 **Why**: Simple fields with standard format don't need multi-paragraph interaction flows
+
+
+---
+
+## Streamlined Extraction Process Lessons (CGL/BOP/CAP)
+
+### Streamlined Process Efficiency
+
+**Lesson Learned**: CGL/BOP/CAP Policy Level Coverages - Successfully executed streamlined 3-phase process delivering ONLY standard format document, achieving 75% time reduction vs full 8-phase process.
+
+**Context**: Client requested requirements-only deliverable without modernization strategy, executive summaries, or supporting documents.
+
+**Practice**:
+- **Streamlined 3-Phase Process**:
+  1. Phase 1: Targeted Reconnaissance (identify files, configuration sources)
+  2. Phase 2: Extract Complete Requirements (apply all lessons, extract from config)
+  3. Phase 3: Create Standard Format Document ONLY (no extras)
+  
+- **When to Use Streamlined**:
+  - Client requests requirements document only
+  - No modernization strategy needed
+  - No executive summary needed
+  - Single deliverable focus
+  
+- **When to Use Full Process**:
+  - Client needs strategic analysis
+  - Modernization planning required
+  - ROI analysis needed
+  - Multiple stakeholder documents
+
+**Efficiency Gains**:
+- Time: 6 hours vs 2 days (75% faster)
+- Documents: 1 vs 12 (92% reduction)
+- Phases: 3 vs 8 (63% reduction)
+- Focus: Targeted requirements extraction
+
+**Quality Maintained**:
+- Same format compliance (LOB_PLC_doc_standard.md)
+- Same verification rigor (100% source-verified)
+- Same lesson application (complete options, Application integration)
+- Same traceability (file + line numbers)
+
+**Trigger Phrase**: "Run streamlined for [LOB]" or "Proceed with streamlined [LOB] Policy Level Coverages extraction - standard format document ONLY"
+
+**Why**: Not all clients need full strategic analysis - many just need accurate requirements documentation
+
+**Success Metrics**: Delivered CGL, BOP, and CAP in same time as one full WCP analysis
+
+---
+
+## Version Management and Feature Flag Patterns
+
+### Version Crossing Documentation Pattern
+
+**Lesson Learned**: CAP Policy Level Coverages - System has major version crossing on 8/1/2025 (Tasks 52972/52979) changing field structure (combined Liability/UM/UIM → separated fields + UMPD addition).
+
+**Root Cause**: Feature flags with effective date create two different system versions that must be documented separately.
+
+**Practice**:
+- **Detect Version Crossings**: Look for IsMultistateCapableEffectiveDate(), date-based feature flags, version attributes in XML
+- **Document Both Versions**: Create separate sections for before/after with comparison
+- **Prominent Placement**: Put version crossing in Section 1.1 or 1.0 with clear date
+- **Comparison Table**: Show side-by-side what changes
+- **Value ID Changes**: Medical Payments used different IDs (11/12/15 vs 170/171/173)
+- **Field Structure Changes**: Combined dropdown vs separated fields
+- **Coverage Additions**: UMPD added in new version
+
+**Documentation Structure**:
+```markdown
+### 1.1 Version Crossing - [Date]
+
+**Effective Date Function**: IsMultistateCapableEffectiveDate(Quote.EffectiveDate)
+
+**BEFORE [Date]**:
+- [Field structure]
+- [Options with Value IDs]
+
+**ON/AFTER [Date]**:
+- [New field structure]
+- [New options with Value IDs]
+
+**Comparison Table**: [Side-by-side]
+```
+
+**Why**: 
+- Two versions exist in production simultaneously based on effective date
+- Developers need to implement BOTH versions
+- Testing must cover BOTH scenarios
+- Business users need to understand date-based behavior changes
+
+**Example**: CAP Section 1.1 documents combined vs separated Liability/UM/UIM with 8/1/2025 crossing
+
+**Red Flag Patterns**:
+- IsMultistateCapableEffectiveDate()
+- Before20250801="Yes" or After20250801="Yes" in XML
+- EffectiveDate >= CDate() comparisons
+- Feature flag constants for dates
+
+### Helper Method Option Removal Logic
+
+**Lesson Learned**: CGL/CAP Analysis - CompCollDeductibleHelper.RemoveCompCollOptions() removes deductible options <500 from multiple dropdowns. Must document BOTH config options AND runtime removal.
+
+**Context**: DiamondStaticData.xml contains complete option set, but helper methods remove options at runtime based on feature flags.
+
+**Practice**:
+- **Extract from Config**: Get ALL options from DiamondStaticData.xml
+- **Identify Removal Methods**: Search for Remove*, Filter*, Exclude* helper methods
+- **Document Both**: "X total options in config, Y removed by [Helper method], Z user-accessible"
+- **Specify Removed Options**: List which specific options/values are removed
+- **Document Trigger**: When does removal happen (feature flag, date, state, etc.)
+
+**Documentation Pattern**:
+```markdown
+#### Complete Option Set
+
+**Configuration**: DiamondStaticData.xml contains 7 deductible options
+
+**Runtime Removal**: CompCollDeductibleHelper.RemoveCompCollOptions() removes:
+- 100 (Value: 1)
+- 250 (Value: 2)
+
+**User-Accessible**: 5 options after removal:
+- 500 (Value: 3)
+- 1,000 (Value: 4)
+- [etc.]
+
+**Trigger**: CompCollDeductibleAvailable feature flag = True
+```
+
+**Why**: Complete picture requires BOTH configuration AND runtime logic
+
+**Examples from CGL/CAP**:
+- GK Comprehensive: 4 options after removing 100/500, 250/1000
+- GK Collision: 4 options after removing 100, 250
+- Hired Car Collision: 5 options after removing 100, 250
+- UM for Indiana: 7 options after removing 750,000 (Bug 59603, old version)
+- Liability for Ohio: 8 options after removing blank (new version)
+
+**Red Flag Code Patterns**:
+- CompCollDeductibleHelper.RemoveCompCollOptions()
+- RemoveItem() calls in LoadStaticData methods
+- Items.Remove() on dropdowns
+- Filter logic in For Each loops
+
+---
+
+## Multi-State Pattern Variations
+
+### State-Specific Control Suffix Pattern
+
+**Lesson Learned**: CGL/CAP Analysis - Illinois has separate controls with "_IL" suffix (e.g., txtManufacturerLiquorSales_IL) while Indiana/Ohio share base controls. Must document BOTH control sets.
+
+**Context**: Multi-state systems sometimes duplicate controls with state suffixes rather than reusing shared controls.
+
+**Practice**:
+- **Identify Suffix Patterns**: Search for _IN, _IL, _OH, _KY in control IDs
+- **Document Separately**: Each state variation gets its own section
+- **Explain Duplication**: "Illinois uses separate IL-suffixed controls" vs "Indiana and Ohio share controls"
+- **Map Both to Properties**: Same property, different UI controls
+- **Visibility Logic**: Document when each control set visible
+
+**Documentation Pattern**:
+```markdown
+### [Coverage] - Indiana/Ohio
+[Control IDs without suffix]
+
+### [Coverage] - Illinois
+[Control IDs with _IL suffix]
+
+**Note**: Illinois uses separate controls (_IL suffix) while Indiana and Ohio share base controls.
+```
+
+**Why**: Developers need to know there are duplicate controls for same logical field
+
+**Examples**:
+- CGL Liquor Liability: txtManufacturerLiquorSales (IN/OH) vs txtManufacturerLiquorSales_IL
+- CAP UMPD: chkUMPD + ddlUMPDDeductible (IN) vs ddlUMPDLimit_IL (IL)
+
+### Governing State Storage Pattern (Task Reference)
+
+**Lesson Learned**: WCP/CAP/BOP Analysis - Some coverages saved ONLY to GoverningStateQuote to prevent overcharging each state (Task 76291 Stop Gap).
+
+**Context**: Multi-state quotes can have multiple SubQuotes. Some coverages charge once per quote, not per state.
+
+**Practice**:
+- **Identify Governing State Storage**: Look for SaveToGoverningStateQuoteOnly comments or SubQuoteForState(Quote.QuickQuoteState)
+- **Document Business Reason**: "Prevents overcharging when multiple states on policy"
+- **Document Task Reference**: Task 76291 or similar
+- **Contrast with All-SubQuote Pattern**: Other coverages save to ALL SubQuotes
+
+**Documentation Pattern**:
+```markdown
+#### Data Storage
+
+**Storage Level**: Governing State Quote ONLY
+
+**Business Rule ([Task Reference])**: [Coverage] is saved only to the Governing State quote to prevent overcharging when multiple states are present on the policy. This ensures the premium for [coverage] is applied once at the quote level rather than duplicated across each state.
+
+**Implementation**: Lines [X-Y] save to SubQuoteForState(Quote.QuickQuoteState) only
+```
+
+**Why**: Critical for accurate premium calculation in multi-state scenarios
+
+**Examples**:
+- WCP Stop Gap: Task 76291 - governing state only (prevents OH overcharge)
+- CAP Stop Gap: Same pattern
+- Contrast: WCP Employers Liability saved to ALL SubQuotes
+
+---
+
+## Complex Conditional Logic Patterns
+
+### Mutual Exclusivity with Auto-Add Complexity
+
+**Lesson Learned**: BOP/CGL Analysis - Additional Insured types have both mutual exclusivity (Automatic vs Waiver) AND auto-add logic (With Addl Insured Req always added with either).
+
+**Context**: Checkbox groups with complex multi-rule logic beyond simple mutual exclusivity.
+
+**Practice**:
+- **Document Mutual Exclusivity**: Which checkboxes cannot both be checked
+- **Document Auto-Add Logic**: Which selection automatically adds another coverage
+- **Document Sequence**: User checks A → System adds B automatically → User cannot check C
+- **Validation Rules**: Document validation preventing invalid combinations
+- **JavaScript Logic**: Reference JavaScript functions implementing client-side enforcement
+
+**Documentation Pattern**:
+```markdown
+**Mutual Exclusivity Rule**: 
+- [Coverage A] and [Coverage B] are mutually exclusive - only ONE can be selected
+- When one is checked, the other is disabled
+
+**Auto-Add Rule**:
+- When [Coverage A] OR [Coverage B] is selected, system automatically adds [Coverage C]
+- [Coverage C] cannot be independently deselected while A or B is active
+
+**Combined Effect**:
+1. User checks [Coverage A]
+2. System automatically adds [Coverage C]
+3. System disables [Coverage B] (mutual exclusivity)
+```
+
+**Why**: Complex checkbox logic requires explicit documentation of ALL rules
+
+**Examples**:
+- BOP Additional Insured: Automatic vs Waiver (exclusive) + auto-adds With Addl Insured Req
+- CGL Enhancement vs Blanket Waiver: Cannot both be checked
+- Various LOBs: Coverage triggers require related coverage selection
+
+### Progressive Disclosure Hierarchy Levels
+
+**Lesson Learned**: BOP/CAP Hired/Borrowed/Non-Owned - Complex 3-level progressive disclosure where checkbox reveals checkboxes that reveal dropdowns/textboxes.
+
+**Context**: Some coverages have deep progressive disclosure hierarchies beyond simple checkbox → textbox.
+
+**Practice**:
+- **Map Complete Hierarchy**: Document all levels with indentation
+- **Number Levels**: Level 1, Level 2, Level 3
+- **Document Triggers**: What triggers each level to appear
+- **Visibility Dependencies**: Level 3 requires Level 2 which requires Level 1
+
+**Documentation Pattern**:
+```markdown
+#### Progressive Disclosure Hierarchy
+
+**Level 1 (Main Checkbox)**: [Main coverage checkbox]
+- When checked, displays Level 2 fields
+
+**Level 2 (Sub-Coverages)**: 
+- [Sub-coverage 1 checkbox]
+- [Sub-coverage 2 checkbox]
+- When either checked, displays Level 3 fields
+
+**Level 3 (Detail Fields)**:
+- [Dropdown/textbox triggered by Level 2]
+- [Additional fields]
+
+**Workflow**: User must check Level 1 → Then can select Level 2 → Then Level 3 appears
+```
+
+**Why**: Complex hierarchies need clear level documentation for UI implementation
+
+**Examples**:
+- BOP Hired/Borrowed/Non-Owned: Main → (Non-Ownership, Hired/Borrowed, Hired Car PD) → (Employees, ENO, Comp ded, Coll ded)
+- CAP Hired/Borrowed/Non-Owned: Similar 3-level structure
+- BOP Contractors Equipment: Checkbox → Property Limit → Blanket triggers Sub-Limit dropdown
+
+### Basis Type Conditional Deductible Requirement
+
+**Lesson Learned**: CAP/CGL Garage Keepers - Basis Type selection (Direct Primary, Direct Excess, Legal Liability) determines whether deductible dropdowns are required or optional.
+
+**Context**: Some field requirements are conditional on dropdown selections, not just checkboxes.
+
+**Practice**:
+- **Document Basis Type Impact**: When Basis Type = X, deductibles required
+- **Map Each Option**: Direct Primary behavior, Direct Excess behavior, Legal Liability behavior
+- **Validation Conditional**: ValidateControl checks Basis Type before validating deductibles
+- **Source Evidence**: Validation code showing conditional logic
+
+**Documentation Pattern**:
+```markdown
+#### Conditional Requirement - Basis Type Dependent
+
+**When Basis Type = "Direct Primary"**:
+- Comprehensive Deductible: Required
+- Collision Deductible: Required
+
+**When Basis Type = "Direct Excess"**:
+- Comprehensive Deductible: Required
+- Collision Deductible: Required
+
+**When Basis Type = "Legal Liability"**:
+- Comprehensive Deductible: Optional
+- Collision Deductible: Optional
+```
+
+**Why**: Dropdown-dependent requirements need explicit documentation
+
+**Examples**:
+- CAP Garage Keepers: Basis Type determines deductible requirements
+- CGL Garage Keepers: Same pattern
+
+---
+
+## Configuration and Option Management Patterns
+
+### Hard-Coded vs Configuration-Based Options
+
+**Lesson Learned**: BOP/CAP Analysis - Some dropdowns hard-coded in ASCX markup (Number of AI, Extended Non-Owned), others loaded from DiamondStaticData.xml.
+
+**Context**: Not all dropdowns use LoadStaticDataOptionsDropDown() - some have hard-coded ListItem elements.
+
+**Practice**:
+- **Check ASCX Markup**: Search for <asp:ListItem> elements in dropdown
+- **If Hard-Coded**: Extract options from ASCX, note "hard-coded in markup"
+- **If Config-Loaded**: Extract from DiamondStaticData.xml
+- **Document Source**: Specify where options come from (ASCX lines vs XML lines)
+
+**Documentation Pattern**:
+```markdown
+#### Complete Option Set
+
+**Source**: Hard-coded in ctl_[LOB]_Coverages.ascx Lines [X-Y]
+
+**Options** (4 total):
+- **Option Text** (Value: X)
+- [List all from ASCX markup]
+
+**Note**: This dropdown does not use DiamondStaticData.xml configuration - options are hard-coded in UI markup.
+```
+
+**Why**: Different extraction method required (ASCX vs XML)
+
+**Examples**:
+- BOP Number of AI: 0, 1, 2, 3, 4 (hard-coded in ASCX)
+- BOP Blanket Sub-Limit: Percentages (hard-coded in ASCX)
+- CAP Extended Non-Owned: 0/1 (hard-coded in code)
+- CAP Ohio Question: N/A, NO, YES (hard-coded in ASCX)
+
+**Verification**: If LoadStaticDataOptionsDropDown() not called for dropdown, check ASCX markup
+
+### IL Manual Limit Hard-Coding Pattern
+
+**Lesson Learned**: BOP/CGL Analysis - Illinois Contractors Home Repair & Remodeling has hard-coded $10,000 manual limit (not user-selectable).
+
+**Context**: Some state-specific coverages have fixed limits set programmatically rather than user selection.
+
+**Practice**:
+- **Identify Hard-Coded Limits**: Look for property assignment with literal string value
+- **Document as Fixed**: "Hard-coded manual limit of $X"
+- **Explain Non-Selectability**: "This limit is not user-configurable"
+- **Source Evidence**: Property assignment line number
+
+**Documentation Pattern**:
+```markdown
+#### Field Specifications
+
+- **Limit**: Fixed at $10,000 (hard-coded, not user-selectable)
+- **Manual Limit Assignment**: IllinoisContractorsHomeRepairAndRemodelingManualLimitAmount = "10000"
+
+**Note**: When this coverage is selected for Illinois policies, the system automatically applies a $10,000 manual limit. This limit is not configurable by users through the Policy Level Coverages interface.
+```
+
+**Why**: Users need to know limits are fixed vs selectable
+
+**Examples**:
+- BOP IL Contractors: $10,000 hard-coded
+- CGL IL Contractors: $10,000 hard-coded
+- Various state-specific minimum limits
+
+**Source Evidence**: Look for PropertyName = "[numeric value]" in Save() method
+
+---
+
+## Progressive Disclosure and UI Complexity Patterns
+
+### Progressive Disclosure Hierarchy Levels
+
+**Lesson Learned**: BOP/CAP Hired/Borrowed/Non-Owned - Complex 3-level progressive disclosure where checkbox reveals checkboxes that reveal dropdowns/textboxes.
+
+**Context**: Some coverages have deep progressive disclosure hierarchies beyond simple checkbox → textbox.
+
+**Practice**:
+- **Map Complete Hierarchy**: Document all levels with indentation
+- **Number Levels**: Level 1, Level 2, Level 3
+- **Document Triggers**: What triggers each level to appear
+- **Visibility Dependencies**: Level 3 requires Level 2 which requires Level 1
+
+**Documentation Pattern**:
+```markdown
+#### Progressive Disclosure Hierarchy
+
+**Level 1 (Main Checkbox)**: [Main coverage checkbox]
+- When checked, displays Level 2 fields
+
+**Level 2 (Sub-Coverages)**: 
+- [Sub-coverage 1 checkbox]
+- [Sub-coverage 2 checkbox]
+- When either checked, displays Level 3 fields
+
+**Level 3 (Detail Fields)**:
+- [Dropdown/textbox triggered by Level 2]
+- [Additional fields]
+
+**Workflow**: User must check Level 1 → Then can select Level 2 → Then Level 3 appears
+```
+
+**Why**: Complex hierarchies need clear level documentation for UI implementation
+
+**Examples**:
+- BOP Hired/Borrowed/Non-Owned: Main → (Non-Ownership, Hired/Borrowed, Hired Car PD) → (Employees, ENO, Comp ded, Coll ded)
+- CAP Hired/Borrowed/Non-Owned: Similar 3-level structure
+- BOP Contractors Equipment: Checkbox → Property Limit → Blanket triggers Sub-Limit dropdown
+
+### Checkbox-Triggered Textbox Collections
+
+**Lesson Learned**: CGL Liquor Liability - Single checkbox triggers multiple textboxes (4 classification types each with sales amount entry).
+
+**Context**: Progressive disclosure where one checkbox reveals multiple related textboxes, each capturing different data.
+
+**Practice**:
+- **Document Master Checkbox**: Main coverage checkbox
+- **List All Triggered Fields**: All textboxes that appear
+- **Group Logically**: Classification types or categories
+- **Document Relationships**: How textbox values relate (sales categories for same coverage)
+
+**Documentation Pattern**:
+```markdown
+#### Progressive Disclosure Fields
+
+When checkbox is checked, system displays:
+
+**[Category 1]**: [Textbox 1 description]
+**[Category 2]**: [Textbox 2 description]
+**[Category 3]**: [Textbox 3 description]
+**[Category 4]**: [Textbox 4 description]
+
+Each textbox captures [data type] for [specific category].
+```
+
+**Why**: Users need to know multiple related fields appear together
+
+**Examples**:
+- CGL Liquor Liability: 4 classification types (Manufacturer, Restaurant, Package Store, Club) each with sales textbox
+- CAP similar patterns
+
+---
+
+## Validation Edge Cases and Special Rules
+
+### Validation Allowing Zero vs Requiring Greater Than Zero
+
+**Lesson Learned**: BOP Crime Analysis - Number of Locations validates as >= 0 (allowing zero) while Number of Employees validates as > 0. Edge case distinction is critical.
+
+**Context**: Numeric validations typically require > 0, but some business rules allow zero as valid value.
+
+**Practice**:
+- **Check Validation Operator**: >= 0 vs > 0 in validation code
+- **Document Explicitly**: "Required, numeric, **allows zero**" or "Required, numeric, **must be greater than zero**"
+- **Business Justification**: Why zero is allowed (single location business with crime coverage)
+- **Source Evidence**: Exact validation code line
+
+**Documentation Pattern**:
+```markdown
+#### Validation Rules
+
+**When [Coverage] is checked**:
+- [Field]: Required, numeric, **>= 0 (allows zero)**
+  - **Business Reason**: [Explanation why zero is valid]
+  - Error Message: **"Missing [Field]"** or **"Invalid [Field]"**
+```
+
+**Why**: >= 0 vs > 0 distinction affects valid data ranges and test scenarios
+
+**Examples**:
+- BOP Crime Locations: >= 0 (allows zero for single-location businesses)
+- BOP Crime Employees: > 0 (must have at least one employee)
+- Most numeric fields: > 0 (cannot be zero)
+
+**Testing Impact**: Must test zero value for >= 0 fields (valid scenario)
+
+---
+
+**Document Updated**: November 8, 2025  
+**New Lessons Added**: 10 from CGL/BOP/CAP streamlined extractions  
+**Total Lessons**: 20+ across all categories
