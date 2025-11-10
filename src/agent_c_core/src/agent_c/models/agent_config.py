@@ -1,9 +1,12 @@
 from fnmatch import fnmatch
 from typing import Optional, List, Any, Union, Literal, Dict
-from pydantic import Field, ConfigDict, computed_field
+from pydantic import Field, ConfigDict, computed_field, field_serializer, field_validator
 
 from agent_c.models.base import BaseModel, PersistedModel
 from agent_c.models.completion import CompletionParams
+from agent_c.toolsets.tool import CallableTool
+from agent_c.util.string import JinjaLikeTemplate
+
 
 class AgentCatalogEntry(BaseModel):
     """A catalog entry for an agent configuration"""
@@ -28,7 +31,7 @@ class AgentConfigurationBase(PersistedModel):
 
 
 
-    def filter_allowed_tools(self, schemas: List[Dict[str, any]]) -> List[Dict[str, Any]]:
+    def filter_allowed_tools(self, tools: List[CallableTool]) -> List[CallableTool]:
         """
         Filter tools based on name patterns.
 
@@ -37,26 +40,10 @@ class AgentConfigurationBase(PersistedModel):
         - Its name does not match any allowed pattern
 
         Args:
-            schemas (List[Dict[str, any]]): List of tool schemas with 'name' keys
+            tools (List[CallableTool]): List of tool definitions to filter
 
         Returns:
             Filtered list of tools
-
-        Example:
-            tools = [
-                {"name": "run_npm", "description": "..."},
-                {"name": "run_pytest", "description": "..."},
-                {"name": "run_pnpm", "description": "..."},
-                {"name": "run_git", "description": "..."},
-                {"name": "other_tool", "description": "..."}
-            ]
-
-            filtered = filter_allowed_tools(
-                tools,
-                allowed_patterns=["run_pnpm", "run_git"],
-                blocked_patterns=["run_*"]
-            )
-            # Result: run_pnpm, run_git, and other_tool remain
         """
 
         def matches_any_pattern(name: str, patterns: List[str]) -> bool:
@@ -65,15 +52,13 @@ class AgentConfigurationBase(PersistedModel):
 
         filtered_tools = []
 
-        for tool in schemas:
-            tool_name = tool.get("name", "")
-
+        for tool in tools:
             # Check if tool matches any blocked pattern
-            is_blocked = matches_any_pattern(tool_name, self.blocked_tool_patterns)
+            is_blocked = matches_any_pattern(tool.name, self.blocked_tool_patterns)
 
             if is_blocked:
                 # If blocked, check if it's also allowed (allowed overrides blocked)
-                is_allowed = matches_any_pattern(tool_name, self.allowed_tool_patterns)
+                is_allowed = matches_any_pattern(tool.name, self.allowed_tool_patterns)
                 if is_allowed:
                     filtered_tools.append(tool)
                 # If blocked and not allowed, skip this tool
@@ -100,10 +85,36 @@ class AgentConfigurationV2(AgentConfigurationBase):
     model_id: str = Field(..., description="ID of the model being used by the agent, looked up from the model configs on the server side")
     agent_params: Optional[CompletionParams] = Field(None, description="Parameters for the interaction with the agent")
     prompt_metadata: Optional[dict[str, Any]] = Field(default_factory=dict, description="Metadata for prompt generation, allows for `$variable` in the person, that are replaced with content from this table. Also used by some tools")
-    persona: str = Field(..., description="The core instructions for the agent.")
+    persona: JinjaLikeTemplate = Field(..., description="The core instructions for the agent.")
+    template: JinjaLikeTemplate = Field("{{blocks/agent_master}}", description="The prompt template defining how to structure the prompt for the agent.")
     uid: Optional[str] = Field(None, description="Unique identifier for the configuration in slug form")
-
     category: List[str] = Field(default_factory=list, description="A list of categories this agent belongs to from most to least general" )
+
+    @field_serializer('template', 'persona')
+    def serialize_template(self, template: JinjaLikeTemplate) -> Optional[str]:
+        if template is None:
+            return None
+
+        return template.template
+
+    @field_validator('template', 'persona', mode='before')
+    @classmethod
+    def parse_template(cls, value):
+        if isinstance(value, str):
+            return JinjaLikeTemplate(value)
+
+        return value
+
+    @property
+    def agent_instructions(self) -> JinjaLikeTemplate:
+        return self.persona
+
+    @agent_instructions.setter
+    def agent_instructions(self, value: Union[JinjaLikeTemplate]) -> None:
+        if isinstance(value, str):
+            self.persona = JinjaLikeTemplate(value)
+        else:
+            self.persona = value
 
     def as_catalog_entry(self) -> AgentCatalogEntry:
         """Convert this configuration to a catalog entry"""
