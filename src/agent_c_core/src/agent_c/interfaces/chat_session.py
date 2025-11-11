@@ -2,10 +2,11 @@ from abc import ABC, abstractmethod
 from typing import Optional, Union
 
 from agent_c.interfaces.agent_configuration import AbstractAgentConfiguration
+from agent_c.interfaces.agent_memory_provider import AbstractAgentMemoryProvider
 from agent_c.interfaces.metadata_provider import MetadataProvider
 
 
-class AbstractChatSession(ABC, MetadataProvider):
+class AbstractChatSession(ABC, MetadataProvider, AbstractAgentMemoryProvider):
     @abstractmethod
     @property
     def session_id(self) -> str:

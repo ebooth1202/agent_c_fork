@@ -92,6 +92,21 @@ class AbstractChatUser(ABC, MetadataProvider, AbstractEnvProvider):
     def biographic_data(self, value: Dict[str, Any]) -> None:
         pass
 
+    @abstractmethod
+    def touch(self):
+        pass
+
+    @abstractmethod
+    @property
+    def is_new_user(self) -> bool:
+        pass
+
+    @abstractmethod
+    @property
+    def agent_memory_store(self) -> Dict[str, Any]:
+        pass
+
+
 ChatUserOrUserID = Union[AbstractChatUser, str]
 
 def ensure_user_id(chat_user: ChatUserOrUserID) -> str:
