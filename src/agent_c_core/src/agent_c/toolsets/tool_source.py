@@ -2,14 +2,13 @@ from textwrap import dedent
 from typing import Optional, Dict, Any, List, Union, TYPE_CHECKING
 
 from agent_c.util.env_provider import EnvProvider, OSEnvProvider
+from agent_c.util.registries.tool_source import ToolSourceRegistry
 
 from agent_c.util.string import to_snake_case
 from agent_c.toolsets.tool import ToolDefinition
 
+
 if TYPE_CHECKING:
-    from agent_c.util.string import JinjaLikeTemplate, to_snake_case
-    from agent_c.prompting import PromptSection
-    from agent_c.models.instruction_block import BaseToolInstructionBlock, BaseInstructionBlock
     from .tool import CallableTool
 
 DEFAULT_TOOL_SOURCE_SEPARATOR = "."
@@ -20,10 +19,10 @@ class ToolSource:
     """
     name: str  = None
     valid: bool  = True
-    provider: str  = "agent_c"
+    provider: str  = None
     env_provider: EnvProvider = None
-    agent_instructions: Optional[Union[str, 'PromptSection',  'JinjaLikeTemplate', 'BaseInstructionBlock']] = None
-    user_instructions: Optional[Union[str, 'PromptSection',  'JinjaLikeTemplate', 'BaseInstructionBlock']] = None
+    agent_instructions: Optional[str] = None
+    user_instructions: Optional[str] = None
     required_tools: Optional[List[str]] = []
     prefix_tool_names: bool = True
     tool_sep: str = DEFAULT_TOOL_SOURCE_SEPARATOR # Used when prefixing tool names
@@ -40,11 +39,8 @@ class ToolSource:
         if self.agent_instructions is None:
             self.agent_instructions = f"blocks/tools/{self.provider}/{self.name}_agent_instructions"
 
-        if self.agent_instructions is None:
-            self.agent_instructions = f"blocks/tools/{self.provider}/{self.name}_user_instructions"
-
         if self.user_instructions is None:
-            self.user_instructions = dedent(self.__class__.__doc__)
+            self.user_instructions = dedent(self.__class__.__doc__ or "")
 
     def populate_render_variables(self, data: Dict[str, Any]):
         """
@@ -88,7 +84,7 @@ class ToolSource:
 
         if cls.name.startswith("base_"):
             return  # Don't register base classes
-        from agent_c.util.registries.tool_source import ToolSourceRegistry
+
         ToolSourceRegistry.register(cls)
 
     def __format__(self, format_spec):

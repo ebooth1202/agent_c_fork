@@ -1,34 +1,22 @@
 import copy
 from typing import Callable, Dict, Union, Any, Optional
 
+from agent_c.toolsets.tool_decorator import ToolDescriptor
 
-class JsonSchemaDescriptor:
+
+class JsonSchemaDescriptor(ToolDescriptor):
     """Descriptor that automatically prefixes tool name with class metadata"""
 
     def __init__(self, func: Callable, description: str, params: Union[Dict[str, dict[str, Any]], None],
                  block: Optional[str], user_description: Optional[str]):
+        super().__init__(func=func, block=block, user_description=user_description)
         self.func = func
         self.description = description
         self.params = params
-        self.block = block
-        self.user_description = user_description if user_description is not None else description
-        self._owner_class = None
-        self.schema = None  # Will be set in __set_name__
 
-    def __set_name__(self, owner, name):
-        """Called when the descriptor is assigned to a class"""
-        self._owner_class = owner
+        if self.user_description is None:
+            self.final_user_description = self.description
 
-        # Get the prefix from the owner class
-        class_name = getattr(owner, 'name', '')
-        tool_sep = getattr(owner, 'tool_sep', '')
-        prefix = f"{class_name}{tool_sep}" if class_name else ""
-
-        # Build the full tool name
-        tool_name = f"{prefix}{self.func.__name__}"
-
-        # Build the schemas with the prefixed name (EXACT SAME STRUCTURE)
-        self.schema = self._build_schemas(tool_name)
 
     def _build_schemas(self, tool_name: str):
         """Build the OpenAI and Claude schemas - EXACT SAME STRUCTURE AS ORIGINAL"""
@@ -68,17 +56,9 @@ class JsonSchemaDescriptor:
         if parameters:
             claude_schema["input_schema"] = parameters
 
-        # EXACT SAME STRUCTURE - just openai and claude keys
-        return {
-            "openai": openai_schema,
-            "claude": claude_schema
-        }
 
-    def __get__(self, instance, owner):
-        """Make it callable like a normal method"""
-        if instance is None:
-            return self
-        return self.func.__get__(instance, owner)
+        return  {"openai": openai_schema,"claude": claude_schema}, self.user_description
+
 
 
 def json_schema(description: str, params: Union[Dict[str, dict[str, Any]], None],

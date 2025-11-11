@@ -1,10 +1,11 @@
-from typing import List, Dict, Any, Optional, Callable, Union
-
-from .tool import CallableTool
-from .tool_source import ToolSource
-from .provider import ToolProvider
+from typing import List, Dict, Any, Optional, Callable, TYPE_CHECKING
 from ..util.nested_access import HasProxy
-from ..util.registries.tool_defs import CallableToolRegistry
+from ..util.registries.callable_tool import CallableToolRegistry
+
+if TYPE_CHECKING:
+    from .callable_rool import CallableTool
+    from .provider import ToolProvider
+    from .tool_source import ToolSource
 
 
 
@@ -12,11 +13,11 @@ class ToolCollection:
     """
     Provides an interface to a subset of tools from a ToolProvider.
     """
-    def __init__(self, tool_source_list: List[str], tool_provider: ToolProvider, user: 'ChatUser', tool_filter_fn: Optional[Callable]):
+    def __init__(self, tool_source_list: List[str], tool_provider: 'ToolProvider', user: 'ChatUser', tool_filter_fn: Optional[Callable]):
         self.tool_source_list: List[str] = tool_source_list
-        self.tool_source_instances: List[ToolSource] = []
-        self.tools: List[CallableTool] = []
-        self.tool_provider: ToolProvider = tool_provider
+        self.tool_source_instances: List['ToolSource'] = []
+        self.tools: List['CallableTool'] = []
+        self.tool_provider: 'ToolProvider' = tool_provider
         self.tool_filter_fn: Callable = tool_filter_fn
         self.has_tool = HasProxy(self, yes="{name}_q", no="no_tool_{name}")
         self.user = user
@@ -42,7 +43,7 @@ class ToolCollection:
         active_names = [instance.__class__.__name__ for instance in self.tool_source_instances]
         return [name for name in self.tool_source_list if name not in active_names]
 
-    def get_instance(self, toolset_name: str) -> Optional[ToolSource]:
+    def get_instance(self, toolset_name: str) -> Optional['ToolSource']:
         for instance in self.tool_source_instances:
             if instance.__class__.__name__ == toolset_name:
                 return instance
