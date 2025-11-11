@@ -1,10 +1,9 @@
 import os
 import base64
-import logging
 import tempfile
 from typing import Any
 
-from agent_c.models.input.file_input import FileInput
+from agent_c.interfaces.input.file_input import FileInput
 from agent_c.util.logging_utils import LoggingManager
 
 

@@ -1,11 +1,10 @@
 import base64
-import logging
 import mimetypes
 from pathlib import Path
 from pydantic import Field
 from typing import Optional, Union
 
-from agent_c.models.input.base import BaseInput
+from agent_c.interfaces.input.base import BaseInput
 from agent_c.util.logging_utils import LoggingManager
 
 

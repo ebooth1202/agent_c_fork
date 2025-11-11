@@ -1,8 +1,11 @@
 from typing import List
-from pydantic import Field
+from pydantic import Field, BaseModel
 
-from agent_c.models.base import BaseModel
-from agent_c.models.input import TextInput, FileInput, ImageInput, AudioInput, VideoInput
+from .text_input import  TextInput
+from .file_input import  FileInput
+from .image_input import ImageInput
+from .audio_input import AudioInput
+from .video_input import VideoInput
 
 class InteractionInputs(BaseModel):
     """

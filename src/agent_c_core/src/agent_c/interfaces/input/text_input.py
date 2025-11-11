@@ -1,4 +1,4 @@
-from agent_c.models.input.base import BaseInput
+from agent_c.interfaces.input.base import BaseInput
 
 class TextInput(BaseInput):
     """Model representing text input with content.
