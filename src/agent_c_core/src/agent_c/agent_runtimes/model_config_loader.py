@@ -10,7 +10,7 @@ import threading
 from pathlib import Path
 from typing import Union, Dict, Any, Optional
 from agent_c.config.config_loader import ConfigLoader
-from agent_c.models.model_config.vendors import ModelConfigurationFile
+from agent_c.agent_runtimes.models.model_config.vendors import ModelConfigurationFile
 from agent_c.util import SingletonCacheMeta, shared_cache_registry, CacheNames
 
 

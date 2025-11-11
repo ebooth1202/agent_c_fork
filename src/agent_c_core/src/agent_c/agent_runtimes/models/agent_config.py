@@ -1,11 +1,15 @@
 from fnmatch import fnmatch
-from typing import Optional, List, Any, Union, Literal, Dict
-from pydantic import Field, ConfigDict, computed_field, field_serializer, field_validator
+from typing import Optional, List, Any, Union, Literal, Dict, TYPE_CHECKING, Mapping
+from pydantic import Field, computed_field, field_serializer, field_validator
 
+from agent_c.interfaces.agent_configuration import AbstractAgentConfiguration
+from agent_c.interfaces.render_variable_provider import RenderVariableProvider
 from agent_c.models.base import BaseModel, PersistedModel
-from agent_c.models.completion import CompletionParams
-from agent_c.toolsets.tool import CallableTool
-from agent_c.util.string import JinjaLikeTemplate
+from agent_c.agent_runtimes.models.completion import CompletionParams
+from agent_c.prompt_rendering.jinjalike_template import JinjaLikeTemplate
+
+if TYPE_CHECKING:
+    from agent_c.tools.tool import CallableTool
 
 
 class AgentCatalogEntry(BaseModel):
@@ -31,7 +35,7 @@ class AgentConfigurationBase(PersistedModel):
 
 
 
-    def filter_allowed_tools(self, tools: List[CallableTool]) -> List[CallableTool]:
+    def filter_allowed_tools(self, tools: List['CallableTool']) -> List['CallableTool']:
         """
         Filter tools based on name patterns.
 
@@ -78,13 +82,18 @@ class AgentConfigurationV1(AgentConfigurationBase):
     uid: Optional[str] = Field(None, description="Unique identifier for the configuration")
 
 
-class AgentConfigurationV2(AgentConfigurationBase):
+class AgentConfigurationV2(AgentConfigurationBase, AbstractAgentConfiguration, RenderVariableProvider):
     """Version 2 of the Agent Configuration - example with new fields"""
+
+    @property
+    def description(self) -> str:
+        return self.agent_description or ""
+
     version: Literal[2] = Field(2, description="Configuration version")
     key: str = Field(..., description="Key for the agent configuration, used for identification")
     model_id: str = Field(..., description="ID of the model being used by the agent, looked up from the model configs on the server side")
     agent_params: Optional[CompletionParams] = Field(None, description="Parameters for the interaction with the agent")
-    prompt_metadata: Optional[dict[str, Any]] = Field(default_factory=dict, description="Metadata for prompt generation, allows for `$variable` in the person, that are replaced with content from this table. Also used by some tools")
+    prompt_metadata: Dict[str, Any] = Field(default_factory=dict, description="Metadata for prompt generation, allows for `$variable` in the person, that are replaced with content from this table. Also used by some tools")
     persona: JinjaLikeTemplate = Field(..., description="The core instructions for the agent.")
     template: JinjaLikeTemplate = Field("{{blocks/agent_master}}", description="The prompt template defining how to structure the prompt for the agent.")
     uid: Optional[str] = Field(None, description="Unique identifier for the configuration in slug form")
@@ -116,6 +125,10 @@ class AgentConfigurationV2(AgentConfigurationBase):
         else:
             self.persona = value
 
+    @property
+    def metadata(self) -> Dict[str, Any]:
+        return self.prompt_metadata
+
     def as_catalog_entry(self) -> AgentCatalogEntry:
         """Convert this configuration to a catalog entry"""
         return AgentCatalogEntry(
@@ -133,20 +146,12 @@ class AgentConfigurationV2(AgentConfigurationBase):
 
         super().__init__(**data)
 
-    @property
-    def agent_vars_meta(self) -> Dict[str, Any]:
-        return {
-            "agent_long_name": self.name,
-            "agent_name": self.short_name,
-            "agent_key": self.key,
-        }
 
-    @property
-    def full_prompt_metadata(self) -> Dict[str, Any]:
-        """Get the full prompt metadata including agent vars"""
-        meta = self.prompt_metadata.copy() if self.prompt_metadata else {}
-        meta.update(self.agent_vars_meta)
-        return meta
+    def populate_render_variables(self, _, data: Mapping[str, Any]):
+        data["agent_long_name"] = self.name
+        data["agent_name"] = self.short_name
+        data["agent_key"] = self.key
+
 
 
 # Union type for all versions

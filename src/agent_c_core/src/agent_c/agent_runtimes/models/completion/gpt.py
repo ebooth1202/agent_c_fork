@@ -1,7 +1,7 @@
 import os
 from pydantic import Field
-from typing import Any, Dict, List, Union, Optional, Literal
-from agent_c.models.completion.common import CommonCompletionParams
+from typing import Any, List, Union, Optional, Literal
+from .common import CommonCompletionParams
 
 
 class GPTNonReasoningCompletionParams(CommonCompletionParams):

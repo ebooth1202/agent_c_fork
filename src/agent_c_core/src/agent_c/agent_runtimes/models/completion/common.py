@@ -1,10 +1,9 @@
 from pydantic import Field
-from typing import Optional, Any, TypeAlias
+from typing import Optional, TypeAlias
 
-from agent_c.util import to_snake_case
 from agent_c.models.base import BaseModel
-from agent_c.models.completion.azure_auth_info import AzureAuthInfo
-from agent_c.models.completion.bedrock_auth_info import BedrockAuthInfo
+from .azure_auth_info import AzureAuthInfo
+from .bedrock_auth_info import BedrockAuthInfo
 
 class SimpleAuthInfo(BaseModel):
     api_key: str = Field(..., description="The API key to use for the interaction")

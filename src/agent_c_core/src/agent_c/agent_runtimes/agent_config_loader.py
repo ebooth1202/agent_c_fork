@@ -5,11 +5,11 @@ from datetime import datetime
 from pathlib import Path
 from typing import Dict, Any, Optional, List, TypeVar
 
-from agent_c.models import ModelConfigurationFile
+from agent_c.agent_runtimes.models.model_config import ModelConfigurationFile
 from agent_c.config import ModelConfigurationLoader
 from agent_c.config.config_loader import ConfigLoader
 from agent_c.util import SingletonCacheMeta, shared_cache_registry, CacheNames, to_snake_case
-from agent_c.models.agent_config import (
+from agent_c.agent_runtimes.models.agent_config import (
     AgentConfigurationV1,
     AgentConfigurationV2,
     AgentConfiguration,  # Union type
@@ -18,7 +18,7 @@ from agent_c.models.agent_config import (
 )
 from agent_c.util import MnemonicSlugs
 from agent_c.util.logging_utils import LoggingManager
-from agent_c.util.string import JinjaLikeTemplate
+from agent_c.prompt_rendering.jinjalike_template import JinjaLikeTemplate
 
 # Type variable for configuration versions
 T = TypeVar('T', bound=AgentConfiguration)

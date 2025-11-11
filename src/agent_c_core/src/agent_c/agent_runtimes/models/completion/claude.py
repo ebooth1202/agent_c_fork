@@ -1,7 +1,7 @@
 import os
 from pydantic import Field
 from typing import Any, Optional, Literal
-from agent_c.models.completion.common import CommonCompletionParams
+from .common import CommonCompletionParams
 
 class ClaudeNonReasoningParams(CommonCompletionParams):
     """
