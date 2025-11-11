@@ -1,7 +1,7 @@
-from typing import Literal, Union, List
+from typing import Literal, Union
 
 from agent_c.models import BaseModel
-from agent_c.util import TokenCounter
+from agent_c.agent_runtimes.util.token_counter import TokenCounter
 
 class BaseContent(BaseModel):
     """
@@ -30,7 +30,7 @@ class TextContent(BaseContent):
     text: str
 
     def count_tokens(self) -> int:
-        return TokenCounter.count_tokens(self.text)
+        return TokenCounter.count_tokens(text=self.text)
 
 class ImageContent(BaseContent):
     """

@@ -1,13 +1,14 @@
 from typing import Optional, Dict, List
 
 from agent_c.config.saved_chat import SavedChatLoader
-from agent_c.models.chat_history.chat_session import ChatSession, ChatSessionQueryResponse, ChatSessionIndexEntry
+from agent_c.chat.models.chat_session import ChatSession, ChatSessionQueryResponse, ChatSessionIndexEntry
+from agent_c.interfaces.chat_session_manager import AbstractChatSessionManager
 from agent_c.util.logging_utils import LoggingManager
 
 _singleton_instance = None
 
 
-class ChatSessionManager:
+class ChatSessionManager(AbstractChatSessionManager):
     """
     Interface for managing chat sessions.
 
