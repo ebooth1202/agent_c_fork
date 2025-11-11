@@ -1,21 +1,17 @@
-from typing import Union, TYPE_CHECKING, Type
-from agent_c.toolsets.tool import ToolDefinition
+from abc import ABC
+from typing import Union,Type
 
+from agent_c.interfaces.tool_provider import AbstractToolProvider
+from agent_c.interfaces.tool_def import  AbstractToolDefinition
+from agent_c.interfaces.tool_source import AbstractToolSource
 
-if TYPE_CHECKING:
-    from agent_c.models.chat_history import ChatUser
-    from .tool_source import ToolSource
-
-
-
-class ToolProvider:
-
+class ToolProvider(AbstractToolProvider, ABC):
     @staticmethod
-    def _resolve_source(tool_source: Union[str, ToolDefinition, Type['ToolSource']]):
+    def _resolve_source(tool_source: Union[str, AbstractToolDefinition, Type[AbstractToolSource]]):
         from agent_c.util.registries.tool_source import ToolSourceRegistry
         if isinstance(tool_source, str):
             source = ToolSourceRegistry.name_registry().get(tool_source)
-        elif isinstance(tool_source, ToolDefinition):
+        elif isinstance(tool_source, AbstractToolDefinition):
             source = ToolSourceRegistry.classname_registry().get(tool_source.tool_source)
             if source is not None:
                 return source
@@ -30,6 +26,3 @@ class ToolProvider:
             raise ValueError(f"Tool source '{tool_source}' not found in registry")
 
         return source
-
-    def instantiate_source_for_user(self, user: 'ChatUser', tool_source: Union[str, ToolDefinition, Type['ToolSource']]) -> 'ToolSource':
-        pass

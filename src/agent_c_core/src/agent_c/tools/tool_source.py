@@ -1,40 +1,32 @@
 from textwrap import dedent
-from typing import Optional, Dict, Any, List, Union, TYPE_CHECKING
+from typing import Optional, Dict, Any, List, TYPE_CHECKING
 
-from agent_c.util.env_provider import EnvProvider, OSEnvProvider
+from agent_c.interfaces.tool_def import AbstractToolDefinition
 from agent_c.util.registries.tool_source import ToolSourceRegistry
-
 from agent_c.util.string import to_snake_case
-from agent_c.toolsets.tool import ToolDefinition
+from agent_c.interfaces.tool_source import AbstractToolSource
+from agent_c.interfaces.env_provider import AbstractEnvProvider
+from agent_c.tools.tool_decorator import agentc_tool # noqa: F401
 
-
-if TYPE_CHECKING:
-    from .tool import CallableTool
-
-DEFAULT_TOOL_SOURCE_SEPARATOR = "."
-
-class ToolSource:
+class ToolSource(AbstractToolSource):
     """
     Interface for a source of tools that can be called by an agent.
     """
-    name: str  = None
-    valid: bool  = True
-    provider: str  = None
-    env_provider: EnvProvider = None
-    agent_instructions: Optional[str] = None
-    user_instructions: Optional[str] = None
-    required_tools: Optional[List[str]] = []
-    prefix_tool_names: bool = True
-    tool_sep: str = DEFAULT_TOOL_SOURCE_SEPARATOR # Used when prefixing tool names
-
-    def __init__(self, name: Optional[str] = None, env_provider: Optional[EnvProvider] = None):
+    def __init__(self, name: Optional[str] = None, env_provider: Optional[AbstractEnvProvider] = None):
         if self.name is None:
             self.name = name
         if self.name is None:
             self.name = to_snake_case(self.__class__.__name__, remove_suffixes=["tools", "toolset", "source", "tool"])
 
         if self.env_provider is None:
-            self.env_provider = env_provider if env_provider is not None else OSEnvProvider()
+            self.env_provider = env_provider
+
+        if self.env_provider is None:
+            try:
+                from agent_c.util.os_env_provider import OSEnvProvider
+                self.env_provider = OSEnvProvider()
+            except ImportError:
+                pass
 
         if self.agent_instructions is None:
             self.agent_instructions = f"blocks/tools/{self.provider}/{self.name}_agent_instructions"
@@ -55,11 +47,11 @@ class ToolSource:
         pass
 
     @property
-    def tool_defs(self) -> List['ToolDefinition']:
+    def tool_defs(self) -> List[AbstractToolDefinition]:
         return self.get_tool_defs()
 
     @classmethod
-    def get_tool_defs(cls) -> List['ToolDefinition']:
+    def get_tool_defs(cls) -> List[AbstractToolDefinition]:
         if hasattr(cls, '_tool_defs_cache'):
             return cls._tool_defs_cache
 
@@ -69,7 +61,7 @@ class ToolSource:
                 continue
             try:
                 attr = getattr(cls, name)
-                if isinstance(attr, ToolDefinition):
+                if isinstance(attr, AbstractToolDefinition):
                     cls._tool_defs_cache.append(attr)
             except (AttributeError, RecursionError):
                 continue

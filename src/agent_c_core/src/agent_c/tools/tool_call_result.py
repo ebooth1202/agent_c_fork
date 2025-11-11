@@ -1,10 +1,8 @@
-from typing import Dict, Any, Optional
+from typing import Dict, Any
 
 import yaml
-from pydantic import Field
-
+from agent_c.interfaces.tool_call_result import AbstractToolCallResult
 from agent_c.models.base import BaseModel
-from agent_c.util.markdown_utils import as_markdown
 
 def as_tool_result(v: Any) -> str:
     """Convert the input to a markdown string representation."""
@@ -17,13 +15,7 @@ def as_tool_result(v: Any) -> str:
     else:
         return str(v)
 
-
-
-class ToolCallResult(BaseModel):
-    tool_call_id: str = Field(..., description="The unique identifier for the tool call")
-    content: Any = Field(..., description="The result returned by the tool")
-    exception: Optional[Any] = Field(None, description="Any exception message if the tool call failed")
-
+class ToolCallResult(AbstractToolCallResult):
     @property
     def content_str(self):
         if isinstance(self.content, str):

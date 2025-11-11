@@ -1,19 +1,9 @@
 from typing import Dict, Any, Optional, Callable
+
+from agent_c.interfaces.tool_def import AbstractToolDefinition
 from agent_c.util.registries.tool_defs import ToolDefRegistry
 
-class ToolDefinition:
-    name: str
-    func: Callable
-    schemas: Dict[str, Dict[str, Any]]
-    tool_source: Any = None
-    block: Optional[str]
-    description: Optional[str]
-    user_description: Optional[str]
-    provider: str = None  # The tool provider name, or None for no provider
-    requires_context = False  # Set during schema building, if the tool function has a context parameter
-    is_async = False  # Set during initialization, if the tool function is async
-    requires_tool_call_id = False  # Set during schema building, if the tool function has a tool_call_id parameter
-
+class ToolDefinition(AbstractToolDefinition):
     def __init__(self, name: Optional[str] = None, func: Optional[Callable] = None,
                  schemas: Optional[Dict[str, Dict[str, Any]]] = None, tool_source: Any = None,
                  block: Optional[str] = None, user_description: Optional[str] = None, provider: str = "agent_c",

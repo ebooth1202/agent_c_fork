@@ -11,6 +11,7 @@ def agentc_tool(
         use_prefix: Optional[bool] = None,
         provider: Optional[str] = None,
         name: Optional[str] = None,
+        force_schema: Optional[Dict[str, Any]] = None,
 ) -> Callable:
     """
     A decorator that automatically generates JSON schema from function signature and docstring.
@@ -29,7 +30,7 @@ def agentc_tool(
         The decorated function with attached schema.
     """
     def decorator(func: Callable) -> ToolDescriptor:
-        return ToolDescriptor(func, user_description, block, skip_params, name_prefix, name_sep, use_prefix, provider, name, register=False)
+        return ToolDescriptor(func, user_description, block, skip_params, name_prefix, name_sep, use_prefix, provider, name, register=False, force_schema=force_schema)
 
     return decorator
 
@@ -44,6 +45,7 @@ def tool(
         name: Optional[str] = None,
         params: Optional[Dict[str, Any]] = None,
         description: Optional[str] = None,
+        force_schema: Optional[Dict[str, Any]] = None,
 ) -> Callable:
     """
     A decorator that automatically generates JSON schema from function signature and docstring.
@@ -63,7 +65,7 @@ def tool(
         The decorated function with attached schema.
     """
     def decorator(func: Callable) -> ToolDescriptor:
-        return ToolDescriptor(func, user_description, block, skip_params, name_prefix, name_sep, use_prefix, provider, name, params=params, description=description)
+        return ToolDescriptor(func, user_description, block, skip_params, name_prefix, name_sep, use_prefix, provider, name, params=params, description=description, force_schema=force_schema)
 
     return decorator
 

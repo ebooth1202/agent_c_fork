@@ -3,8 +3,10 @@ from diskcache import Cache
 
 from typing import Any, Optional, Union
 
+from agent_c.interfaces.tool_cache import AbstractToolCache
 
-class ToolCache:
+
+class ToolCache(AbstractToolCache):
     """
     A delegate around a diskcache, or something that implements a diskcache interface
 

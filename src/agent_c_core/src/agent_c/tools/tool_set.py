@@ -1,23 +1,17 @@
-import copy
 import yaml
-import inspect
-
-
-from typing import List, Dict, Any, Optional, TYPE_CHECKING, Callable
+from typing import List, Dict, Any, Optional, TYPE_CHECKING
 
 from agent_c.models.client_tool_info import ClientToolInfo
-from agent_c.toolsets.tool_cache import ToolCache
 from agent_c.models.context.base import BaseContext
 from agent_c.util.logging_utils import LoggingManager
-from agent_c.models.events import RenderMediaEvent, BaseEvent
-
-
+from agent_c.agent_runtimes.models.runtime_events import RenderMediaEvent, BaseEvent
 from .tool_source import ToolSource
-from .provider import ToolProvider
-from .tool_decorator import tool, ToolDescriptor  # noqa
 from agent_c.util import to_snake_case
 
 from agent_c.util.registries.tool_source import ToolSourceRegistry
+from agent_c.config import locate_config_path
+from agent_c.interfaces.env_provider import AbstractEnvProvider
+from agent_c.interfaces.interaction_context import AbstractInteractionContext
 
 if TYPE_CHECKING:
     from agent_c.models.context.interaction_context import InteractionContext
@@ -50,12 +44,8 @@ class Toolset(ToolSource):
         """
         return None
 
-    def __init__(self,
-                 agent_c_config_path: str,
-                 tool_provider: ToolProvider,
-                 tool_cache: ToolCache,
-                 send_to_all_user_sessions_proc: Optional[Callable] = None,
-                 **kwargs: Any) -> None:
+    def __init__(self, name: Optional[str] = None,  env_provider: Optional[AbstractEnvProvider] = None) -> None:
+        super(name, env_provider)
         """
         Initializes the Toolset with the provided options.
 
@@ -65,10 +55,7 @@ class Toolset(ToolSource):
 
         """
         self.logger = LoggingManager(self.__class__.__name__).get_logger()
-
-        self.send_to_all_user_sessions_proc: Optional[Callable] = send_to_all_user_sessions_proc
-        self.agent_c_config_path: str = agent_c_config_path
-        self._schemas: list[Dict[str, Any]] = []
+        self.agent_c_config_path: str = locate_config_path()
 
         if self.name is None:
             self.name = to_snake_case(self.__class__.__name__).removesuffix("tools").removesuffix("toolset")
@@ -79,32 +66,17 @@ class Toolset(ToolSource):
         if self.user_instructions is None:
             self.user_instructions = self.__class__.__doc__
 
-        self.tool_chest: ToolProvider = tool_provider
-        self.tool_cache: ToolCache = tool_cache
-
         if self.needed_keys:
-            self.valid = self._validate_env_keys(self.needed_keys)
+            self.valid = self.env_provider.validate_keys(self.needed_keys)
 
         # Log environment validation failure
         if not self.valid and self.needed_keys:
-            missing_keys = [key for key in self.needed_keys if not env_loader.get_env_key(key)]
+            missing_keys = [key for key in self.needed_keys if not self.env_provider.get_env(key)]
             self.logger.warning(f"Toolset {self.name} marked invalid - missing required environment variables: {missing_keys}")
-
-
-    async def send_to_all_user_sessions(self, user_id: str, event: BaseEvent) -> None:
-        """
-        Sends an event to all user sessions using the ui_session_manager.
-
-        Args:
-            user_id (str): The ID of the user.
-            event (BaseEvent): The event to be sent.
-        """
-        if self.send_to_all_user_sessions_proc:
-            await self.send_to_all_user_sessions_proc(user_id, event)
 
     def get_env(self, val: str, default: Optional[str] = None) -> Optional[str]:
         """
-        Retrieves an environment variable using the env_loader.
+        Retrieves an environment variable using the env_provider.
 
         Args:
             val (str): The name of the environment variable to retrieve.
@@ -113,36 +85,13 @@ class Toolset(ToolSource):
         Returns:
             Optional[str]: The value of the environment variable or the default.
         """
-        return self.env_loader.get_env_key(val, default)
+        return self.env_provider.get_env(val, default)
 
-    def _count_tokens(self, text: str, context: 'InteractionContext') -> int:
+    def _count_tokens(self, text: str, context: AbstractInteractionContext) -> int:
         if not text or len(text) == 0:
             return 0
 
         return context.agent_runtime.count_tokens(text)
-
-    def get_dependency(self, toolset_name: str) -> Optional['Toolset']:
-        """
-        Safely get a dependency toolset by name.
-        This is a safer way to access dependencies than going through tool_chest.active_tools directly.
-        
-        Args:
-            toolset_name: Name of the dependency toolset to get
-            
-        Returns:
-            The toolset instance if found, None otherwise
-            
-        Example:
-            base_toolset = self.get_dependency('BaseToolset')
-            if base_toolset:
-                # Use the toolset safely
-                pass
-        """
-        if not self.tool_chest:
-            raise RuntimeError(f"Toolset {self.name} attempted to access dependency {toolset_name} but no tool_chest is available")
-
-
-        return self.tool_chest.available_tools.get(toolset_name)
 
     @property
     def prefix(self) -> str:
@@ -157,21 +106,6 @@ class Toolset(ToolSource):
 
         return ""
 
-    async def call(self, tool_name: str, context: 'InteractionContext', args: Dict[str, Any]) -> str:
-        """
-        Calls a tool on this toolset with the given name and arguments.
-
-        Args:
-            tool_name (str): The name of the tool to call.
-            args (dict[str, Any]): The arguments to pass to the tool.
-
-        Returns:
-            Any: The result of the tool call.
-        """
-        function_name = tool_name.removeprefix(self.prefix)
-        function_to_call: Any = getattr(self, function_name)
-        return await function_to_call(context=context, **args)
-
     def _yaml_dump(self, data: Any) -> str:
         """
         Dumps data to a YAML formatted string.
@@ -184,10 +118,10 @@ class Toolset(ToolSource):
         """
         return yaml.dump(data, allow_unicode=True, sort_keys=False)
 
-    async def _render_media_markdown(self, context: 'InteractionContext', markdown_text: str, sent_by: str) -> None:
+    async def _render_media_markdown(self, context: AbstractInteractionContext, markdown_text: str, sent_by: str) -> None:
         await self._raise_render_media(context=context, sent_by_function=sent_by, content_type="text/markdown", content=markdown_text)
 
-    async def _raise_render_media(self, context: 'InteractionContext', content_type: str, name: Optional[str] = None,
+    async def _raise_render_media(self, context: AbstractInteractionContext, content_type: str, name: Optional[str] = None,
                                   url: Optional[str] = None, content: Optional[str] = None, content_bytes: Optional[bytes] = None,
                                   sent_by_class: Optional[str] = None, sent_by_function: Optional[str] = None, file_name: Optional[str] = None,
                                   foreign_content: bool = False) -> None:
@@ -227,10 +161,10 @@ class Toolset(ToolSource):
                                               foreign_content=foreign_content,
                                               **context.callback_opts)
 
-        await context.streaming_callback(render_media_event)
+        await context.notifier.send_event(render_media_event)
 
     @staticmethod
-    async def send_event(event: BaseEvent, context: 'InteractionContext') -> None:
+    async def send_event(event: BaseEvent, context: AbstractInteractionContext) -> None:
         """
         Sends a generic event through the streaming callback.
 
@@ -238,7 +172,7 @@ class Toolset(ToolSource):
             event (BaseEvent): The event to be sent.
             context (InteractionContext): The interaction context.
         """
-        await context.streaming_callback(event)
+        await context.notifier.send_event(event)
 
     async def post_init(self) -> None:
         """
@@ -256,57 +190,4 @@ class Toolset(ToolSource):
         Returns:
             bool: True if all needed keys are present and non-empty, False otherwise.
         """
-        for key in needed_keys:
-            if not self.env_loader.get_env_key(key):
-                return False
-
-        return True
-
-
-
-    def tool_schemas(self, vendor: str) -> List[Dict[str, Any]]:
-        """
-        Returns the tool schemas for the Toolset, in vendor format
-
-        Returns:
-            List[Dict[str, Any]]: A list of tool schemas.
-        """
-        openai_schemas = self._base_schemas
-        if vendor != "claude":
-            return openai_schemas
-
-        schemas = []
-        for schema in openai_schemas:
-            # Note: Claude server tools have a non-function schema
-            if "function" in schema:
-                new_schema = copy.deepcopy(schema['function'])
-                new_schema['input_schema'] = new_schema.pop('parameters')
-                schemas.append(new_schema)
-            else:
-                schemas.append(schema)
-
-        return schemas
-
-
-
-    @classmethod
-    def get_tool_schemas(cls) -> List[Dict[str, Any]]:
-        """
-        Generate OpenAI-compatible JSON schemas for this toolset class.
-        Returns schemas without prefixes for discovery purposes.
-
-        Returns:
-            List[Dict[str, Any]]: A list of JSON schemas for the registered methods.
-        """
-        schemas = []
-
-        # Use class-level introspection instead of instance
-        for name, method in inspect.getmembers(cls, predicate=inspect.isfunction):
-            if name.startswith('_') or name == 'tool_schemas':
-                continue
-
-            if hasattr(method, 'schema'):
-                schema = copy.deepcopy(method.schema)
-                schemas.append(schema)
-
-        return schemas
+        return self.env_provider.validate_keys(needed_keys)

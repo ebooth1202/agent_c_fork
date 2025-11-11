@@ -1,27 +1,17 @@
-from typing import Dict, Any, Optional, Callable, TYPE_CHECKING, Union, Tuple
+from ..interfaces.interaction_context import AbstractInteractionContext
+
+try:
+    import asyncio
+except ImportError:
+    asyncio = None  # type: ignore
 
 from agent_c.util.registries.callable_tool import CallableToolRegistry
 from .tool_call_result import ToolCallResult
-
-if TYPE_CHECKING:
-    from agent_c.toolsets.tool import ToolDefinition
+from agent_c.interfaces.callable_tool import AbstractCallableTool
 
 
-class CallableTool:
-    definition: 'ToolDefinition'
-    func: Callable
-    source_instance: Any = None
-    valid: bool = True
-
-    def __init__(self, definition: 'ToolDefinition', instance: Optional[Any]):
-        self.definition = definition
-        if definition.tool_source is None:
-            self.func = definition.func
-        else:
-            self.source_instance = instance
-            self.func = getattr(self.source_instance, definition.func.__name__)
-
-    async def __call__(self, tool_call_id: str, context = None, *args, **kwargs) -> 'ToolCallResult':
+class CallableTool(AbstractCallableTool):
+    async def __call__(self, tool_call_id: str, context: AbstractInteractionContext = None, *args, **kwargs) -> ToolCallResult:
         """
         Call the tool function, handling both async and sync methods.
 
@@ -31,19 +21,29 @@ class CallableTool:
         if self.definition.requires_context and not context:
             raise ValueError(f"Tool '{self.definition.name}' requires context but none was provided.")
 
+        if self.definition.requires_context:
+            kwargs['context'] = context
+
         if self.definition.requires_tool_call_id:
             kwargs['tool_call_id'] = tool_call_id
+
         try:
             if self.definition.is_async:
                 content = await self.func(*args, **kwargs)
             else:
                 content = self.func(*args, **kwargs)
 
+            if self.definition.requires_context:
+                del kwargs['context']
+
+            if self.definition.requires_tool_call_id:
+                del kwargs['tool_call_id']
+
             return ToolCallResult(tool_call_id=tool_call_id, content=content)
         except Exception as e:
             return ToolCallResult(tool_call_id=tool_call_id, content=f"This call resulted in an unhandled exception {e.__class__.__name__}: {e}", exception=e)
 
-    def call_sync(self, tool_call_id: str, context = None, *args, **kwargs) -> 'ToolCallResult':
+    def call_sync(self, tool_call_id: str, context = None, *args, **kwargs) -> ToolCallResult:
         """
         Call the tool function.  Async functions will rasise an error.
 
@@ -70,8 +70,6 @@ class CallableTool:
 
         This allows the caller to manage the task directly.
         """
-        import asyncio
-
         if self.definition.requires_context and not context:
             raise ValueError(f"Tool '{self.definition.name}' requires context but none was provided.")
 
@@ -80,17 +78,6 @@ class CallableTool:
 
         return asyncio.create_task(self.__call__(tool_call_id, context, *args, **kwargs))
 
-    def _register(self):
+    def register(self):
         CallableToolRegistry.register(self)
 
-    @property
-    def name(self) -> str:
-        return self.definition.name
-
-    @property
-    def schemas(self) -> Dict[str, Dict[str, Any]]:
-        return self.definition.schemas
-
-    @property
-    def block(self) -> Optional[str]:
-        return self.definition.block

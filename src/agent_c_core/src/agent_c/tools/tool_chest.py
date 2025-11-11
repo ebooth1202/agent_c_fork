@@ -296,7 +296,7 @@ class ToolChest(ToolProvider):
     async def _execute_tool_call(self, function_id: str, function_args: Dict[str, Any]) -> Any:
         """
         Execute a single tool call.
-        This method is similar to BaseAgent._call_function but lives in ToolChest.
+        This method is similar to BaseAgentRuntime._call_function but lives in ToolChest.
         
         Args:
             function_id (str): The function identifier.

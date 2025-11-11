@@ -1,4 +1,7 @@
 from typing import List, Dict, Any, Optional, Callable, TYPE_CHECKING
+
+from ..interfaces.callable_tool import AbstractCallableTool
+from ..interfaces.tool_provider import AbstractToolProvider
 from ..util.nested_access import HasProxy
 from ..util.registries.callable_tool import CallableToolRegistry
 
@@ -13,11 +16,11 @@ class ToolCollection:
     """
     Provides an interface to a subset of tools from a ToolProvider.
     """
-    def __init__(self, tool_source_list: List[str], tool_provider: 'ToolProvider', user: 'ChatUser', tool_filter_fn: Optional[Callable]):
+    def __init__(self, tool_source_list: List[str], tool_providers: Dict[str, AbstractToolProvider], user: 'ChatUser', tool_filter_fn: Optional[Callable]):
         self.tool_source_list: List[str] = tool_source_list
         self.tool_source_instances: List['ToolSource'] = []
-        self.tools: List['CallableTool'] = []
-        self.tool_provider: 'ToolProvider' = tool_provider
+        self.tools: List[AbstractCallableTool] = []
+        self.tool_providers: Dict[str, AbstractToolProvider] = tool_providers
         self.tool_filter_fn: Callable = tool_filter_fn
         self.has_tool = HasProxy(self, yes="{name}_q", no="no_tool_{name}")
         self.user = user

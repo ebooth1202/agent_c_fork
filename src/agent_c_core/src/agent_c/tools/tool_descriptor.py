@@ -92,6 +92,7 @@ class ToolDescriptor(ToolDefinition):
                  register: bool = True,
                  params: Optional[Dict[str, Any]] = None,
                  description: Optional[str] = None,
+                 force_schema: Optional[Dict[str, Any]] = None
                  ):
         super().__init__(user_description=user_description, block=block, provider=provider, register=False)
         self.func = func
@@ -103,6 +104,7 @@ class ToolDescriptor(ToolDefinition):
         self._use_prefix = use_prefix
         self._forced_params = params
         self._forced_description = description
+        self._forced_schema = force_schema
 
 
         # Detect if we're decorating a bound method (from an instance)
@@ -151,7 +153,12 @@ class ToolDescriptor(ToolDefinition):
         else:
             self.name = tool_name
 
-        self.schemas, self.user_description = self._build_schema(tool_name)
+        if self._forced_schema is not None:
+            self.schemas = self._forced_schema
+            self.user_description = self._user_description
+        else:
+            self.schemas, self.user_description = self._build_schema(tool_name)
+
         # Only register in __init__ for bound methods (which won't get __set_name__ called)
         # For class methods, __set_name__ will handle registration with proper prefix
         if self.name is not None and register:
@@ -184,7 +191,11 @@ class ToolDescriptor(ToolDefinition):
             tool_name = self._wrapped_func.__name__
             self.name = tool_name
 
-        self.schemas, self.user_description = self._build_schema(tool_name)
+        if self._forced_schema is not None:
+            self.schemas = self._forced_schema
+            self.user_description = self._user_description
+        else:
+            self.schemas, self.user_description = self._build_schema(tool_name)
 
         ToolDefRegistry.register(self)
 
