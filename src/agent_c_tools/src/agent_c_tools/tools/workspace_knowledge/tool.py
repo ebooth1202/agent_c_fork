@@ -4,8 +4,8 @@ import json
 
 import yaml
 
-from agent_c.toolsets.tool_set import Toolset
-from agent_c.toolsets.json_schema import json_schema
+from agent_c.tools.tool_set import Toolset
+from agent_c.tools.json_schema import json_schema
 from agent_c_tools.tools.workspace_knowledge.prompt import WorkspaceKnowledgeSection
 from agent_c_tools.tools.workspace_knowledge.models import KnowledgeGraph, Entity, Relation
 from agent_c_tools.tools.workspace.tool import WorkspaceTools

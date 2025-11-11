@@ -1,5 +1,5 @@
 from typing import Any, Optional,  List, TYPE_CHECKING
-from agent_c.prompting.prompt_section import PromptSection, prompt_variable
+from agent_c.prompt_rendering.prompt_section import PromptSection, prompt_variable
 
 if TYPE_CHECKING:
     from agent_c.models.context.interaction_context import InteractionContext

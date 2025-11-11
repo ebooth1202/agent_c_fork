@@ -4,9 +4,10 @@ import feedparser
 from pathlib import Path
 from typing import List, TYPE_CHECKING
 
-from agent_c.toolsets.tool_set import Toolset, tool
+from agent_c.tools.tool_set import Toolset
 from .feeds import RSSToolFeed, default_feeds
 from .prompt import RSSSection
+from agent_c.tools.tool_decorator import agentc_tool
 
 if TYPE_CHECKING:
     from agent_c.models.context.interaction_context import InteractionContext
@@ -55,7 +56,7 @@ class RssTools(Toolset):
             self.logger.warning(f"No feed found with the ID: {id}")
             return None
 
-    @tool()
+    @agentc_tool()
     async def fetch(self, context: 'InteractionContext', feed_id: str) -> str:
         """
         Fetches the RSS feed for the given feed ID.

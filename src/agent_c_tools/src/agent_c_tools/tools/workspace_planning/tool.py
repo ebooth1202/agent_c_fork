@@ -3,9 +3,9 @@ import yaml
 from datetime import datetime
 from typing import Any, Dict, List, Optional, cast
 
-from agent_c.toolsets.tool_set import Toolset
+from agent_c.tools.tool_set import Toolset
 from agent_c.util.uncish_path import UNCishPath
-from agent_c.toolsets.json_schema import json_schema
+from agent_c.tools.json_schema import json_schema
 from agent_c_tools.tools.workspace.tool import WorkspaceTools
 from agent_c_tools.helpers.validate_kwargs import validate_required_fields
 from .prompt import WorkspacePlanningSection

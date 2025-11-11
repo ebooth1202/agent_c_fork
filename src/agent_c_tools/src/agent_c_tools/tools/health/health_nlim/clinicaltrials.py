@@ -2,7 +2,7 @@ import json
 import logging
 import aiohttp
 from typing import Dict, Any, List, Optional
-from agent_c.toolsets import Toolset, json_schema
+from agent_c.tools import Toolset, json_schema
 
 
 class ClinicalTrialsTools(Toolset):

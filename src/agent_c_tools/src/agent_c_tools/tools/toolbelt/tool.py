@@ -1,7 +1,8 @@
 from typing import TYPE_CHECKING
 
-from agent_c.toolsets.tool_set import Toolset, tool
+from agent_c.tools.tool_set import Toolset
 from agent_c.util.registries.tool_source import ToolSourceRegistry
+from agent_c.tools.tool_decorator import agentc_tool
 
 if TYPE_CHECKING:
     from agent_c.models.context.interaction_context import InteractionContext
@@ -12,7 +13,7 @@ class ToolbeltTools(Toolset):
     """
     name = "toolbelt"
 
-    @tool(user_description="Allows your agent to equip a toolset when it determines it needs additional capabilities.",)
+    @agentc_tool(user_description="Allows your agent to equip a toolset when it determines it needs additional capabilities.",)
     async def equip(self, context: 'InteractionContext', toolset_name: str) -> str:
         """
         Add a toolset your available tools.
@@ -40,7 +41,7 @@ class ToolbeltTools(Toolset):
             self.logger.error(error_msg)
             return f"ERROR: {error_msg}"
 
-    @tool(user_description="Allows your agent to remove a toolset when it determines it no longer needs certain capabilities.",)
+    @agentc_tool(user_description="Allows your agent to remove a toolset when it determines it no longer needs certain capabilities.",)
     async def remove(self, context: 'InteractionContext', toolset_name: str) -> str:
         """
         Remove  a toolset from your available tools.
@@ -66,7 +67,7 @@ class ToolbeltTools(Toolset):
             self.logger.error(error_msg)
             return f"ERROR: {error_msg}"
 
-    @tool()
+    @agentc_tool()
     async def list(self, context: 'InteractionContext' ) -> str:
         """
         Get a list of available toolset names.
@@ -79,7 +80,7 @@ class ToolbeltTools(Toolset):
             self.logger.error(error_msg)
             return f"ERROR: {error_msg}"
 
-    @tool()
+    @agentc_tool()
     async def details(self, context: 'InteractionContext', toolset_name: str) -> str:
         """
         Get a list of available toolset names.

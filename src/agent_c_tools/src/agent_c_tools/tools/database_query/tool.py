@@ -6,7 +6,7 @@ from typing import List, Dict, Any, Union
 from sqlparse.sql import IdentifierList, Identifier, Function
 from sqlparse.tokens import Keyword
 
-from agent_c.toolsets import Toolset, json_schema
+from agent_c.tools import Toolset, json_schema
 from ...helpers.path_helper import create_unc_path, os_file_system_path
 
 

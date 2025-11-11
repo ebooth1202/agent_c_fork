@@ -1,7 +1,7 @@
 from typing import Any, Dict
 
 from agent_c.util.dict import get_nested, set_nested, delete_nested
-from agent_c.toolsets import json_schema, Toolset
+from agent_c.tools import json_schema, Toolset
 from .prompt import MemorySection
 
 

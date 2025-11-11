@@ -1,5 +1,5 @@
 from typing import Any, List, TYPE_CHECKING
-from agent_c.prompting.prompt_section import PromptSection, prompt_variable
+from agent_c.prompt_rendering.prompt_section import PromptSection, prompt_variable
 from agent_c_tools.tools.agent_assist.base_behavior_prompt import BaseBehaviorSection
 
 if TYPE_CHECKING:

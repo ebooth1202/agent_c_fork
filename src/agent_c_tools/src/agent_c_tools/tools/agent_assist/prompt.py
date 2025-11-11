@@ -1,9 +1,9 @@
 from typing import Any, List, TYPE_CHECKING
-from agent_c.prompting.prompt_section import PromptSection, prompt_variable
+from agent_c.prompt_rendering.prompt_section import PromptSection, prompt_variable
 from agent_c_tools.tools.agent_assist.base_behavior_prompt import BaseBehaviorSection
 
 if TYPE_CHECKING:
-    from agent_c.models.agent_config import CurrentAgentConfiguration
+    from agent_c.agent_runtimes.models.agent_config import CurrentAgentConfiguration
     from agent_c.models.context.interaction_context import InteractionContext
     from agent_c.models.chat_history import ChatSession
 

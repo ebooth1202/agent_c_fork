@@ -9,7 +9,7 @@ import json
 import yaml
 from typing import Any, Dict, List, Optional, cast
 
-from agent_c.toolsets import Toolset, json_schema
+from agent_c.tools import Toolset, json_schema
 from agent_c_tools.helpers.validate_kwargs import validate_required_fields
 from agent_c_tools.tools.workspace.tool import WorkspaceTools
 

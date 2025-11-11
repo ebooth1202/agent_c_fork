@@ -5,7 +5,7 @@ import os
 from typing import Dict, Any
 from urllib.parse import urlencode
 
-from agent_c.toolsets import Toolset, json_schema
+from agent_c.tools import Toolset, json_schema
 
 
 class FDANDCTools(Toolset):

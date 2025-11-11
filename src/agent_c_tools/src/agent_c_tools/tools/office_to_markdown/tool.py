@@ -7,8 +7,8 @@ import threading
 import yaml
 from typing import Optional
 
-from agent_c.toolsets.tool_set import Toolset
-from agent_c.toolsets.json_schema import json_schema
+from agent_c.tools.tool_set import Toolset
+from agent_c.tools.json_schema import json_schema
 from ..workspace.tool import WorkspaceTools
 from ...helpers.path_helper import create_unc_path, ensure_file_extension, os_file_system_path
 from ...helpers.validate_kwargs import validate_required_fields

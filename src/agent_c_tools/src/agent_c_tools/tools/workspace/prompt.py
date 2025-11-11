@@ -1,7 +1,7 @@
 from copy import copy
 from typing import Any, TYPE_CHECKING
 
-from agent_c.prompting import prompt_variable, PromptSection
+from agent_c.prompt_rendering import prompt_variable, PromptSection
 
 if TYPE_CHECKING:
     from agent_c.models.context.interaction_context import InteractionContext
@@ -13,7 +13,7 @@ class WorkspaceSection(PromptSection):
 
     @prompt_variable
     def workspace_list(self, context: 'InteractionContext') -> str:
-        workspaces = copy(self.tool.workspaces)
+        workspaces = copy(self.tool.workspace_list)
         
         if not workspaces:
             return "No workspaces available"

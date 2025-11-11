@@ -11,7 +11,7 @@ from typing import Dict, List, Optional, Any, Union
 from datetime import datetime
 from agent_c.util.structured_logging import get_logger
 
-from agent_c.toolsets import json_schema, Toolset
+from agent_c.tools import json_schema, Toolset
 
 from .base.models import (
     SearchParameters, SearchType, SafeSearchLevel, SearchDepth,

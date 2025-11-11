@@ -1,7 +1,7 @@
 import logging
 import random
 import json
-from agent_c.toolsets import Toolset, json_schema
+from agent_c.tools import Toolset, json_schema
 
 
 class RandomNumberTools(Toolset):

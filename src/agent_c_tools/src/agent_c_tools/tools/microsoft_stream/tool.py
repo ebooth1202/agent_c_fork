@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import Optional
 from pyppeteer import launch
 
-from agent_c.toolsets import Toolset, json_schema
+from agent_c.tools import Toolset, json_schema
 from ..workspace.tool import WorkspaceTools
 
 from ...helpers.path_helper import os_file_system_path, ensure_file_extension

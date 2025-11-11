@@ -3,15 +3,15 @@ import yaml
 from datetime import datetime
 from typing import Any, Dict, List, Optional, cast
 
-from agent_c.toolsets.tool_set import Toolset
+from agent_c.tools.tool_set import Toolset
 from agent_c.util.uncish_path import UNCishPath
-from agent_c.toolsets.json_schema import json_schema
+from agent_c.tools.json_schema import json_schema
 from agent_c_tools.tools.workspace.tool import WorkspaceTools
 from agent_c_tools.helpers.validate_kwargs import validate_required_fields
 from .prompt import PlanningSection
 from agent_c_tools.tools.workspace_planning.html_converter import PlanHTMLConverter
 from agent_c_tools.helpers.path_helper import ensure_file_extension, os_file_system_path
-from agent_c.models.planning.planning_models import PlanModel, TaskModel, LessonLearnedModel, TaskListing
+from agent_c.planning.planning_models import PlanModel, TaskModel, LessonLearnedModel, TaskListing
 
 
 class PlanningTools(Toolset):
@@ -198,7 +198,7 @@ class PlanningTools(Toolset):
         except Exception as e:
             return str(e)
 
-    async def set_active_plan_for_session(self, plan_path: str, tool_context: Dict[str, Any]) -> str:
+    async def set_active_plan_for_session(self, plan_path: str, context: 'InteractionContext') -> str:
         """Set the active plan for the current chat session."""
         try:
             path = UNCishPath(plan_path)
@@ -237,7 +237,7 @@ class PlanningTools(Toolset):
         meta = context['chat_session'].metadata
         return meta.get('wsp_active_plan')
 
-    async def set_active_task_for_session(self, task_id: str, tool_context: Dict[str, Any], plan_path: Optional[str] = None) -> str:
+    async def set_active_task_for_session(self, task_id: str, context: 'InteractionContext', plan_path: Optional[str] = None) -> str:
         """Set the active plan for the current chat session."""
         if plan_path is None:
             plan_path = self.get_active_plan_path_for_session(tool_context)

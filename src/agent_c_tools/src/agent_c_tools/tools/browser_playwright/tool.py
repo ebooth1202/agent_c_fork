@@ -6,8 +6,8 @@ import uuid
 import yaml
 from datetime import datetime
 
-from agent_c.toolsets.tool_set import Toolset
-from agent_c.toolsets.json_schema import json_schema
+from agent_c.tools.tool_set import Toolset
+from agent_c.tools.json_schema import json_schema
 
 
 

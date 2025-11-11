@@ -5,7 +5,7 @@ from typing import Union
 
 from linkedin_api import Linkedin
 
-from agent_c.toolsets import json_schema, Toolset
+from agent_c.tools import json_schema, Toolset
 from agent_c.util import filter_dict_by_keys
 
 class LinkedInTools(Toolset):

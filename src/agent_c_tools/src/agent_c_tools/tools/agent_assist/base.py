@@ -1,20 +1,23 @@
 import traceback
 from copy import copy
-from typing import Any, Dict, List, Optional, cast,  Callable
+from typing import Any, Dict, List, Optional, cast, Callable, TYPE_CHECKING
 
 from agent_c.chat import ChatSessionManager
 from agent_c.models import ChatSession
-from agent_c.prompting import ChatSessionInformationSection
-from agent_c.prompting.basic_sections.agent_instruction import AgentInstructionSection
-from agent_c.prompting.prompt_section import PromptSection
-from agent_c.config.model_config_loader import ModelConfigurationLoader
-from agent_c.config.agent_config_loader import AgentConfigLoader
+from agent_c.prompt_rendering.prompt_section import PromptSection
+from agent_c.prompt_rendering.basic_sections import ChatSessionInformationSection, AgentInstructionSection
+
+from agent_c.agent_runtimes.model_config_loader import ModelConfigurationLoader
+from agent_c.agent_runtimes.agent_config_loader import AgentConfigLoader
 from agent_c.models.events import SessionEvent
-from agent_c.models.events.chat import SubsessionEndedEvent, SubsessionStartedEvent, HistoryDeltaEvent, HistoryEvent
-from agent_c.toolsets.tool_set import Toolset
-from agent_c.prompting.prompt_builder import PromptBuilder
+from agent_c.agent_runtimes.models.runtime_events.chat import SubsessionEndedEvent, SubsessionStartedEvent, HistoryDeltaEvent, HistoryEvent
+from agent_c.tools.tool_set import Toolset
+from agent_c.prompt_rendering.prompt_builder import PromptBuilder
 from agent_c_tools.tools.think.prompt import ThinkSection
 from agent_c_tools.tools.workspace.tool import WorkspaceTools
+
+if TYPE_CHECKING:
+    from agent_c.models.context.interaction_context import InteractionContext
 
 class AgentAssistToolBase(Toolset):
     def __init__(self, agent_config_loader: AgentConfigLoader, chat_session_manager: ChatSessionManager, model_config_loader: ModelConfigurationLoader, runtime_factory_with_tools: Callable, behavior_section: PromptSection, message_prefix: str, delegation_type: str, **kwargs: Any):
@@ -64,7 +67,7 @@ class AgentAssistToolBase(Toolset):
     async def post_init(self):
         self.workspace_tool = cast(WorkspaceTools, self.tool_chest.available_tools.get('WorkspaceTools'))
 
-    def _build_chat_params(self, user_message: str, chat_session: ChatSession, tool_context: Dict[str, Any], prompt_metadata: Dict[str, Any], agent_sections: List) -> Dict[str, Any]:
+    def _build_chat_params(self, user_message: str, chat_session: ChatSession, context: 'InteractionContext', prompt_metadata: Dict[str, Any], agent_sections: List) -> Dict[str, Any]:
         if not agent_sections:
             if "ThinkTools" in chat_session.agent_config.tools:
                 agent_sections = [ThinkSection(), self.behavior_section, AgentInstructionSection(), ChatSessionInformationSection()]
@@ -78,14 +81,14 @@ class AgentAssistToolBase(Toolset):
             "messages": chat_session.messages,
             "tool_chest": self.tool_chest,
             "prompt_metadata": prompt_metadata,
-            "client_wants_cancel": tool_context['client_wants_cancel'],
-            "streaming_callback": tool_context['streaming_callback'],
-            'tool_context': tool_context,
+            "client_wants_cancel": context.client_wants_cancel,
+            "streaming_callback": context.streaming_callback,
+            'context': context,
             'prompt_builder': PromptBuilder(self, self, sections=agent_sections),
         }
 
-    async def _agent_chat(self, tool_context: Dict[str, Any], user_message: str, with_agent_key: Optional[str] = None, agent_session_id: Optional[str] = None, one_shot: bool = False, session_name: Optional[str] = None, process_context: Optional[str] = "", sections: Optional[List[PromptSection]] = None):
-        parent_chat_session: ChatSession = tool_context['chat_session']
+    async def _agent_chat(self, context: 'InteractionContext', user_message: str, with_agent_key: Optional[str] = None, agent_session_id: Optional[str] = None, one_shot: bool = False, session_name: Optional[str] = None, process_context: Optional[str] = "", sections: Optional[List[PromptSection]] = None):
+        parent_chat_session: ChatSession = context.chat_session
         agent_session: Optional[ChatSession] = None
 
         if agent_session_id and not one_shot:
@@ -101,6 +104,8 @@ class AgentAssistToolBase(Toolset):
 
             agent_session = parent_chat_session.new_subsession(self.delegation_type, new_agent_config, new_session_name=session_name)
             agent_session.metadata['process_context'] = process_context
+
+        agent_session.metadata['delegation_type'] = self.delegation_type
 
         prompt_metadata = copy(tool_context['prompt_metadata'])
         prompt_metadata = prompt_metadata | agent_session.metadata | { "active_agent": agent_session.agent_config,

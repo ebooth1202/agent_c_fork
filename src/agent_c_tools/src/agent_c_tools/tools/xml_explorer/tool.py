@@ -2,8 +2,8 @@ import json
 from typing import Any, Optional
 import yaml
 
-from agent_c.toolsets.tool_set import Toolset
-from agent_c.toolsets.json_schema import json_schema
+from agent_c.tools.tool_set import Toolset
+from agent_c.tools.json_schema import json_schema
 from agent_c_tools.helpers.token_helper import is_content_too_large, token_count
 
 from .xml_navigator import XMLNavigator

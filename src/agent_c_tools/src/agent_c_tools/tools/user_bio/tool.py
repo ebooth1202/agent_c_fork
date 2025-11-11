@@ -1,10 +1,10 @@
-from typing import Any, Dict, Optional, TYPE_CHECKING
+from typing import Any, Optional, TYPE_CHECKING
 
-from agent_c.toolsets import tool, Toolset
+from agent_c.tools import Toolset
 from .prompt import UserBioSection
-
+from agent_c.tools.tool_decorator import agentc_tool
 if TYPE_CHECKING:
-    from agent_c.models.chat_history.user import ChatUser
+    from agent_c.chat.models.user import ChatUser
 
 
 class UserBioTools(Toolset):
@@ -24,8 +24,8 @@ class UserBioTools(Toolset):
 
         self.section = kwargs.get('section', UserBioSection())
 
-    @tool()
-    async def update_info(self, tool_context: Dict[str, Any], first: Optional[str] = None, last: Optional[str] = None,
+    @agentc_tool()
+    async def update_info(self, context: 'InteractionContext', first: Optional[str] = None, last: Optional[str] = None,
                                email: Optional[str] = None ) -> str:
         """
         Update system information about the user.
@@ -56,8 +56,8 @@ class UserBioTools(Toolset):
 
         return "User record updated"
 
-    @tool()
-    async def set_user_bio_data(self, tool_context: Dict[str, Any], key: str, value: str) -> str:
+    @agentc_tool()
+    async def set_user_bio_data(self, context: 'InteractionContext', key: str, value: str) -> str:
         """
         Set additional biographic  for the user.
 
@@ -74,8 +74,8 @@ class UserBioTools(Toolset):
 
         return f"User biodata '{key}' set to '{value}'"
 
-    @tool()
-    async def clear_user_bio_data(self, tool_context: Dict[str, Any], key: str) -> str:
+    @agentc_tool()
+    async def clear_user_bio_data(self, context: 'InteractionContext', key: str) -> str:
         """
         Clear additional biodata for the user.
 

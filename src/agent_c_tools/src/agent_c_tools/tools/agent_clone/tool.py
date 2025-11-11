@@ -1,8 +1,9 @@
 import json
-from typing import Any, Optional, Dict
+from typing import Optional
 
 from agent_c.models.events import SystemMessageEvent
-from agent_c.toolsets.tool_set import Toolset, tool
+from agent_c.tools.tool_set import Toolset
+from agent_c.tools.tool_decorator import agentc_tool
 from agent_c_tools.tools.agent_clone.prompt import AgentCloneSection, CloneBehaviorSection
 from agent_c_tools.tools.agent_assist.tool import AgentAssistTools
 
@@ -33,8 +34,8 @@ class AgentCloneTools(AgentAssistTools):
 
         super().__init__(**kwargs)
 
-    @tool(user_description="Allows your agent to make a one-time request of a clone of itself to tackle specific problems or questions without retaining any memory of the interaction.")
-    async def oneshot(self, tool_context: Dict[str, Any], request: str, process_context: Optional[str] = '') -> str:
+    @agentc_tool(user_description="Allows your agent to make a one-time request of a clone of itself to tackle specific problems or questions without retaining any memory of the interaction.")
+    async def oneshot(self, context: 'InteractionContext', request: str, process_context: Optional[str] = '') -> str:
         """
         Make a request of clone of yourself and receive a response. This is a "oneshot" request, meaning that the agent will not be able to remember anything from this request in the future.
 
@@ -65,8 +66,8 @@ class AgentCloneTools(AgentAssistTools):
         return f"No messages returned from clone.  This usually means that you overloaded the agent with too many tasks."
 
 
-    @tool(user_description="Allows your agent to create or resume a chat session with a clone of itself to work on multiple tasks simultaneously or approach problems from different angles.")
-    async def chat(self, tool_context: Dict[str, Any], message: str, agent_session_id: Optional[str] = None,  process_context: Optional[str] = '') -> str:
+    @agentc_tool(user_description="Allows your agent to create or resume a chat session with a clone of itself to work on multiple tasks simultaneously or approach problems from different angles.")
+    async def chat(self, context: 'InteractionContext', message: str, agent_session_id: Optional[str] = None,  process_context: Optional[str] = '') -> str:
         """
         Begin or resume a chat session with a clone of yourself. The return value will be the final output from the agent along with the agent session ID. The process context needs et only once per chat unless you need to update it.
 

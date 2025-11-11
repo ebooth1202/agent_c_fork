@@ -1,7 +1,7 @@
 from typing import TYPE_CHECKING
 
-from agent_c.toolsets import Toolset, tool
-
+from agent_c.tools import Toolset
+from agent_c.tools.tool_decorator import agentc_tool
 
 if TYPE_CHECKING:
     from agent_c.models.context.interaction_context import InteractionContext
@@ -14,7 +14,7 @@ class BridgeTools(Toolset):
     """
     name = 'bridge'
 
-    @tool()
+    @agentc_tool()
     async def set_session_name(self, context: 'InteractionContext', session_name: str) -> str:
         """
         Set the name of the current chat session

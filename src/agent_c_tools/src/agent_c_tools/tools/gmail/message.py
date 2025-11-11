@@ -9,7 +9,7 @@ from email import encoders
 import logging
 from typing import Optional, Dict, Any, Union, List
 
-from agent_c.toolsets import Toolset, json_schema
+from agent_c.tools import Toolset, json_schema
 from .base import GmailBase, ReturnType
 from ...helpers.path_helper import create_unc_path, os_file_system_path
 

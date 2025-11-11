@@ -1,10 +1,10 @@
 import yaml
 import json
-from typing import Any, Optional, Dict
+from typing import Any, Optional
 
-from agent_c.models.agent_config import CurrentAgentConfiguration
 from agent_c.models.events import SystemMessageEvent
-from agent_c.toolsets import Toolset, json_schema, tool
+from agent_c.tools import Toolset, json_schema
+from agent_c.tools.tool_decorator import agentc_tool
 from .base import AgentAssistToolBase
 from .prompt import AgentAssistSection, AssistantBehaviorSection
 
@@ -39,8 +39,8 @@ class AgentAssistTools(AgentAssistToolBase):
         super().__init__( **kwargs)
 
 
-    @tool
-    async def oneshot(self, tool_context: Dict[str, Any], request: str, agent_key: str, process_context: Optional[str]) -> str:
+    @agentc_tool
+    async def oneshot(self, context: 'InteractionContext', request: str, agent_key: str, process_context: Optional[str]) -> str:
         """
         Make a request of another agent and receive a response. This is a "oneshot" request, meaning that the agent will not be able to remember anything from this request in the future.
 
@@ -70,8 +70,8 @@ class AgentAssistTools(AgentAssistToolBase):
 
         return f"No messages returned from agent.  This usually means that you overloaded the agent with too many tasks."
 
-    @tool
-    async def chat(self, tool_context: Dict[str, Any], message: str, agent_key: Optional[str] = None, agent_session_id: Optional[str] = None,  process_context: Optional[str] = '') -> str:
+    @agentc_tool
+    async def chat(self, context: 'InteractionContext', message: str, agent_key: Optional[str] = None, agent_session_id: Optional[str] = None,  process_context: Optional[str] = '') -> str:
         """
         Begin or resume a chat session with another agent.
 

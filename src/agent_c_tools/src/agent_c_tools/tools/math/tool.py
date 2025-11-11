@@ -11,8 +11,8 @@ from base64 import b64encode
 from typing import List, Dict, Union, Optional, Any
 import yaml
 
-from agent_c.toolsets.tool_set import Toolset
-from agent_c.toolsets.json_schema import json_schema
+from agent_c.tools.tool_set import Toolset
+from agent_c.tools.json_schema import json_schema
 from agent_c_tools.tools.math.safe_eval import safe_eval, create_safe_function, safe_eval_with_x
 from agent_c_tools.tools.math.prompt import MathSection
 

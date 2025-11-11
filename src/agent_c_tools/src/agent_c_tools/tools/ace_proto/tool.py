@@ -5,16 +5,18 @@ multiple programming languages using the ACE Proto (ts_tool) library.
 """
 
 import re
-from typing import Optional, cast, Dict, Any, Tuple
+from typing import Optional, Tuple, TYPE_CHECKING
 from datetime import datetime
 
-from agent_c.toolsets import Toolset, json_schema
-from agent_c_tools.helpers.path_helper import os_file_system_path
+from agent_c.tools import Toolset, json_schema
 from agent_c_tools.helpers.token_helper import is_content_too_large
 from agent_c_tools.helpers.validate_kwargs import validate_required_fields
 from agent_c_tools.tools.workspace.tool import WorkspaceTools
 
-# Import ACE Proto API
+if TYPE_CHECKING:
+    from agent_c.models.context.interaction_context import InteractionContext
+
+# Import ACE Proto API1
 try:
     from ts_tool import api as ace_proto
 except ImportError:
@@ -29,6 +31,9 @@ class AceProtoTools(Toolset):
     
     All analysis results are automatically saved to the code_explorer folder for future reference.
     """
+    name: str = "agent_code_explorer"
+    use_prefix: bool = False
+    required_tools = ["WorkspaceTools"]
 
     def __init__(self, **kwargs):
         """Initialize the ACE Proto toolset.
@@ -36,7 +41,7 @@ class AceProtoTools(Toolset):
         Args:
             **kwargs: Keyword arguments passed to parent Toolset class.
         """
-        super().__init__(**kwargs, name='agent_code_explorer', use_prefix=False)
+        super().__init__(**kwargs)
         self.workspace_tools: Optional[WorkspaceTools] = None
         
         # Verify ACE Proto is available
@@ -73,7 +78,8 @@ class AceProtoTools(Toolset):
         
         return None, workspace_name, relative_path
 
-    def _sanitize_filename(self, path: str) -> str:
+    @staticmethod
+    def _sanitize_filename(path: str) -> str:
         """Convert UNC path to safe filename component.
         
         Args:
@@ -133,12 +139,12 @@ class AceProtoTools(Toolset):
             # Standard analysis
             return f"{base}_{operation}.md"
 
-    async def _read_file(self, file_path: str, tool_context: Dict[str, Any]) -> str:
+    async def _read_file(self, file_path: str, context: 'InteractionContext') -> str:
         """Read file content via workspace tools.
         
         Args:
             file_path: UNC path to file
-            tool_context: Tool context for the operation
+            context: Tool context for the operation
             
         Returns:
             File content as string
@@ -148,7 +154,7 @@ class AceProtoTools(Toolset):
         """
         result = await self.workspace_tools.read(
             path=file_path,
-            tool_context=tool_context,
+            context=context,
             encoding='utf-8',
             token_limit=25000000 # We're doing in effect internal reads
         )
@@ -164,7 +170,7 @@ class AceProtoTools(Toolset):
         file_path: str,
         start_line: int,
         end_line: int,
-        tool_context: Dict[str, Any]
+        context: 'InteractionContext'
     ) -> str:
         """Read specific lines from a file via workspace tools.
         
@@ -172,7 +178,7 @@ class AceProtoTools(Toolset):
             file_path: UNC path to file
             start_line: Starting line (0-based)
             end_line: Ending line (0-based, inclusive)
-            tool_context: Tool context for the operation
+            context: Tool context for the operation
             
         Returns:
             File content as string
@@ -184,7 +190,7 @@ class AceProtoTools(Toolset):
             path=file_path,
             start_line=start_line,
             end_line=end_line,
-            tool_context=tool_context
+            context=context
         )
         
         # Check if result is an error
@@ -196,20 +202,19 @@ class AceProtoTools(Toolset):
     async def _ensure_directory(
         self,
         dir_path: str,
-        workspace_name: str,
-        tool_context: Dict[str, Any]
+        _: str,
+        context: 'InteractionContext'
     ) -> None:
         """Ensure directory exists, create if it doesn't.
         
         Args:
             dir_path: UNC path to directory
-            workspace_name: Name of the workspace
-            tool_context: Tool context for the operation
+            context: Tool context for the operation
         """
         # Check if directory exists using workspace tools
         result = await self.workspace_tools.is_directory(
             path=dir_path,
-            tool_context=tool_context
+            context=context
         )
         
         # If it's not a directory (doesn't exist or is a file), we need to create it
@@ -224,14 +229,14 @@ class AceProtoTools(Toolset):
         self,
         content: str,
         location: str,
-        tool_context: Dict[str, Any]
+        context: 'InteractionContext'
     ) -> str:
         """Save analysis to file, creating directories as needed.
         
         Args:
             content: Markdown content to save
             location: UNC path where to save
-            tool_context: Tool context for the operation
+            context: Tool context for the operation
             
         Returns:
             The path where file was saved
@@ -239,25 +244,16 @@ class AceProtoTools(Toolset):
         Raises:
             Exception: If file cannot be written
         """
-        result = await self.workspace_tools.write(
-            path=location,
-            data=content,
-            mode='write',
-            tool_context=tool_context
-        )
-        
+        result = await self.workspace_tools.write(context=context, path=location, data=content, mode='write')
+
         # Check if result indicates an error
         if 'error' in result.lower():
             raise Exception(f"Failed to save analysis: {result}")
         
         return location
 
-    def _format_result(
-        self,
-        markdown: str,
-        save_path: str,
-        return_analysis: bool
-    ) -> str:
+    @staticmethod
+    def _format_result(markdown: str, save_path: str, return_analysis: bool) -> str:
         """Format the return string consistently.
         
         Args:
@@ -306,7 +302,7 @@ class AceProtoTools(Toolset):
             }
         }
     )
-    async def explore_code_file(self, **kwargs) -> str:
+    async def explore_code_file(self, context: 'InteractionContext', **kwargs) -> str:
         # FYI, ace_proto.explore_code() and ace_proto.get_code_context() are the same with different default styles.,
         """Get the complete code context from a code file.
 
@@ -324,7 +320,6 @@ class AceProtoTools(Toolset):
             save_location = kwargs.get("save_location")
             compact = kwargs.get("compact", False)
             return_analysis = kwargs.get("return_analysis", True)
-            tool_context = kwargs.get("tool_context", {})
 
             # Validate required params
             success, message = validate_required_fields(kwargs=kwargs, required_fields=['file_path'])
@@ -336,7 +331,7 @@ class AceProtoTools(Toolset):
 
             # Read file content
             self.logger.info(f"Reading file: {file_path}")
-            code = await self._read_file(file_path, tool_context)
+            code = await self._read_file(file_path, context)
 
             # Get filename for language detection hint
             filename = file_path.split('/')[-1] if '/' in file_path else file_path
@@ -356,7 +351,7 @@ class AceProtoTools(Toolset):
             if not result:
                 return f"ERROR: Analysis returned no results for {file_path}"
 
-            should_save = save_location or is_content_too_large(content=result, tool_context=tool_context, max_tokens=25000)
+            should_save = save_location or is_content_too_large(result, context)
 
             if should_save:
             # Generate save location if not provided
@@ -369,7 +364,7 @@ class AceProtoTools(Toolset):
 
                 # Save results
                 self.logger.info(f"Saving analysis to: {save_location}")
-                await self._save_analysis(result, save_location, tool_context)
+                await self._save_analysis(result, save_location, context)
 
                 # Format and return
                 return self._format_result(result, save_location, return_analysis)
@@ -409,7 +404,7 @@ class AceProtoTools(Toolset):
             }
         }
     )
-    async def get_public_interface(self, **kwargs) -> str:
+    async def get_public_interface(self, context: 'InteractionContext', **kwargs) -> str:
         """Extract public interface from code.
 
         Extracts only the public elements of the code, such as public classes,
@@ -423,7 +418,6 @@ class AceProtoTools(Toolset):
             language = kwargs.get("language")
             save_location = kwargs.get("save_location")
             return_analysis = kwargs.get("return_analysis", True)
-            tool_context = kwargs.get("tool_context", {})
 
             success, message = validate_required_fields(kwargs=kwargs, required_fields=['file_path'])
             if not success:
@@ -432,7 +426,7 @@ class AceProtoTools(Toolset):
             if ace_proto is None:
                 return "ERROR: ACE Proto (ts_tool) is not installed"
 
-            code = await self._read_file(file_path, tool_context)
+            code = await self._read_file(file_path, context)
 
             params = {
                 "code": code,
@@ -443,8 +437,7 @@ class AceProtoTools(Toolset):
 
             result = ace_proto.get_public_interface(**params)
 
-            should_save = save_location or is_content_too_large(content=result, tool_context=tool_context,
-                                                                max_tokens=25000)
+            should_save = save_location or is_content_too_large(result, context)
             if should_save:
                 if not save_location:
                     error, workspace_name, _ = self._validate_and_parse_path(file_path)
@@ -453,7 +446,7 @@ class AceProtoTools(Toolset):
                     filename_base = self._generate_filename(file_path, "public_interface")
                     save_location = f"//{workspace_name}/code_explorer/{filename_base}"
 
-                await self._save_analysis(result, save_location, tool_context)
+                await self._save_analysis(result, save_location, context)
                 return self._format_result(result, save_location, return_analysis)
             else:
                 return result
@@ -505,7 +498,7 @@ class AceProtoTools(Toolset):
             }
         }
     )
-    async def get_entity_from_file(self, **kwargs) -> str:
+    async def get_entity_from_file(self, context: 'InteractionContext', **kwargs) -> str:
         """Extract specific entity from code.
 
         Extracts a specific named entity (class, function, method, or variable) from
@@ -522,7 +515,6 @@ class AceProtoTools(Toolset):
             language = kwargs.get("language")
             save_location = kwargs.get("save_location")
             return_analysis = kwargs.get("return_analysis", True)
-            tool_context = kwargs.get("tool_context", {})
 
             success, message = validate_required_fields(kwargs=kwargs, required_fields=['file_path', 'entity_type', 'entity_name'])
             if not success:
@@ -531,7 +523,7 @@ class AceProtoTools(Toolset):
             if ace_proto is None:
                 return "ERROR: ACE Proto (ts_tool) is not installed"
 
-            code = await self._read_file(file_path, tool_context)
+            code = await self._read_file(file_path, context)
 
             params = {
                 "code": code,
@@ -545,8 +537,7 @@ class AceProtoTools(Toolset):
 
             result = ace_proto.get_entity(**params )
 
-            should_save = save_location or is_content_too_large(content=result, tool_context=tool_context,
-                                                                max_tokens=15000)
+            should_save = save_location or is_content_too_large(result, context,max_tokens=15000)
 
             if should_save:
                 # Generate save location if not provided
@@ -554,12 +545,10 @@ class AceProtoTools(Toolset):
                     error, workspace_name, _ = self._validate_and_parse_path(file_path)
                     if error:
                         return f"ERROR: Invalid file path: {error}"
-                    filename_base = self._generate_filename(
-                        file_path, "entity", entity_name=entity_name
-                    )
+                    filename_base = self._generate_filename(file_path, "entity", entity_name=entity_name)
                     save_location = f"//{workspace_name}/code_explorer/{filename_base}"
 
-                await self._save_analysis(result, save_location, tool_context)
+                await self._save_analysis(result, save_location, context)
                 return self._format_result(result, save_location, return_analysis)
             else:
                 return result
@@ -594,7 +583,7 @@ class AceProtoTools(Toolset):
             }
         }
     )
-    async def get_entity_documentation(self, **kwargs) -> str:
+    async def get_entity_documentation(self, context: 'InteractionContext', **kwargs) -> str:
         """Get documentation for a specific entity or module.
 
         Extracts just the documentation/docstring of a specific entity or the module
@@ -608,7 +597,6 @@ class AceProtoTools(Toolset):
             entity_type = kwargs.get("entity_type")
             entity_name = kwargs.get("entity_name")
             language = kwargs.get("language", None)
-            tool_context = kwargs.get("tool_context", {})
 
             success, message = validate_required_fields(kwargs=kwargs,
                                                         required_fields=['file_path', 'entity_type', 'entity_name'])
@@ -618,7 +606,7 @@ class AceProtoTools(Toolset):
             if ace_proto is None:
                 return "ERROR: ACE Proto (ts_tool) is not installed"
 
-            code = await self._read_file(file_path, tool_context)
+            code = await self._read_file(file_path, context)
 
             params = {
                 "code": code,
@@ -678,7 +666,7 @@ class AceProtoTools(Toolset):
             }
         }
     )
-    async def get_entity_source(self, **kwargs) -> str:
+    async def get_entity_source(self, context: 'InteractionContext', **kwargs) -> str:
         """Get source code for a specific entity.
 
         Extracts just the source code of a specific entity without additional metadata.
@@ -693,7 +681,6 @@ class AceProtoTools(Toolset):
             language = kwargs.get("language")
             save_location = kwargs.get("save_location")
             return_analysis = kwargs.get("return_analysis", True)
-            tool_context = kwargs.get("tool_context", {})
 
             success, message = validate_required_fields(kwargs=kwargs,
                                                         required_fields=["file_path", "entity_type", "entity_name"])
@@ -703,7 +690,7 @@ class AceProtoTools(Toolset):
             if ace_proto is None:
                 return "ERROR: ACE Proto (ts_tool) is not installed"
 
-            code = await self._read_file(file_path, tool_context)
+            code = await self._read_file(file_path, context)
 
             params = {
                 "code": code,
@@ -719,8 +706,7 @@ class AceProtoTools(Toolset):
                 return f"ERROR: Entity '{entity_name}' of type '{entity_type}' not found in {file_path}"
 
             # Determine if we should save
-            should_save = save_location or is_content_too_large(content=source, tool_context=tool_context,
-                                                                max_tokens=15000)
+            should_save = save_location or is_content_too_large(source, context)
 
             if should_save:
                 # Generate save location if not provided
@@ -735,7 +721,7 @@ class AceProtoTools(Toolset):
 
                 # tiny markdown formatting
                 result = f"# Source: {entity_name} ({entity_type})\n\n```\n{source}\n```"
-                await self._save_analysis(result, save_location, tool_context)
+                await self._save_analysis(result, save_location, context)
                 return self._format_result(result, save_location, return_analysis)
             else:
                 # Content is small enough, just return it directly
@@ -770,7 +756,7 @@ class AceProtoTools(Toolset):
             }
         }
     )
-    async def get_entity_signature(self, **kwargs) -> str:
+    async def get_entity_signature(self, context: 'InteractionContext', **kwargs) -> str:
         """Get signature for a specific entity.
 
         Extracts just the signature (declaration) of a specific entity without
@@ -784,7 +770,6 @@ class AceProtoTools(Toolset):
             entity_type = kwargs.get("entity_type")
             entity_name = kwargs.get("entity_name")
             language = kwargs.get("language")
-            tool_context = kwargs.get("tool_context", {})
 
             success, message = validate_required_fields(kwargs=kwargs,
                                                         required_fields=['file_path', 'entity_type', 'entity_name'])
@@ -794,7 +779,7 @@ class AceProtoTools(Toolset):
             if ace_proto is None:
                 return "ERROR: ACE Proto (ts_tool) is not installed"
 
-            code = await self._read_file(file_path, tool_context)
+            code = await self._read_file(file_path, context)
 
             params = {
                 "code": code,
@@ -832,7 +817,7 @@ class AceProtoTools(Toolset):
             }
         }
     )
-    async def get_code_summary(self, **kwargs) -> str:
+    async def get_code_summary(self, context: 'InteractionContext', **kwargs) -> str:
         """Get high-level code summary.
 
         Provides a quick overview of the code including counts of classes,
@@ -845,7 +830,6 @@ class AceProtoTools(Toolset):
             # Extract parameters
             file_path = kwargs.get("file_path")
             language = kwargs.get("language")
-            tool_context = kwargs.get("tool_context", {})
 
             success, message = validate_required_fields(kwargs=kwargs, required_fields=['file_path'])
             if not success:
@@ -855,7 +839,7 @@ class AceProtoTools(Toolset):
                 return "ERROR: ACE Proto (ts_tool) is not installed"
 
             # Read file content
-            code = await self._read_file(file_path, tool_context)
+            code = await self._read_file(file_path, context)
 
             params = {
                 "code": code,

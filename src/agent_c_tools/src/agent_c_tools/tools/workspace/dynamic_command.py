@@ -1,7 +1,7 @@
 import copy
 from typing import Dict, Any, Optional, Callable
-from agent_c.toolsets.tool_set import Toolset
-from agent_c.toolsets.json_schema import json_schema
+from agent_c.tools.tool_set import Toolset
+from agent_c.tools.json_schema import json_schema
 from .executors.local_storage.secure_command_executor import CommandExecutionResult
 from .executors.local_storage.media_event_helper.media_helper import MediaEventHelper
 from .executors.local_storage.yaml_policy_provider import YamlPolicyProvider

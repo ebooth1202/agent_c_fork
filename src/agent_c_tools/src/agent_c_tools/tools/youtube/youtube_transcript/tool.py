@@ -10,7 +10,7 @@ from youtube_transcript_api import (
     VideoUnavailable
 )
 
-from agent_c.toolsets import json_schema, Toolset
+from agent_c.tools import json_schema, Toolset
 from ....helpers.media_file_html_helper import get_file_html
 from ....helpers.path_helper import create_unc_path, ensure_file_extension, os_file_system_path
 from ..base import YouTubeBase, YouTubeError

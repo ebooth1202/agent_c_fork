@@ -9,7 +9,7 @@ from typing import Optional
 
 from aiobotocore.session import get_session
 from botocore.exceptions import NoCredentialsError, ClientError
-from agent_c.toolsets.base import BaseWorkspace, WorkspaceDataEntry
+from agent_c.tools.base import BaseWorkspace, WorkspaceDataEntry
 
 
 class S3StorageWorkspace(BaseWorkspace):
@@ -287,7 +287,7 @@ class S3StorageWorkspace(BaseWorkspace):
         try:
             contents = await self.read_internal(path)
             if hasattr(self, 'max_token_size') and self.max_token_size > 0:
-                from agent_c.util.token_counter import TokenCounter
+                from agent_c.agent_runtimes.util.token_counter import TokenCounter
                 file_tokens = TokenCounter.count(contents)
                 if file_tokens > self.max_token_size:
                     return json.dumps({

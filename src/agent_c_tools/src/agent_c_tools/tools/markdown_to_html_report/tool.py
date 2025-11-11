@@ -10,8 +10,8 @@ import logging
 from pathlib import Path
 from typing import Optional
 
-from agent_c.toolsets.tool_set import Toolset
-from agent_c.toolsets.json_schema import json_schema
+from agent_c.tools.tool_set import Toolset
+from agent_c.tools.json_schema import json_schema
 
 # New registry-based components
 from .helpers.doc_registry import DocRegistry

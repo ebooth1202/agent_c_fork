@@ -13,8 +13,8 @@ from typing import Optional, Union, Tuple, Callable, TypeVar, List, Dict
 
 from agent_c.util.logging_utils import LoggingManager
 from agent_c.util.string import JinjaLikeTemplate
-from agent_c.util.token_counter import TokenCounter
-from agent_c.toolsets.base import BaseWorkspace, WorkspaceDataEntry
+from agent_c.agent_runtimes.util.token_counter import TokenCounter
+from agent_c.tools.base import BaseWorkspace, WorkspaceDataEntry
 from agent_c_tools.tools.workspace.util.trees.renderers.minimal import MinimalTreeRenderer
 from agent_c_tools.tools.workspace.util.trees.builders.local_file_system import LocalFileSystemTreeBuilder
 from .executors.local_storage.secure_command_executor import SecureCommandExecutor, CommandExecutionResult

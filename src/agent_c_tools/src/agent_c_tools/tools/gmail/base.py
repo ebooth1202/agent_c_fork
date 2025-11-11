@@ -9,7 +9,7 @@ from google.auth.transport.requests import Request
 from google_auth_oauthlib.flow import InstalledAppFlow
 from googleapiclient.discovery import build
 
-from agent_c.toolsets import Toolset
+from agent_c.tools import Toolset
 
 
 class GmailResourceType(str, Enum):

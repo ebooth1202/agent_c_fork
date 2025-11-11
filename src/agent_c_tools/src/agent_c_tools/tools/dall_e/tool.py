@@ -1,79 +1,46 @@
-import os
 import re
-import sys
-import json
+import yaml
 import base64
 
-from typing import cast, Literal, TYPE_CHECKING
-from openai import AsyncOpenAI
-from openai.types import ImagesResponse
-
-
-from agent_c.toolsets import json_schema, Toolset
-from agent_c_tools.tools.workspace.tool import WorkspaceTools
-from agent_c_tools.tools.workspace.local_storage import LocalStorageWorkspace
-from agent_c_tools.tools.dall_e.prompt import DallESection
+from typing import Literal, TYPE_CHECKING
+from agent_c.tools.tool_source import ToolSource
+from agent_c.tools.tool_decorator import agentc_tool
 
 if TYPE_CHECKING:
     from agent_c.models.context.interaction_context import InteractionContext
 
 
-class DallETools(Toolset):
+class DallETools(ToolSource):
     """
     Enables your agent to create custom images and artwork using DALL-E 3 AI image generation.
     Your agent can generate high-quality images from text descriptions, helping you create visual content,
     illustrations, concept art, and custom graphics for any purpose.
     """
+    name="dall_e_3"
 
-    def __init__(self, **kwargs):
-        super().__init__(**kwargs, name='dalle', tool_role="DALL-E 3")
-        self.openai_client: AsyncOpenAI = kwargs.get('openai_client', AsyncOpenAI())
-        self.section = DallESection()
-        self.workspace = kwargs.get('dalle_workspace', None)
-        if self.workspace is None:
-            self.workspace_path = kwargs.get('dalle_workspace_path', self.get_env('DALLE_IMAGE_SAVE_FOLDER', None))
-            if self.workspace_path is not None:
-                self.workspace_tool: WorkspaceTools = cast(WorkspaceTools, self.tool_chest.available_tools.get('WorkspaceTools'))
-                if self.workspace_tool is not None:
-                    self.workspace = LocalStorageWorkspace(workspace_path=self.workspace_path, max_size=sys.maxsize)
-                    self.workspace_tool.add_workspace(self.workspace)
+    @agentc_tool()
+    async def create_image(self, context: 'InteractionContext', prompt: str, quality: str = 'hd', ratio: str = 'square', style: str = 'vivid') -> str:
+        """
+        Generate an image based on a text prompt using DALL-E 3.
 
+        Args:
+            prompt (str): The text prompt describing the desired image.
+            quality (str): The quality of the generated image. Options are 'hd' or 'standard'. Default is 'hd'.
+            ratio (str): The aspect ratio of the image. Options are 'square', 'wide', or 'tall'. Default is 'square'.
+            style (str): The style of the image. Options are 'vivid' or 'natural'. Default is 'vivid'.
+        
+        Returns:
+            str: A message indicating the image has been generated and displayed.
+        """
 
-        self.valid = True
+        if quality not in ['hd', 'standard']:
+            quality = 'hd'
 
-    @json_schema(
-        'Call this to get an image from DALL-E-3 based on a prompt.',
-        {
-            'prompt': {
-                'type': 'string',
-                'description': 'The prompt to generate an image from, e.g. "a cat in a forest"',
-                'required': True
-            },
-            'quality': {
-                'type': 'string',
-                "enum": ["standard", "hd"],
-                'description': 'Default: standard. The quality of the image that will be generated. hd creates images with finer details and greater consistency across the image. ',
-                'required': False
-            },
-            'ratio': {
-                'type': 'string',
-                'enum': ['square', 'wide', 'tall'],
-                'description': 'Default: square. The aspect ratio of the image.',
-                'required': False
-            },
-            'style': {
-                'type': 'string',
-                'enum': ['vivid', 'natual'],
-                'description': 'Default: vivid. Vivid causes the model to lean towards generating hyper-real and dramatic images. Natural causes the model to produce more natural, less hyper-real looking images.',
-                'required': False
-            }
-        }
-    )
-    async def create_image(self, context: 'InteractionContext', **kwargs):
-        prompt = kwargs.get('prompt')
-        quality: Literal['hd', 'standard'] = 'standard' if kwargs.get('quality', 'standard') == 'standard' else 'hd'
-        ratio = kwargs.get('ratio', 'square')
-        style: Literal['vivid', 'natural'] = 'vivid' if kwargs.get('style', 'vivid') == 'vivid' else 'natural'
+        if ratio not in ['square', 'wide', 'tall']:
+            ratio = 'square'
+
+        if style not in ['vivid', 'natural']:
+            style = 'vivid'
 
         size: Literal['1024x1024', '1024x1792', '1792x1024'] = '1024x1024'
 
@@ -82,58 +49,54 @@ class DallETools(Toolset):
         elif ratio == 'tall':
             size = '1024x1792'
 
-        response_format: Literal['url', 'b64_json'] = "url"
+        from openai import AsyncOpenAI
+        from openai.types import ImagesResponse
+        from agent_c.agents import GPTChatAgent
 
-        if self.workspace is not None:
-            response_format = "b64_json"
+        response_format = "b64_json"
 
-        await self._render_media_markdown(context, f"### Generating image from prompt:\n> {prompt}\n\n","DALL-E-3 Image Generation")
+        await context.render_media_markdown(f"### Generating image from prompt:\n> {prompt}\n\n","DALL-E-3 Image Generation")
 
-
+        cache = context.chat_user.tool_cache(self)
+        client: AsyncOpenAI = cache.get("client", GPTChatAgent.client(context.env_loader))
+        cache["client"] = client
 
         try:
-            response: ImagesResponse = await self.openai_client.images.generate(prompt=prompt, size=size, quality=quality, style=style,
-                                                                                model='dall-e-3', user=context.chat_user.user_name,
-                                                                                response_format=response_format)
+            response: ImagesResponse = await client.images.generate(prompt=prompt, size=size, quality=quality, style=style,
+                                                                    model='dall-e-3', user=context.chat_user.user_name,
+                                                                    response_format=response_format)
         except Exception as e:
-            await self._render_media_markdown(context, f"ERROR: {str(e)}", "DALL-E-3 Image Generation Error")
+            await context.render_media_markdown(f"ERROR: {str(e)}", "DALL-E-3 Image Generation Error")
             return str(e)
 
 
         if len(response.data[0].revised_prompt) > 0:
             revised_prompt = f"\n### Notice DALL-E-3 revised your prompt to:\n> {response.data[0].revised_prompt}"
-            await self._render_media_markdown(context, revised_prompt)
+            await context.render_media_markdown(revised_prompt)
         else:
             revised_prompt = ''
 
-
-        base64_json: str = response.data[0].b64_json
-        await self._raise_render_media(context, content_type="image/png", url="data:image/png;base64," + base64_json, name="image.png",
-                                       content=base64_json )
-
-
-
+        await self.handle_base64_response(context, response, prompt, quality, ratio, style, size)
         return f"Image generated, the client app has displayed it. Ask the user if they'd like to make any changes.{revised_prompt}"
 
-    async def handle_base64_response(self, response: ImagesResponse, prompt: str, quality: str, ratio: str, style: str, size: str, session_id: str = 'None'):
+    async def handle_base64_response(self, context: 'InteractionContext', response: 'ImagesResponse', prompt: str, quality: str, ratio: str, style: str, size: str, session_id: str = 'None'):
         base64_json: str = response.data[0].b64_json
         image_bytes: bytes = base64.b64decode(base64_json)
         # Replace spaces with underscores
-        file_name = prompt.replace(' ', '_')[:200]
+        file_name = "dall_e_3_images/" + prompt.replace(' ', '_')[:200]
 
         # Remove disallowed characters
         file_name = re.sub(r'[<>:"/\\|?*]', '', file_name)
         file_name_test = file_name
         counter = 1
-        while await self.workspace.path_exists(file_name_test + '.png'):
+        workspace = context.chat_session.active_workspace
+        while await workspace.path_exists(file_name_test + '.png'):
             file_name_test = file_name + f'_{counter}'
             counter += 1
 
         image_file_name = file_name_test + '.png'
-        await self.workspace.write_bytes(image_file_name, 'write', image_bytes)
-        fp = self.workspace.full_path(image_file_name)
-        await self._raise_render_media(content_type="image/png", url=f"file://{fp}", name=image_file_name,
-                                       content_bytes=image_bytes, content=base64_json)
+        await workspace.write_bytes(image_file_name, 'write', image_bytes)
+        await context.raise_render_media(content_type="image/png", name=image_file_name, content=base64_json)
 
         metadata = {
             'prompt': prompt,
@@ -146,7 +109,5 @@ class DallETools(Toolset):
             'model': 'dall-e-3'
         }
         json_file_name = file_name_test + '.json'
-        await self.workspace.write(json_file_name, 'write', json.dumps(metadata, indent=4))
+        await workspace.write(json_file_name, 'write',  yaml.dump(metadata, indent=4))
 
-
-Toolset.register(DallETools)

@@ -1,29 +1,19 @@
-import json
-import os
-import re
-import logging
-import datetime
-import pandas as pd
 import yaml
-from typing import Optional
+import json
+import re
+import datetime
 
-from bs4 import BeautifulSoup
+from typing import Optional, TYPE_CHECKING, Dict, List, Literal, Any
+from agent_c.tools import Toolset
+from agent_c.tools.tool_source import  ToolSource
+from agent_c.tools.tool_decorator import agentc_tool
+from agent_c.util.markdown_utils import as_markdown
+from agent_c.util.uncish_path import UNCishPath
+from .query_config import QueryConfig
+from .error_handler import format_invalid_odata_error, format_lookup_not_found_error,  format_multiple_matches_error, format_api_error, format_excel_creation_error
 
-from agent_c.toolsets import json_schema, Toolset
-from agent_c_tools.tools.dynamics_crm.prompt import DynamicsCRMPrompt
-from agent_c_tools.tools.dynamics_crm.util.dynamics_api import DynamicsAPI, InvalidODataQueryError
-from agent_c_tools.tools.dynamics_crm.query_config import QueryConfig
-from agent_c_tools.tools.dynamics_crm.data_presenter import DataPresenter
-from agent_c_tools.tools.dynamics_crm.error_handler import (
-    format_invalid_odata_error,
-    format_lookup_not_found_error,
-    format_multiple_matches_error,
-    format_api_error,
-    format_excel_creation_error
-)
-# Using workspace tool directly via UNC paths now instead of casting
-from agent_c_tools.helpers.dataframe_in_memory import create_excel_in_memory
-
+if TYPE_CHECKING:
+    from agent_c.models.context.interaction_context import InteractionContext
 
 class DynamicsCrmTools(Toolset):
     """
@@ -60,43 +50,56 @@ class DynamicsCrmTools(Toolset):
         - Results include relationship data through $expand queries
         - Custom entities include service offerings, industry verticals, and business units
     """
-    def __init__(self, **kwargs):
-        super().__init__(**kwargs, name='dynamics_crm',
-                         needed_keys=['DYNAMICS_ENDPOINT', 'DYNAMICS_CLIENT_ID', 'DYNAMICS_SCOPE',
-                                      'REDIRECT_URI', 'TOKEN_ENDPOINT', 'CENTRIC_ID', 'CENTRIC_PW'])
-        if not self.tool_valid:
-            return
+    name = 'dynamics_crm'
+    needed_keys = ['DYNAMICS_ENDPOINT', 'DYNAMICS_CLIENT_ID', 'DYNAMICS_SCOPE',
+                   'DYNAMICS_REDIRECT_URI', 'DYNAMICS_TOKEN_ENDPOINT', 'DYNAMICS_USER_ID', 'DYNAMICS_PASSWORD']
 
-        # Various environment needsHel;
-        self.base_url: str = kwargs.get('DYNAMICS_ENDPOINT', os.getenv('DYNAMICS_ENDPOINT'))
-        self.client_id: str = kwargs.get('DYNAMICS_CLIENT_ID', os.getenv('DYNAMICS_CLIENT_ID'))
-        self.dynamics_scope: str = kwargs.get('DYNAMICS_SCOPE', os.getenv('DYNAMICS_SCOPE'))
-        self.redirect_uri: str = kwargs.get('REDIRECT_URI', os.getenv('REDIRECT_URI'))
-        self.token_endpoint: str = kwargs.get('TOKEN_ENDPOINT', os.getenv('TOKEN_ENDPOINT'))
-        self.access_token: str = kwargs.get('access_token', '')
-        self.user_id: str = kwargs.get('CENTRIC_ID', os.getenv('CENTRIC_ID'))
-        self.user_pw: str = kwargs.get('CENTRIC_PW', os.getenv('CENTRIC_PW'))
+    ENTITY_CLEAN_FIELDS = {
+        'annotations': ('notetext', 'html.parser'),
+        'posts': ('text', 'xml'),
+        'emails': ('description', 'html.parser'),
+        'phonecalls': ('description', 'html.parser'),
+        'appointments': ('description', 'html.parser')
+    }
+
+    def _create_client(self, context: 'InteractionContext') -> 'DynamicsAPI':
+        """Create Dynamics API client instance."""
+        from agent_c_tools.tools.dynamics_crm.util.dynamics_api import DynamicsAPI
+
+        if not context.env_loader.validate_keys(self.needed_keys):
+            self.valid = False
+            self.logger.error("Missing required Dynamics CRM environment keys.")
+            context.notifier.send_tool_error(self.name, f"Missing required Dynamics CRM environment keys!\n{as_markdown(self.needed_keys)}")
+            return None
+
+        self.base_url: str = context.env_loader.get_env('DYNAMICS_ENDPOINT')
+        self.client_id: str = context.env_loader.get_env('DYNAMICS_CLIENT_ID')
+        self.dynamics_scope: str = context.env_loader.get_env('DYNAMICS_SCOPE')
+        self.redirect_uri: str = context.env_loader.get_env('DYNAMICS_REDIRECT_URI')
+        self.token_endpoint: str = context.env_loader.get_env('DYNAMICS_TOKEN_ENDPOINT')
+        self.access_token: str = context.env_loader.get_env('DYNAMICS_ACCESS_TOKEN', '')
+        self.user_id: str = context.env_loader.get_env('DYNAMICS_USER_ID')
+        self.user_pw: str = context.env_loader.get_env('DYNAMICS_PASSWORD')
+
+
         # Workspace tool is accessed directly via tool_chest when needed
         # Main Dynamics API object to work with
-        self.dynamics_object = DynamicsAPI(base_url=self.base_url, client_id=self.client_id,
+        dynamics_object = DynamicsAPI(base_url=self.base_url, client_id=self.client_id,
                                            dynamics_scope=self.dynamics_scope, redirect_uri=self.redirect_uri,
                                            token_endpoint=self.token_endpoint, access_token=self.access_token,
                                            user_id=self.user_id, user_pw=self.user_pw)
-        # Special Tool prompt inclusion
-        self.section = DynamicsCRMPrompt()
+        return dynamics_object
 
-        # Constants for class
-        self.ENTITY_CLEAN_FIELDS = {
-            'annotations': ('notetext', 'html.parser'),
-            'posts': ('text', 'xml'),
-            'emails': ('description', 'html.parser'),
-            'phonecalls': ('description', 'html.parser'),
-            'appointments': ('description', 'html.parser')
-        }
-        self.logger: logging.Logger = logging.getLogger(__name__)
+    def _client(self, context: 'InteractionContext') -> 'DynamicsAPI':
+        """Get or create Dynamics API client instance."""
+        cache = context.chat_user.tool_cache(self)
+        if 'dynamics_object' not in cache:
+            cache['dynamics_object'] = self._create_client(context)
+        return cache['dynamics_object']
 
     @staticmethod
     def clean_html_xml(text, parser='html.parser'):
+        from bs4 import BeautifulSoup
         soup = BeautifulSoup(text, parser)
         if parser == 'xml':
             return ''.join(soup.findAll(text=True))
@@ -364,7 +367,7 @@ class DynamicsCrmTools(Toolset):
         
         return entities
 
-    async def _present_results(self, entities, config: QueryConfig, **kwargs) -> str:
+    async def _present_results(self, context: 'InteractionContext', entities, config: QueryConfig) -> str:
         """
         Present query results to the user using DataPresenter.
         
@@ -379,19 +382,13 @@ class DynamicsCrmTools(Toolset):
         Returns:
             YAML string containing results or file information
         """
-        tool_context = kwargs.get('tool_context', {})
-        bridge = tool_context.get('bridge', None)
-        agent_runtime = tool_context.get('agent_runtime')
-        
+        from .data_presenter import DataPresenter
+
         # Create presenter
-        presenter = DataPresenter(agent_runtime=agent_runtime)
+        presenter = DataPresenter(agent_runtime=context.agent_runtime)
         
         # Get presentation with automatic mode selection
-        presentation = presenter.present(
-            entities=entities,
-            entity_type=config.entity_type,
-            mode='auto'
-        )
+        presentation = presenter.present(entities=entities, entity_type=config.entity_type, mode='auto')
         
         # Check if we need to save to file (> 15 records)
         should_save = (
@@ -402,7 +399,7 @@ class DynamicsCrmTools(Toolset):
         
         if should_save:
             # Save to file but still return summary/data
-            file_info = await self._save_to_file(entities, config, presentation, tool_context)
+            file_info = await self._save_to_file(context, entities, config, presentation)
             # Add file save notification to presentation
             presentation['file_saved'] = True
             presentation['file_unc_path'] = file_info['unc_path']
@@ -411,13 +408,8 @@ class DynamicsCrmTools(Toolset):
         # Return YAML format (with summary or full data, plus file notification if saved)
         return yaml.dump(presentation, default_flow_style=False, sort_keys=False, allow_unicode=True)
     
-    async def _save_to_file(
-        self,
-        entities: list,
-        config: QueryConfig,
-        presentation: dict,
-        tool_context: dict
-    ) -> dict:
+    async def _save_to_file( self, context: 'InteractionContext', entities: List,
+                             config: QueryConfig, presentation: Dict) -> Dict:
         """
         Save entities to Excel file and send notification.
         
@@ -430,8 +422,6 @@ class DynamicsCrmTools(Toolset):
         Returns:
             Dictionary with file_name, unc_path, workspace_name
         """
-        bridge = tool_context.get('bridge', None)
-        
         self.logger.info(
             f"Saving large dataset: force_save={config.force_save}, "
             f"tokens={presentation['estimated_tokens']}, records={len(entities)}"
@@ -446,28 +436,32 @@ class DynamicsCrmTools(Toolset):
         
         # Create Excel file
         try:
+            from agent_c_tools.helpers.dataframe_in_memory import create_excel_in_memory
+            import pandas as pd
             excel_buffer = create_excel_in_memory(pd.DataFrame(entities))
         except Exception as e:
             return format_excel_creation_error(str(e))
-        
+
+
+        workspace = context.chat_user.workspaces.get(config.workspace_name, None)
+        if workspace is None:
+            error_msg = f"Workspace '{config.workspace_name}' not found for saving file."
+            await context.notifier.send_tool_error(self.name, error_msg)
+            self.logger.error(error_msg)
+            return {'error': error_msg}
+
         # Write file
-        await self.tool_chest.available_tools['WorkspaceTools'].internal_write_bytes(
-            path=unc_path,
-            mode='write',
-            data=excel_buffer.getvalue()
-        )
+        await workspace.write_bytes(path=unc_path, mode='write', data=excel_buffer.getvalue())
         self.logger.info(f'Saved to {config.workspace_name}: {file_name}')
         
         # Get file system path
-        file_system_path = self._get_file_system_path(unc_path)
+        file_system_path = self._get_file_system_path(context, unc_path)
         display_path = file_system_path if file_system_path else unc_path
         file_url = self._create_file_url(file_system_path, unc_path)
         
         # Send markdown notification
-        await self._send_file_notification(
-            bridge, file_name, display_path, file_url,
-            len(entities), presentation['estimated_tokens'], config.file_path
-        )
+        await self._send_file_notification(context, file_name, display_path, file_url, len(entities),
+                                           presentation['estimated_tokens'], config.file_path)
         
         # Return file info for agent to use later
         return {
@@ -484,16 +478,13 @@ class DynamicsCrmTools(Toolset):
         else:
             return f"//{workspace_name}/{file_name}"
     
-    def _get_file_system_path(self, unc_path: str) -> Optional[str]:
+    def _get_file_system_path(self, context: 'InteractionContext',  unc_path: str) -> Optional[str]:
         """Get OS file system path from UNC path."""
-        _, workspace_obj, rel_path = self.tool_chest.available_tools[
-            'WorkspaceTools'
-        ]._parse_unc_path(unc_path)
-        
-        if workspace_obj and hasattr(workspace_obj, 'full_path'):
-            return workspace_obj.full_path(rel_path, mkdirs=False)
+        path = UNCishPath(unc_path)
+        if path.source in context.chat_user.workspaces:
+            return context.chat_session.user.workspaces[path.source].full_path(path.path, mkdirs=False)
         return None
-    
+
     def _create_file_url(self, file_system_path: Optional[str], unc_path: str) -> str:
         """Create file:// URL from paths."""
         if file_system_path:
@@ -503,14 +494,10 @@ class DynamicsCrmTools(Toolset):
             return f"file:///{unc_path.replace('//', '').replace('\\', '/')}"
     
     async def _send_file_notification(
-        self, bridge, file_name: str, display_path: str,
+        self, context: 'InteractionContext', file_name: str, display_path: str,
         file_url: str, record_count: int, token_count: int, file_path: str
     ):
         """Send markdown notification about saved file."""
-        if bridge is None:
-            return
-        
-        path_info = f' in {file_path}/' if file_path else ' in the root directory'
         markdown_message = f""":::IMPORTANT
 📁 **File Saved Successfully**
 
@@ -525,138 +512,94 @@ Due to browser security restrictions, you may need to manually navigate to the f
 **Path to copy:** `{display_path}`
 :::"""
         
-        await bridge.raise_render_media_markdown(markdown_message, self.__class__.__name__)
+        await context.render_media_markdown(markdown_message, self.__class__.__name__)
 
-    @json_schema(
-        description="Get one or more entities from Dynamics CRM.  "
-                    "Entities include 'accounts', 'leads', 'opportunities', 'contacts', 'annotations', 'appointments', "
-                    "'tasks', 'emails', 'posts', 'phonecalls'.\n"
-                    "This enables you to retrieve data and analyze it from an CRM system.  All query_params must be "
-                    "Dynamics compatible odata queries or they will not work.  There are custom entities in this instance:\n"
-                    "cen_serviceofferingcapabilitieses are service offering names like Data & Analytics, Modern Software Delivery, "
-                    "cen_industryverticalsubs are sub-categories of service offerings Software Quality Assurance and Testing, Agile, "
-                    "businessunits are geographic city office locations like Boston, Columbus, Chicago,  "
-                    "cen_industryverticals are industry verticals like Healthcare, Financial Services, Retail.\n"
-                    "cen_airelated is an option set field to denote if an entity is AI related or not.\n"
-                    "The function is optimized to return only necessary fields by default to improve efficiency and reduce token usage.",
-        params={
-            'entity_type': {
-                'type': 'string',
-                'description': 'The type of Dynamics entity to retrieve.  Common values are "accounts", "leads", "opportunities',
-                'enum': ['accounts', 'leads', 'opportunities', 'contacts', 'annotations', 'appointments', 'tasks',
-                         'emails', 'posts', 'phonecalls', 'cen_serviceofferingcapabilitieses', 'businessunits',
-                         'cen_industryverticalsubs', 'cen_industryverticals'],
-                'required': True,
-                'default': 'opportunities'
-            },
-            'entity_id': {
-                'type': 'string',
-                'description': 'The unique ID assigned by Dynamics to the entity record',
-                'required': False
-            },
-            'query_params': {
-                'type': 'string',
-                'description': 'Dynamics compatible query to filter the entity list.  Include $filter= when your query is a filter.',
-                'required': False,
-            },
-            'limit': {
-                'type': 'integer',
-                'description': "The maximum number of entities to return.  '0' means return all records. Default is all records.",
-                'required': False,
-                'default': 0
-            },
-            'workspace_name': {
-                'type': 'string',
-                'description': 'Workspace name to use for saving files',
-                'required': False,
-                'default': 'project'
-            },
-            'force_save': {
-                'type': 'boolean',
-                'description': 'If user specifically requests the data be saved to a file',
-                'required': False,
-                'default': False
-            },
-            'file_path': {
-                'type': 'string',
-                'description': 'Path within the workspace to save the file (e.g., "reports/dynamics")',
-                'required': False,
-                'default': ''
-            },
-            'additional_fields': {
-                'type': 'array',
-                'items': {
-                    'type': 'string'
-                },
-                'description': 'Optional additional fields to include in the response beyond the default fields',
-                'required': False
-            },
-            'additional_expand': {
-                'type': 'object',
-                'description': 'Optional additional expand relationships to include in the response. Should be a dictionary with Keys representing relationship names and values are arrays of fields to expand.',
-                'required': False,
-            },
-            'override_fields': {
-                'type': 'array',
-                'items': {
-                    'type': 'string'
-                },
-                'description': 'List of specific fields to return for the entity. This will override the default fields returned. Do not use unless you absolutely must.',
-                'required': False
-            },
-            'filter_by_service_offering': {
-                'type': 'array',
-                'items': {
-                    'type': 'string'
-                },
-                'description': 'Filter by service offering name(s) or GUID(s). Examples: ["Data & Analytics", "Cybersecurity"]. Accepts friendly names or GUIDs.',
-                'required': False
-            },
-            'filter_by_business_unit': {
-                'type': 'array',
-                'items': {
-                    'type': 'string'
-                },
-                'description': 'Filter by business unit name(s) or GUID(s). Examples: ["Columbus", "Chicago"]. Accepts friendly names or GUIDs.',
-                'required': False
-            },
-            'filter_by_industry_vertical': {
-                'type': 'array',
-                'items': {
-                    'type': 'string'
-                },
-                'description': 'Filter by industry vertical name(s) or GUID(s). Examples: ["Healthcare", "Financial Services"]. Accepts friendly names or GUIDs.',
-                'required': False
-            },
-        }
-    )
-    async def get_entities(self, **kwargs):
+    @agentc_tool()
+    async def get_entities(
+            self,
+            context: InteractionContext,
+            entity_type: Literal[
+                'accounts', 'leads', 'opportunities', 'contacts', 'annotations',
+                'appointments', 'tasks', 'emails', 'posts', 'phonecalls',
+                'cen_serviceofferingcapabilitieses', 'businessunits',
+                'cen_industryverticalsubs', 'cen_industryverticals'
+            ] = 'opportunities',
+            entity_id: Optional[str] = None,
+            query_params: Optional[str] = None,
+            limit: int = 0,
+            workspace_name: str = 'project',
+            force_save: bool = False,
+            file_path: str = '',
+            additional_fields: Optional[List[str]] = None,
+            additional_expand: Optional[Dict[str, List[str]]] = None,
+            override_fields: Optional[List[str]] = None,
+            filter_by_service_offering: Optional[List[str]] = None,
+            filter_by_business_unit: Optional[List[str]] = None,
+            filter_by_industry_vertical: Optional[List[str]] = None
+    ):
         """
         Get one or more entities from Dynamics CRM.
-        
-        This method orchestrates the entity retrieval process by delegating
-        to specialized helper methods for each step.
+
+        Entities include 'accounts', 'leads', 'opportunities', 'contacts', 'annotations', 'appointments',
+        'tasks', 'emails', 'posts', 'phonecalls'.
+
+        This enables you to retrieve data and analyze it from a CRM system. All query_params must be
+        Dynamics compatible odata queries or they will not work.
+
+        Custom entities in this instance:
+        - cen_serviceofferingcapabilitieses: Service offering names like Data & Analytics, Modern Software Delivery
+        - cen_industryverticalsubs: Sub-categories of service offerings like Software Quality Assurance and Testing, Agile
+        - businessunits: Geographic city office locations like Boston, Columbus, Chicago
+        - cen_industryverticals: Industry verticals like Healthcare, Financial Services, Retail
+        - cen_airelated: Option set field to denote if an entity is AI related or not
+
+        The function is optimized to return only necessary fields by default to improve efficiency and reduce token usage.
+
+        Args:
+            entity_type: The type of Dynamics entity to retrieve. Common values are "accounts", "leads", "opportunities"
+            entity_id: The unique ID assigned by Dynamics to the entity record
+            query_params: Dynamics compatible query to filter the entity list. Include $filter= when your query is a filter
+            limit: The maximum number of entities to return. '0' means return all records. Default is all records
+            workspace_name: Workspace name to use for saving files
+            force_save: If user specifically requests the data be saved to a file
+            file_path: Path within the workspace to save the file (e.g., "reports/dynamics")
+            additional_fields: Optional additional fields to include in the response beyond the default fields
+            additional_expand: Optional additional expand relationships to include in the response. Dictionary with keys representing relationship names and values are arrays of fields to expand
+            override_fields: List of specific fields to return for the entity. This will override the default fields returned. Do not use unless you absolutely must
+            filter_by_service_offering: Filter by service offering name(s) or GUID(s). Examples: ["Data & Analytics", "Cybersecurity"]. Accepts friendly names or GUIDs
+            filter_by_business_unit: Filter by business unit name(s) or GUID(s). Examples: ["Columbus", "Chicago"]. Accepts friendly names or GUIDs
+            filter_by_industry_vertical: Filter by industry vertical name(s) or GUID(s). Examples: ["Healthcare", "Financial Services"]. Accepts friendly names or GUIDs
         """
-        tool_context = kwargs.get('tool_context', {})
-        bridge = tool_context.get('bridge', None)
-        
         # Handle default limit with user notification
-        limit = kwargs.get('limit', 0)
         if limit > 0:
-            if bridge is not None:
-                message = (
-                    ":::NOTE\n"
-                    f"Limit parameter was provided, only returning {limit} records.\n"
-                    "Please ask for a specific number of records you want if you need fewer. "
-                    "Asking for 0 records returns all records."
-                    ":::"
-                )
-                await bridge.raise_render_media_markdown(message, self.__class__.__name__)
-        
+            message = (
+                ":::NOTE\n"
+                f"Limit parameter was provided, only returning {limit} records.\n"
+                "Please ask for a specific number of records you want if you need fewer. "
+                "Asking for 0 records returns all records."
+                ":::"
+            )
+            await context.render_media_markdown(message, self.__class__.__name__)
+
         # Step 1: Build and validate query configuration
-        config = self._build_query_config(**kwargs)
+        config = self._build_query_config(
+            entity_type=entity_type,
+            entity_id=entity_id,
+            query_params=query_params,
+            limit=limit,
+            workspace_name=workspace_name,
+            force_save=force_save,
+            file_path=file_path,
+            additional_fields=additional_fields,
+            additional_expand=additional_expand,
+            override_fields=override_fields,
+            filter_by_service_offering=filter_by_service_offering,
+            filter_by_business_unit=filter_by_business_unit,
+            filter_by_industry_vertical=filter_by_industry_vertical
+        )
         
         # Step 2: Fetch entities from Dynamics API
+        from .util.dynamics_api import InvalidODataQueryError
         try:
             entities = await self._fetch_entities(config)
         except InvalidODataQueryError as e:
@@ -671,55 +614,46 @@ Due to browser security restrictions, you may need to manually navigate to the f
         entities = self._clean_entity_data(entities, config.entity_type)
         
         # Step 4: Present results to user (handles formatting and file saving)
-        return await self._present_results(entities, config, **kwargs)
+        return await self._present_results(context, entities, config)
 
-    @json_schema(
-        description="Force re-logging into Dynamics at user request only.",
-        params={}
-    )
-    async def force_login(self, **kwargs):
+    @agentc_tool()
+    async def force_login(self, context: 'InteractionContext'):
         """force re-login on dynamics"""
         try:
-            self.dynamics_object.access_token = None
-            await self.dynamics_object.authorize_dynamics()
+            dynamics_object = self._client(context)
+            dynamics_object.access_token = None
+            await dynamics_object.authorize_dynamics()
         except Exception as e:
             self.logger.error(f"Error fetching WhoAmI data: {str(e)}")
             raise e
 
-    @json_schema(
-        description="Get the Dynamics ID for the user making the request.",
-        params={}
-    )
-    async def dynamics_user_id(self, **kwargs):
+    @agentc_tool()
+    async def dynamics_user_id(self, context: 'InteractionContext'):
         """Get the whoami Dyanmics ID, if not available, re-authorize"""
-        if self.dynamics_object.whoami_id is None:
-            await self.dynamics_object.authorize_dynamics()
+        dynamics_object = self._client(context)
+        if dynamics_object.whoami_id is None:
+            await dynamics_object.authorize_dynamics()
 
-        if self.dynamics_object.common_lookups is None:
-            await self.dynamics_object.one_time_lookups()
+        if dynamics_object.common_lookups is None:
+            await dynamics_object.one_time_lookups()
 
-        return json.dumps({'whoami_id': f'{self.dynamics_object.whoami_id}'})
+        return json.dumps({'whoami_id': f'{dynamics_object.whoami_id}'})
 
-    @json_schema(
-        description="Create a new entity in Dynamics CRM",
-        params={
-            'entity_type': {
-                'type': 'string',
-                'description': 'The type of entity to create (e.g., "accounts", "contacts")',
-                'required': True
-            },
-            'entity_data': {
-                'type': 'object',
-                'description': 'A dictionary containing the data for the new entity',
-                'required': True,
-                'enum': ['annotations', 'appointments', 'tasks', 'phonecalls'],  # Limiting for now
-                'default': 'tasks'
-            }
-        }
-    )
-    async def create_entity(self, **kwargs):
-        entity_type = kwargs.get('entity_type', None)
-        entity_data = kwargs.get('entity_data', None)
+
+
+    @agentc_tool()
+    async def create_entity(self, context: 'InteractionContext',
+                            entity_data: Dict[str, Any],
+                            entity_type: Literal['annotations', 'appointments', 'tasks', 'phonecalls'] = 'tasks' ) -> str:
+        """
+        Create a new entity in Dynamics CRM.
+
+        Only select entity types are allowed for creation to maintain data integrity.
+
+        Args:
+            entity_type: The type of entity to create. Must be one of: 'annotations', 'appointments', 'tasks', 'phonecalls'
+            entity_data: A dictionary containing the data for the new entity
+        """
         if entity_data is None or entity_type is None:
             return json.dumps({"error": "Missing required parameters: entity_type, entity_data"})
 
@@ -727,12 +661,12 @@ Due to browser security restrictions, you may need to manually navigate to the f
             return json.dumps({"error": "Only allowing select entities to be created. "
                                         "Must be one of: 'annotations', 'appointments', 'tasks', 'phonecalls'"})
 
-        new_entity = await self.dynamics_object.create_entity(entity_type, entity_data)
+
+
+        new_entity = await self._client(context).create_entity(entity_type, entity_data)
 
         if new_entity:
             return json.dumps(new_entity)
         else:
             return json.dumps({"error": "Failed to create entity"})
 
-
-Toolset.register(DynamicsCrmTools, required_tools=['WorkspaceTools'])

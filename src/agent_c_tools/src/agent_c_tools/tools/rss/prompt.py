@@ -1,7 +1,7 @@
 from typing import List, TYPE_CHECKING
 from pydantic import Field
 
-from agent_c.prompting import PromptSection, prompt_variable
+from agent_c.prompt_rendering import PromptSection, prompt_variable
 from agent_c_tools.tools.rss.model import RSSToolFeed
 
 if TYPE_CHECKING:

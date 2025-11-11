@@ -1,5 +1,5 @@
 from typing import Any
-from agent_c.prompting.prompt_section import PromptSection
+from agent_c.prompt_rendering.prompt_section import PromptSection
 
 class WorkspacePlanningSection(PromptSection):
     """{{blocks_tools_wsp_base_instructions}}"""

@@ -1,5 +1,5 @@
 from typing import Any
-from agent_c.toolsets.tool_set import Toolset
+from agent_c.tools.tool_set import Toolset
 from agent_c_tools.tools.agent_assist.tool import AgentAssistTools
 
 from .prompt import AgentTeamSection, AgentTeamBehaviorSection

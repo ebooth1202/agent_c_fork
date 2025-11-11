@@ -1,18 +1,14 @@
-import asyncio
 import importlib
 import json
 import logging
 import os
 import sys
-import threading
 import time
 import types
 from pathlib import Path
-from typing import Dict, List, Any, Type, Optional, Union
-
+from typing import Dict, List, Any, Type
 
 # Import the base ToolChest class
-from agent_c.toolsets import ToolChest, ToolCache
 # Try to import python-dotenv for .env file loading
 try:
     from dotenv import load_dotenv
@@ -137,7 +133,7 @@ sys.modules['agent_c.util.token_counter'] = mock_module
 
 
 # Import the base ToolChest class AFTER the mock is set up
-from agent_c.toolsets import ToolChest, ToolCache
+from agent_c.tools import ToolChest, ToolCache
 
 
 class ToolDebugger:
@@ -346,7 +342,7 @@ class ToolDebugger:
 
         from agent_c_tools.tools.workspace.local_storage import LocalStorageWorkspace
         from agent_c_tools.tools.workspace.local_project import LocalProjectWorkspace
-        from agent_c_tools.tools.workspace.base import WorkspaceDataEntry
+        from agent_c.tools.base import WorkspaceDataEntry
 
         import agent_c_tools.tools.workspace.local_storage as local_storage_module
         local_storage_module.TokenCounter = MockTokenCounter
@@ -422,7 +418,7 @@ class ToolDebugger:
         except Exception as e:
             print(f"  Error accessing map: {e}")
 
-    async def run_tool_test(self, tool_name: str, tool_params: Dict[str, Any], tool_context: Dict[str, Any] = None, bridge: Dict[str, Any] = None) -> List[Dict[str, Any]]:
+    async def run_tool_test(self, tool_name: str, tool_params: Dict[str, Any], context: 'InteractionContext' = None, bridge: Dict[str, Any] = None) -> List[Dict[str, Any]]:
         """
         Run a test for a specific tool with given parameters.
 
