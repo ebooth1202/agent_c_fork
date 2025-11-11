@@ -46,3 +46,8 @@ class AbstractChatSession(ABC, MetadataProvider):
         pass
 
 ChatSessionOrSessionID = Union[AbstractChatSession, str]
+
+def ensure_session_id(session: ChatSessionOrSessionID) -> str:
+    if hasattr(session, 'session_id'):
+        return session.session_id
+    return session
