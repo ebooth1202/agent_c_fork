@@ -85,7 +85,7 @@ class BlockRegistry:
         if block_type in cls._blocks:
             block = cls._blocks[block_type].model_copy(update=data)
             if block.changed_on_disk():
-                from agent_c.config.instruction_block_loader import InstructionBlockLoader
+                from agent_c.prompt_rendering.instruction_block_loader import InstructionBlockLoader
                 return InstructionBlockLoader.instance().load_block_from_file(Path(block.path_on_disk))
 
         if cls.is_block_model_registered(block_type):

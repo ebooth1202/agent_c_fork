@@ -1,29 +1,51 @@
-from typing import Dict, Type, Optional, List
+from typing import Dict, Type, Optional, List, Union, TYPE_CHECKING
 
-from agent_c.models.client_tool_info import ClientToolInfo
-from agent_c.toolsets.tool_source import ToolSource
+from agent_c.interfaces.tool_source import AbstractToolSource
+
+if TYPE_CHECKING:
+    from agent_c.models.client_tool_info import ClientToolInfo
 
 class ToolSourceRegistry:
-    _name_registry: Dict[str, Type['ToolSource']] = {}
-    _classname_registry: Dict[str, Type['ToolSource']] = {}
-    _client_tool_registry: List[ClientToolInfo] = None
+    _name_registry: Dict[str, Type[AbstractToolSource]] = {}
+    _classname_registry: Dict[str, Type[AbstractToolSource]] = {}
+    _client_tool_registry: List['ClientToolInfo'] = None
 
     @classmethod
-    def register(cls, tool_class: Type['ToolSource']):
+    def get(cls, name_or_names: Union[Type,str, List[str]]) -> Optional[Union[Type[AbstractToolSource], List[Type[AbstractToolSource]]]]:
+        if isinstance(name_or_names, str):
+            names = {name_or_names}
+        elif isinstance(name_or_names, list):
+            names = set(name_or_names)
+        else:
+            names = {name_or_names.__name__}
+
+        sources: List[Type[AbstractToolSource]] = []
+
+        for name in names:
+            sources.append(cls._name_registry.get(name.lower(), cls._classname_registry.get(name)))
+
+        if sources and len(sources) == 1:
+            return sources[0]
+
+        return sources
+
+    @classmethod
+    def register(cls, tool_class: Type[AbstractToolSource]):
         if not tool_class.__name__ in cls._classname_registry:
             cls._name_registry[tool_class.name] = tool_class
-            cls._name_registry[tool_class.__name__.lower()] = tool_class
+            cls._classname_registry[tool_class.__name__] = tool_class
+
 
     @classmethod
-    def name_registry(cls) -> Dict[str, Type['ToolSource']]:
+    def name_registry(cls) -> Dict[str, Type[AbstractToolSource]]:
         return cls._name_registry
 
     @classmethod
-    def classname_registry(cls) -> Dict[str, Type['ToolSource']]:
+    def classname_registry(cls) -> Dict[str, Type[AbstractToolSource]]:
         return cls._classname_registry
 
     @classmethod
-    def get_provider_class(cls, name_or_classname: str) -> Optional[Type['ToolSource']]:
+    def get_provider_class(cls, name_or_classname: str) -> Optional[Type[AbstractToolSource]]:
         return cls._classname_registry.get(name_or_classname.lower(), cls._classname_registry.get(name_or_classname))
 
     @classmethod
@@ -31,7 +53,7 @@ class ToolSourceRegistry:
         return list(cls._classname_registry.keys())
 
     @classmethod
-    def list_classes(cls) -> List[Type['ToolSource']]:
+    def list_classes(cls) -> List[Type[AbstractToolSource]]:
         return list(cls._classname_registry.values())
 
     @classmethod
@@ -39,13 +61,14 @@ class ToolSourceRegistry:
         return list(cls._classname_registry.keys())
 
     @classmethod
-    def get_client_registry(cls) -> List[ClientToolInfo]:
+    def get_client_registry(cls) -> List['ClientToolInfo']:
         """
         Get the client tool registry, generating it if not already done.
 
         Returns:
             List[ClientToolInfo]: List of client tool information.
         """
+        from agent_c.models.client_tool_info import ClientToolInfo
         if not cls._client_tool_registry:
             cls._client_tool_registry = [ClientToolInfo.from_toolset(tool_class) for tool_class in ToolSourceRegistry.list_classes()]
             cls._client_tool_registry.sort(key=lambda x: x.name.lower())
