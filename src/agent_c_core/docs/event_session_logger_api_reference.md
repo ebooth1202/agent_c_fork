@@ -110,8 +110,9 @@ async def __call__(self, event: Any) -> bool:
 ```
 
 **Usage:**
+
 ```python
-from agent_c.models.events.chat import InteractionEvent
+from agent_c.agent_runtimes.models.runtime_events.chat import InteractionEvent
 
 event = InteractionEvent(
     session_id="session_123",
@@ -614,11 +615,13 @@ agent = ClaudeChatAgent(
 ### With Custom Event Types
 
 ```python
-from agent_c.models.events.base import SessionEvent
+from agent_c.agent_runtimes.models.runtime_events.base import SessionEvent
+
 
 class CustomEvent(SessionEvent):
     event_type: str = "custom"
     custom_data: str
+
 
 # Logger handles any event type
 custom_event = CustomEvent(

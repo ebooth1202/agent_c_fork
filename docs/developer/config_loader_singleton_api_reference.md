@@ -397,8 +397,9 @@ Add a new agent configuration to the loader.
 - `agent_config` (AgentConfiguration): The agent configuration to add
 
 **Example:**
+
 ```python
-from agent_c.models.agent_config import AgentConfigurationV2
+from agent_c.agent_runtimes.models.agent_config import AgentConfigurationV2
 
 new_agent = AgentConfigurationV2(
     name="my_agent",
@@ -477,8 +478,10 @@ Get a configuration with specific version type checking.
 **Returns:** Typed configuration instance
 
 **Example:**
+
 ```python
-from agent_c.models.agent_config import AgentConfigurationV2
+from agent_c.agent_runtimes.models.agent_config import AgentConfigurationV2
+
 v2_config = loader.get_typed_config("my_agent", AgentConfigurationV2)
 ```
 
@@ -903,8 +906,9 @@ def migrate_all_agents_in_place(config_path: str, backup_dir: str) -> Dict[str, 
 Load all agents, migrate to latest version, and save back to disk.
 
 **Example:**
+
 ```python
-from agent_c.config.agent_config_loader import load_all_agents_latest
+from agent_c.agent_runtimes.agent_config_loader import load_all_agents_latest
 
 latest_agents = load_all_agents_latest("/path/to/config")
 for agent_name, config in latest_agents.items():

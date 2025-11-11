@@ -73,16 +73,17 @@ Tim can help you validate your setup and troubleshoot any issues.
 If your tool fits into an existing toolset, you can extend that. Otherwise, you'll create a new toolset class:
 
 ```python
-from agent_c.toolsets.tool_set import Toolset
-from agent_c.toolsets.json_schema import json_schema
+from agent_c.tools.tool_set import Toolset
+from agent_c.tools.json_schema import json_schema
+
 
 class MyNewToolset(Toolset):
     """My new toolset that does something awesome."""
-    
+
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         # Initialize any resources or connections your tools will need
-        
+
     async def post_init(self):
         # Optional: perform setup that requires other toolsets to be initialized
         pass

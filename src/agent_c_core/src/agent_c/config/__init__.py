@@ -1,5 +1,5 @@
 import os
-from agent_c.config.model_config_loader import ModelConfigurationLoader
+from agent_c.agent_runtimes.model_config_loader import ModelConfigurationLoader
 
 
 def locate_config_path() -> str:

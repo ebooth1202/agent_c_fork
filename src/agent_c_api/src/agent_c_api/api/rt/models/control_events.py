@@ -2,14 +2,14 @@ from typing import List, Optional, Any, Literal
 
 from pydantic import Field
 
-from agent_c.models import ChatSession, ChatUser, BaseModel
-from agent_c.models.agent_config import CurrentAgentConfiguration, AgentCatalogEntry
-from agent_c.models.chat_history.chat_session import ChatSessionQueryResponse, ChatSessionIndexEntry
+from agent_c.models import ChatSession, ChatUser
+from agent_c.agent_runtimes.models.agent_config import CurrentAgentConfiguration, AgentCatalogEntry
+from agent_c.chat.models.chat_session import ChatSessionQueryResponse, ChatSessionIndexEntry
 from agent_c.models.client_tool_info import ClientToolInfo
 from agent_c.models.events import BaseEvent
 from agent_c.models.heygen import Avatar, HeygenAvatarSessionData, NewSessionRequest
 from agent_c_api.core.voice.models import AvailableVoiceModel
-from agent_c_tools.tools.workspace.base import WorkspaceDataEntry
+from agent_c.tools.base import WorkspaceDataEntry
 
 
 class GetAgentsEvent(BaseEvent):

@@ -1,7 +1,7 @@
 from functools import singledispatchmethod
 
 from agent_c.models.events import BaseEvent
-from agent_c.models.events.chat import AudioInputDeltaEvent
+from agent_c.agent_runtimes.models.runtime_events.chat import AudioInputDeltaEvent
 from agent_c_api.api.rt.models.control_events import GetAgentsEvent, GetAvatarsEvent, TextInputEvent, SetAvatarEvent, SetAgentEvent, SetAvatarSessionEvent, ResumeChatSessionEvent, \
     NewChatSessionEvent, SetAgentVoiceEvent, GetUserSessionsEvent, PingEvent, PongEvent, \
     GetToolCatalogEvent, GetVoicesEvent, DeleteChatSessionEvent, ClientWantsCancelEvent, SetAgentToolsEvent
