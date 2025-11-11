@@ -3,8 +3,8 @@ from typing import Optional, List, Dict, Any
 from pydantic import Field
 
 from agent_c.models.async_observable import AsyncObservableModel
-from agent_c.models.state_machines.base import StateMachineTemplate
-from agent_c.models.state_machines.machine_instance import StateMachineInstance
+from agent_c.state_machines.models.base import StateMachineTemplate
+from agent_c.state_machines.models.machine_instance import StateMachineInstance
 
 class StateMachineOrchestrator(AsyncObservableModel):
     """Orchestrator for managing multiple state machines"""

@@ -3,46 +3,45 @@ import threading
 
 from pydantic import Field, model_validator
 from typing import List, Optional, Dict, Any, Callable, Awaitable, TYPE_CHECKING, Union
-
-from agent_c.config import ModelConfigurationLoader
-from agent_c.models import ChatUser
-from agent_c.models.agent_config import CurrentAgentConfiguration
-from agent_c.models.events import BaseEvent
+from agent_c.agent_runtimes.models.runtime_events import BaseEvent, RenderMediaEvent
 from agent_c.models.context.base import BaseContext
-from agent_c.models.context.interaction_inputs import InteractionInputs
-from agent_c.models.chat_history.chat_session import ChatSession, MnemonicSlugs
-from agent_c.agents.base import BaseAgent
-from agent_c.prompting import PromptBuilder
-from agent_c.toolsets import ToolCollection, ToolCache
-
-from agent_c.toolsets.provider import ToolProvider
-from agent_c.prompting.prompt_section import PromptSection
-from agent_c.util.block_loader_interface import BlockLoader
-from agent_c.util.notifier import UserNotifier
+from agent_c.interfaces.input.interaction_inputs import InteractionInputs
+from agent_c.util.slugs import  MnemonicSlugs
+from agent_c.prompt_rendering import PromptBuilder
+from agent_c.interfaces.render_variable_provider import RenderVariableProvider
+from agent_c.tools import ToolCollection, ToolCache
+from agent_c.prompt_rendering.prompt_section import PromptSection
 from agent_c.util.string import platform_timestamp
-from agent_c.util.env_provider import EnvProvider
+from agent_c.interfaces.env_provider import EnvProvider
 from agent_c.util.nested_access import HasProxy
 
 if TYPE_CHECKING:
-    from agent_c.config.agent_config_loader import AgentConfigLoader
+    from agent_c.interfaces.block_loader_interface import BlockLoader
+    from agent_c.config import ModelConfigurationLoader
+    from agent_c.agent_runtimes.runtimes.base import BaseAgentRuntime
+    from agent_c.tools.provider import ToolProvider
+    from agent_c.chat.models.chat_session import ChatSession
+    from agent_c.agent_runtimes.models.agent_config import CurrentAgentConfiguration
+    from agent_c.chat.models.user import ChatUser
+    from agent_c.agent_runtimes.agent_config_loader import AgentConfigLoader
     from agent_c.chat.session_manager import ChatSessionManager
-    from agent_c.util.string import JinjaLikeTemplate
+    from agent_c.prompt_rendering.jinjalike_template import JinjaLikeTemplate
 
 
 
-class InteractionContext(BaseContext):
+class InteractionContext(BaseContext, RenderVariableProvider):
     """
     Represents the context of an interaction with an agent.
     """
     interaction_id: str = Field(None,
                                 description="The ID of the interaction, used to identify the interaction in the system. "
                                             "Will be generated if not provided")
-    chat_session: ChatSession = Field(..., description="The chat session that this interaction is part of. "
+    chat_session: 'ChatSession' = Field(..., description="The chat session that this interaction is part of. "
                                                        "This is used to group interactions together.")
-    chat_user: ChatUser = Field(..., description="The user associated with the interaction. ")
+    chat_user: 'ChatUser' = Field(..., description="The user associated with the interaction. ")
     inputs: InteractionInputs = Field(..., description="The inputs for the interaction. ")
-    agent_runtime: BaseAgent = Field(..., description="The agent runtime to use for the interaction")
-    tool_providers: Dict[str, ToolProvider] = Field(..., description="The tool chest to use for the interaction")
+    agent_runtime: 'BaseAgentRuntime' = Field(..., description="The agent runtime to use for the interaction")
+    tool_providers: Dict[str, 'ToolProvider'] = Field(..., description="The tool chest to use for the interaction")
     client_wants_cancel: threading.Event = Field(default_factory=threading.Event,
                                                  description="An event that is set when the client wants to cancel the interaction. T"
                                                              "his is used to signal the agent to stop processing.")
@@ -60,9 +59,9 @@ class InteractionContext(BaseContext):
     runtime_role: Optional[str] = Field("assistant", description="The role the runtime should used for events in the interaction. ")
 
     block_loader: BlockLoader = Field(..., description="The block loader to use for loading instruction blocks.")
-    notifier: UserNotifier = Field(..., description="The notifier to use for sending messages to the user.")
-    env_loader: EnvProvider = Field(..., description="The environment provider to use for loading environment variables.")
-    tool_cache: ToolCache = Field(..., description="The cache for tools to use for storing data.")
+    notifier: 'UserNotifier' = Field(..., description="The notifier to use for sending messages to the user.")
+    env_loader: 'EnvProvider' = Field(..., description="The environment provider to use for loading environment variables.")
+    tool_cache: 'ToolCache' = Field(..., description="The cache for tools to use for storing data.")
     agent_config_loader: 'AgentConfigLoader' = Field(..., description="The agent configuration loader to use for loading agent configurations.")
     model_config_loader: 'ModelConfigurationLoader' = Field(..., description="The model configuration loader to use for loading model configurations.")
     chat_session_manager: 'ChatSessionManager' = Field(..., description="The chat session manager to use for managing chat sessions.")
@@ -73,6 +72,15 @@ class InteractionContext(BaseContext):
     _callback_opts: Optional[Dict[str, Any]] = None
     _has_proxy: Optional[HasProxy] = None
     _has_tool_proxy: Optional[HasProxy] = None
+
+    def populate_render_variables(self, data: Dict[str, Any]):
+        session_name = self.chat_session.session_name or "ALERT! This session has no name!  Use `bridge_set_session_name` to set a name once you know the topic of the session."
+        data['chat_session_info'] = f"- Session ID: {self.chat_session.session_id}\n- Session Name: {session_name}\n"
+        groups: str = ", ".join(self.chat_user.groups) if self.context.chat_user.groups else "None"
+        data['chat_session_user_info'] =f"- User Name: {self.chat_user.user_name}\n- Name: {self.chat_user.first_name} {self.context.chat_user.last_name}\n- Email: {self.context.chat_user.email}\n- Groups: {groups}\n"
+        for source in self.tool_collection.tool_source_instances:
+            source.populate_render_variables(data)
+
 
     @property
     def has(self) -> 'HasProxy':
@@ -186,5 +194,62 @@ class InteractionContext(BaseContext):
         """
         return self.tool_collection.tool_sections;
 
-    async def call_tools(self, tool_calls: List[dict]) -> List[dict]:
-        return await self.tool_collection.call_tools(tool_calls, self, self.agent_runtime.vendor)
+
+    async def render_media_markdown(self, markdown_text: str, sent_by_class: Optional[str] = None, sent_by_function: Optional[str] = None,
+                                    file_name: Optional[str] = None, foreign_content: bool = False) -> None:
+        """
+        Raises a render media even to render markdown text.
+        """
+        await self.render_media(sent_by_class=sent_by_class, sent_by_function=sent_by_function, content_type="text/markdown", content=markdown_text, foreign_content=foreign_content, file_name=file_name)
+
+    async def render_media(self, context: 'InteractionContext', content_type: str, name: Optional[str] = None,
+                                  url: Optional[str] = None, content: Optional[str] = None, content_bytes: Optional[bytes] = None,
+                                  sent_by_class: Optional[str] = None, sent_by_function: Optional[str] = None, file_name: Optional[str] = None,
+                                  foreign_content: bool = False) -> None:
+        """
+        Raises a render media event. Either content, content_bytes, or url must be provided.
+        Will encode content_bytes to base64 if provided.
+
+        Args:
+            context (InteractionContext): The interaction context.
+            content_type (str): The content type of the media.
+            name (Optional[str]): The name of the media.
+            url (Optional[str]): The URL of the media.
+            content (Optional[str]): The content of the media as a base64 string.
+            content_bytes (Optional[bytes]): The content of the media as raw bytes.
+            sent_by_class (Optional[str]): The class name sending the event.
+            sent_by_function (Optional[str]): The function name sending the event.
+            file_name (Optional[str]): The file name of the media.
+            foreign_content (bool): Whether the content is foreign.
+        """
+
+        if content is None and content_bytes is None and url is None:
+            raise ValueError("Either content, content_bytes, or url must be provided for RenderMediaEvent.")
+
+        if content is None and content_bytes is not None:
+            import base64
+            content = base64.b64encode(content_bytes).decode('utf-8')
+            content_bytes = None  # Clear content_bytes to avoid duplication
+
+
+        render_media_event = RenderMediaEvent(content_type=content_type,
+                                              name=name,
+                                              url=url,
+                                              content=content,
+                                              content_bytes=content_bytes,
+                                              sent_by_class=sent_by_class or self.name,
+                                              sent_by_function=sent_by_function,
+                                              foreign_content=foreign_content,
+                                              **self.callback_opts)
+
+        await self.streaming_callback(render_media_event)
+
+
+    async def send_event(self, event: BaseEvent) -> None:
+        """
+        Sends a generic event through the streaming callback.
+
+        Args:
+            event (BaseEvent): The event to be sent.
+        """
+        await self.streaming_callback(event)

@@ -1,4 +1,4 @@
-from agent_c.models.state_machines.base import StateMachineTemplate
+from agent_c.state_machines.models.base import StateMachineTemplate
 
 
 class StateMachineInstance:
