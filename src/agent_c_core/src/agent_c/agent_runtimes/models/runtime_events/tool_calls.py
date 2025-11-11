@@ -1,6 +1,6 @@
 from pydantic import Field
 from typing import Optional, List
-from agent_c.models.events.session_event import SessionEvent
+from agent_c.agent_runtimes.models.runtime_events.session_event import SessionEvent
 
 class ToolCallEvent(SessionEvent):
     """

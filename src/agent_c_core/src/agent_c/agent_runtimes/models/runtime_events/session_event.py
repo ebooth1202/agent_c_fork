@@ -1,7 +1,7 @@
 from pydantic import Field
 from typing import Optional
 
-from agent_c.models.events.base import BaseEvent
+from agent_c.agent_runtimes.models.runtime_events.base import BaseEvent
 
 class SessionEvent(BaseEvent):
     """

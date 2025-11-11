@@ -2,7 +2,7 @@ from typing import Optional
 
 from pydantic import ConfigDict, Field
 
-from agent_c.models.events.session_event import SessionEvent
+from agent_c.agent_runtimes.models.runtime_events.session_event import SessionEvent
 
 class RenderMediaEvent(SessionEvent):
     """

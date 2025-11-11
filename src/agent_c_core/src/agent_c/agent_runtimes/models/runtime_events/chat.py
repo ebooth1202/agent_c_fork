@@ -2,7 +2,7 @@ from pydantic import Field
 from typing import Optional, List, Dict, Any, Literal
 
 from agent_c.models.events import BaseEvent
-from agent_c.models.events.session_event import SessionEvent
+from agent_c.agent_runtimes.models.runtime_events.session_event import SessionEvent
 
 class SystemPromptEvent(SessionEvent):
     """
