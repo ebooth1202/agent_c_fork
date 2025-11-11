@@ -7,37 +7,32 @@ from agent_c.interfaces.metadata_provider import MetadataProvider
 
 
 class AbstractChatSession(ABC, MetadataProvider, AbstractAgentMemoryProvider):
-    @abstractmethod
+
     @property
     def session_id(self) -> str:
-        pass
+        return ""
 
-    @abstractmethod
     @session_id.setter
     def session_id(self, value: str) -> None:
         pass
 
-    @abstractmethod
+
     @property
     def session_name(self) -> str:
         return ""
 
-    @abstractmethod
     @session_name.setter
     def session_name(self, value: str) -> None:
         pass
 
-    @abstractmethod
     @property
     def user_id(self) -> str:
         return ""
 
-    @abstractmethod
     @property
     def agent_config(self) -> Optional[AbstractAgentConfiguration]:
         return None
 
-    @abstractmethod
     @agent_config.setter
     def agent_config(self, value: AbstractAgentConfiguration) -> None:
         pass

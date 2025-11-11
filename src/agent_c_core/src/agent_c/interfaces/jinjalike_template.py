@@ -3,12 +3,10 @@ from typing import Set, Union
 
 
 class AbstractJinjaLikeTemplate(ABC):
-    @abstractmethod
     @property
     def template(self) -> str:
         return ""
 
-    @abstractmethod
     @template.setter
     def template(self, value: str) -> None:
         pass
@@ -29,14 +27,13 @@ class AbstractJinjaLikeTemplate(ABC):
     def get_async_callable_identifiers(self) -> Set[str]:
         pass
 
-    @abstractmethod
+
     @property
     def block_expressions(self) -> set[str]:
-        pass
+        return set()
 
-    @abstractmethod
     @property
     def nonblock_expressions(self) -> set[str]:
-        pass
+        return set()
 
 StringOrTemplate = Union[str, AbstractJinjaLikeTemplate]

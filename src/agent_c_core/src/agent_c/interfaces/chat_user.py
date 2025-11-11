@@ -11,56 +11,83 @@ class AbstractChatUser(ABC, MetadataProvider, AbstractEnvProvider):
     """Abstract base class for chat user information."""
 
     @property
-    @abstractmethod
     def user_id(self) -> str:
         """Get the user ID."""
-        pass
+        return ""
 
     @property
-    @abstractmethod
     def user_name(self) -> Optional[str]:
         """Get the user name."""
+        return ""
+
+    @user_name.setter
+    def user_name(self, value: str) -> None:
+        """Set the user name."""
         pass
 
     @property
-    @abstractmethod
     def tool_configuration(self) -> Mapping[str, Any]:
-        pass
+        return {}
 
 
     @property
-    @abstractmethod
     def email(self) -> Optional[str]:
         """Get the user email."""
+        return ""
+
+    @email.setter
+    def email(self, value: str) -> None:
+        """Set the user email."""
         pass
 
     @property
-    @abstractmethod
     def first_name(self) -> Optional[str]:
         """Get the user's first name."""
+        return ""
+
+    @first_name.setter
+    def first_name(self, value: str) -> None:
+        """Set the user's first name."""
         pass
 
     @property
-    @abstractmethod
     def last_name(self) -> Optional[str]:
         """Get the user's last name."""
+        return ""
+
+    @last_name.setter
+    def last_name(self, value: str) -> None:
+        """Set the user's last name."""
         pass
 
     @property
-    @abstractmethod
     def roles(self) -> List[str]:
         """Get the user's roles."""
+        return []
+
+    @roles.setter
+    def roles(self, value: List[str]) -> None:
+        """Set the user's roles."""
         pass
 
     @property
-    @abstractmethod
     def groups(self) -> List[str]:
         """Get the user's groups."""
+        return []
+
+    @groups.setter
+    def groups(self, value: List[str]) -> None:
+        """Set the user's groups."""
         pass
 
     @property
-    @abstractmethod
     def tool_providers(self) -> Mapping[str, AbstractToolProvider]:
+        """Get the tool providers available to this user."""
+        return {}
+
+    @tool_providers.setter
+    def tool_providers(self, value: Mapping[str, AbstractToolProvider]) -> None:
+        """Set the tool providers available to this user."""
         pass
 
     @abstractmethod

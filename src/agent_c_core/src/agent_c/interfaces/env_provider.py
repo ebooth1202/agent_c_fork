@@ -5,10 +5,9 @@ class AbstractEnvProvider(ABC):
     """Interface for providing environment key-value pairs."""
 
     @property
-    @abstractmethod
     def env(self) -> Mapping[str, Any]:
         """Returns the environment as a dictionary."""
-        pass
+        return {}
 
     @abstractmethod
     def get_env(self, key_name: str, default: str = None) -> Optional[str]:

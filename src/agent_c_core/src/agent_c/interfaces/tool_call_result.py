@@ -6,10 +6,9 @@ class AbstractToolCallResult(ABC):
     content: Any
     exception: Optional[Any]
 
-    @abstractmethod
     @property
     def content_str(self) -> str:
-        pass
+        return str(self.content) if self.content is not None else ""
 
     @abstractmethod
     def as_result_message(self, vendor: str) -> Dict[str, Any]:

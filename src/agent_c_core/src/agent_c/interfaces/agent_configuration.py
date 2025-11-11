@@ -13,12 +13,11 @@ if TYPE_CHECKING:
 CompletionParamsOrMapping = Optional[Union['CompletionParams', Mapping[str, Any]]]
 
 class AbstractAgentConfiguration(ABC, MetadataProvider, RenderVariableProvider):
-    @abstractmethod
+
     @property
     def key(self) -> str:
         return ""
 
-    @abstractmethod
     @key.setter
     def key(self, value: str) -> None:
         pass
@@ -39,52 +38,42 @@ class AbstractAgentConfiguration(ABC, MetadataProvider, RenderVariableProvider):
     def prompt_template(self, value: StringOrTemplate) -> None:
         pass
 
-    @abstractmethod
     @property
     def name(self) -> str:
         return "None"
 
-    @abstractmethod
     @name.setter
     def name(self, value: Optional[str]) -> None:
         pass
 
-    @abstractmethod
     @property
     def description(self) -> str:
         return ""
 
-    @abstractmethod
     @description.setter
     def description(self, value: str) -> None:
         pass
 
-    @abstractmethod
     @property
     def completion_params(self) -> Optional[CompletionParamsOrMapping]:
         return {}
 
-    @abstractmethod
     @completion_params.setter
     def completion_params(self, value: Optional[CompletionParamsOrMapping]) -> None:
         pass
 
-    @abstractmethod
     @property
     def tool_names(self) -> List[str]:
         return []
 
-    @abstractmethod
     @tool_names.setter
     def tool_names(self, value: List[str]) -> None:
         pass
 
-    @abstractmethod
     @property
     def tool_source_names(self) -> List[str]:
         return []
 
-    @abstractmethod
     @tool_source_names.setter
     def tool_source_names(self, value: List[str]) -> None:
         pass
