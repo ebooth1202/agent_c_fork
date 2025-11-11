@@ -1,8 +1,7 @@
-from abc import ABC, abstractmethod
 from typing import Set, Union
 
 
-class AbstractJinjaLikeTemplate(ABC):
+class AbstractJinjaLikeTemplate:
     @property
     def template(self) -> str:
         return ""
@@ -11,22 +10,17 @@ class AbstractJinjaLikeTemplate(ABC):
     def template(self, value: str) -> None:
         pass
 
-    @abstractmethod
     def get_identifiers(self) -> Set[str]:
         pass
 
-    @abstractmethod
     def get_expression_identifiers(self) -> Set[str]:
         pass
 
-    @abstractmethod
     def get_callable_identifiers(self) -> Set[str]:
         pass
 
-    @abstractmethod
     def get_async_callable_identifiers(self) -> Set[str]:
         pass
-
 
     @property
     def block_expressions(self) -> set[str]:

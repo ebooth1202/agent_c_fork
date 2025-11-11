@@ -1,8 +1,6 @@
 from typing import Any, Mapping
-from abc import ABC, abstractmethod
 
-class MetadataProvider(ABC):
-
+class MetadataProvider:
     @property
     def metadata(self) -> Mapping[str, Any]:
         if not hasattr(self, '_metadata'):

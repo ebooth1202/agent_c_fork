@@ -1,5 +1,4 @@
 from collections.abc import Mapping
-from abc import ABC, abstractmethod
 from typing import Optional, Any, List, TYPE_CHECKING, Union
 
 from .jinjalike_template import StringOrTemplate
@@ -12,7 +11,7 @@ if TYPE_CHECKING:
 
 CompletionParamsOrMapping = Optional[Union['CompletionParams', Mapping[str, Any]]]
 
-class AbstractAgentConfiguration(ABC, MetadataProvider, RenderVariableProvider):
+class AbstractAgentConfiguration(MetadataProvider, RenderVariableProvider):
 
     @property
     def key(self) -> str:

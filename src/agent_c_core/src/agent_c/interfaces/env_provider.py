@@ -1,7 +1,7 @@
 from typing import Any, Optional, List, Mapping
-from abc import ABC, abstractmethod
+from abc import abstractmethod
 
-class AbstractEnvProvider(ABC):
+class AbstractEnvProvider:
     """Interface for providing environment key-value pairs."""
 
     @property

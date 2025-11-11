@@ -1,4 +1,3 @@
-from abc import ABC
 from typing import Optional, List, Union
 
 from .render_variable_provider import RenderVariableProvider
@@ -6,7 +5,7 @@ from .env_provider import  AbstractEnvProvider
 
 DEFAULT_TOOL_SOURCE_SEPARATOR = "."
 
-class AbstractToolSource(ABC, RenderVariableProvider):
+class AbstractToolSource(RenderVariableProvider):
     """
     Interface for a source of tools that can be called by an agent.
     """

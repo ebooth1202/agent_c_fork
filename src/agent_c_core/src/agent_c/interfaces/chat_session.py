@@ -1,12 +1,10 @@
-from abc import ABC, abstractmethod
 from typing import Optional, Union
 
 from agent_c.interfaces.agent_configuration import AbstractAgentConfiguration
 from agent_c.interfaces.agent_memory_provider import AbstractAgentMemoryProvider
 from agent_c.interfaces.metadata_provider import MetadataProvider
 
-
-class AbstractChatSession(ABC, MetadataProvider, AbstractAgentMemoryProvider):
+class AbstractChatSession(MetadataProvider, AbstractAgentMemoryProvider):
 
     @property
     def session_id(self) -> str:
@@ -15,7 +13,6 @@ class AbstractChatSession(ABC, MetadataProvider, AbstractAgentMemoryProvider):
     @session_id.setter
     def session_id(self, value: str) -> None:
         pass
-
 
     @property
     def session_name(self) -> str:
@@ -37,7 +34,6 @@ class AbstractChatSession(ABC, MetadataProvider, AbstractAgentMemoryProvider):
     def agent_config(self, value: AbstractAgentConfiguration) -> None:
         pass
 
-    @abstractmethod
     def touch(self):
         pass
 

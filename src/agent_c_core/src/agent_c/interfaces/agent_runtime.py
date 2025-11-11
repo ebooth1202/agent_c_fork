@@ -17,7 +17,6 @@ class AbstractAgentRuntime(ABC):
         self.client: Any = client
         self.concurrency_limit: int =concurrency_limit
 
-    @abstractmethod
     @classmethod
     def client(cls, env_provider: AbstractEnvProvider, **kwargs) -> Any:
         pass

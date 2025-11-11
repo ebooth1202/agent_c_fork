@@ -4,7 +4,7 @@ from typing import Dict, Any, Optional, Callable, TYPE_CHECKING
 from .interaction_context import AbstractInteractionContext
 from .jinjalike_template import StringOrTemplate
 from .tool_call_result import AbstractToolCallResult
-from .abstract_tool_def import AbstractToolDefinition
+from .tool_def import AbstractToolDefinition
 
 if TYPE_CHECKING:
     import asyncio

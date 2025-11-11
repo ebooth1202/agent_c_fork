@@ -1,11 +1,9 @@
-from abc import ABC
 from typing import Optional, List
 
 from agent_c.chat.models.chat_session import AbstractChatSession
-from agent_c.interfaces.metadata_provider import MetadataProvider
 
 
-class SubsessionMixin(ABC, MetadataProvider):
+class SubsessionMixin:
     @property
     def parent_session_id(self) -> Optional[str]:
         return self.metadata.get("parent_session_id")

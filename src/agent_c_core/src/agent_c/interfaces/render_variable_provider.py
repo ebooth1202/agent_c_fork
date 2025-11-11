@@ -1,7 +1,7 @@
 from typing import Dict, Any, Mapping
-from abc import ABC, abstractmethod
+from abc import abstractmethod
 
-class RenderVariableProvider(ABC):
+class RenderVariableProvider:
     @abstractmethod
     def populate_render_variables(self, context, data: Mapping[str, Any]):
         """Hook to populate the render variables

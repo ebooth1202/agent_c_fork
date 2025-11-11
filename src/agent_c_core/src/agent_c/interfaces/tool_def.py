@@ -1,8 +1,7 @@
-from abc import ABC, abstractmethod
 from typing import Callable, Any, Optional, Dict
 
 
-class AbstractToolDefinition(ABC):
+class AbstractToolDefinition:
     name: str
     func: Callable
     schemas: Dict[str, Dict[str, Any]]

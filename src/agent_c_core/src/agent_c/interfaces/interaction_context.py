@@ -1,5 +1,4 @@
 import threading
-from abc import ABC
 from typing import Mapping, Callable, Awaitable, Optional
 
 from agent_c.interfaces.block_loader import AbstractBlockLoader
@@ -19,7 +18,7 @@ from agent_c.interfaces.chat_user import AbstractChatUser
 from agent_c.interfaces.input.interaction_inputs import InteractionInputs
 
 
-class AbstractInteractionContext(ABC, AbstractUserNotifier):
+class AbstractInteractionContext(AbstractUserNotifier):
     interaction_id: str
     chat_session: AbstractChatSession
     chat_user: AbstractChatUser
