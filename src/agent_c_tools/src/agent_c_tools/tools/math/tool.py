@@ -8,30 +8,22 @@ import sympy as sp
 from scipy import integrate, optimize, stats
 import matplotlib.pyplot as plt
 from base64 import b64encode
-from typing import List, Dict, Union, Optional, Any
 import yaml
 
-from agent_c.tools.tool_set import Toolset
+
 from agent_c.tools.json_schema import json_schema
-from agent_c_tools.tools.math.safe_eval import safe_eval, create_safe_function, safe_eval_with_x
-from agent_c_tools.tools.math.prompt import MathSection
+from agent_c.tools.tool_source import ToolSource
+from agent_c_tools.tools.math.safe_eval import safe_eval, create_safe_function
 
 
-class MathTools(Toolset):
+class MathTools(ToolSource):
     """
     Empowers your agent with comprehensive mathematical capabilities to solve complex problems, perform
     calculations, create visualizations, and analyze data. Your agent can handle everything from basic
     arithmetic to advanced calculus, statistics, and create visual graphs to help you understand
     mathematical concepts and results.
     """
-    
-    def __init__(self, **kwargs):
-        """
-        Initialize the Math toolset.
-        """
-        super().__init__(**kwargs)
-        # self.section = MathSection()
-    
+
     # ------ Basic Math Tools ------
     
     @json_schema(
@@ -1027,7 +1019,3 @@ class MathTools(Toolset):
             return yaml.dump(result_dict, allow_unicode=True)
         except Exception as e:
             return f"ERROR: {str(e)}"
-
-
-# Register the toolset
-Toolset.register(MathTools)
