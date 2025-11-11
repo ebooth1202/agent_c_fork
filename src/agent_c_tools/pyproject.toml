@@ -45,7 +45,6 @@ dependencies = [
     "pdfplumber",
     "matplotlib==3.9.2", # data_vis
     "seaborn==0.13.2", # data_vis
-    "docker==7.1.0", # code_interpreter,
     #"ydata_profiling==4.16.1", # dataframe
     "scikit-learn==1.5.2",  # dataframe
     "urllib3>=2.0.0",  # For types-requests compatibility

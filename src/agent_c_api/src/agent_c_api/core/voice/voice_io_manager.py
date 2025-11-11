@@ -15,7 +15,7 @@ from .rt_bridge_workflow import RTBridgeWorkflow
 if TYPE_CHECKING:
     from .models import AvailableVoiceModel
     from agent_c_api.core.realtime_bridge import RealtimeBridge
-    from agent_c.models.events.chat import AudioInputDeltaEvent
+    from agent_c.agent_runtimes.models.runtime_events.chat import AudioInputDeltaEvent
 
 
 class VoiceIOManager:

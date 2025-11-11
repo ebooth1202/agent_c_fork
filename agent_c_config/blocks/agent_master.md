@@ -1,0 +1,1 @@
+{{ context.active_agent.model_instructions }}

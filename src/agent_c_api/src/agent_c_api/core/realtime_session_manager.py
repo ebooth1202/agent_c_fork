@@ -8,18 +8,20 @@ from typing import Dict, Optional, List, Any, Union, TYPE_CHECKING
 
 from agent_c.models import ChatUser
 from agent_c.models.events import SystemMessageEvent
-from agent_c.toolsets import ToolCache, ToolChest
-from agent_c_api.api.rt.models.control_events import ErrorEvent, WorkspaceListEvent, WorkspaceAddedEvent
+from agent_c.tools import ToolCache, ToolChest
+from agent_c_api.api.rt.models.control_events import ErrorEvent, WorkspaceAddedEvent
 from agent_c_api.core.realtime_bridge import RealtimeBridge
 from agent_c.util.logging_utils import LoggingManager
 from agent_c_api.models.realtime_session import RealtimeSession
-from agent_c_tools.tools.workspace.base import BaseWorkspace, WorkspaceDataEntry
+from agent_c_tools.tools.workspace import LocalStorageWorkspace, S3StorageWorkspace
+from agent_c.tools.base import BaseWorkspace, WorkspaceDataEntry
 from agent_c_api.models.user_runtime_cache_entry import UserRuntimeCacheEntry
 from agent_c.config import locate_config_path
+from agent_c_tools.tools.workspace.local_project import LocalProjectWorkspace
 
 if TYPE_CHECKING:
     from agent_c.chat.session_manager import ChatSessionManager
-    from agent_c.config.agent_config_loader import AgentConfigLoader
+    from agent_c.agent_runtimes.agent_config_loader import AgentConfigLoader
     from agent_c.config import ModelConfigurationLoader
 
 from agent_c_tools import *  # noqa
@@ -289,17 +291,17 @@ class RealtimeSessionManager:
             return self.user_runtime_cache[user.user_id]
 
         if hotload_toolsets is None:
-            hotload_toolsets = user.get_env_key("HOTLOAD_TOOLSETS", DEFAULT_TOOLSETS)
+            hotload_toolsets = user.meta.get("HOTLOAD_TOOLSETS", DEFAULT_TOOLSETS)
 
         if isinstance(hotload_toolsets, str):
             hotload_toolsets = [ts.strip() for ts in hotload_toolsets.split(",")]
 
         self.user_workspaces[user.user_id] = self._init__user_workspaces(user.user_id)
-        user.workspaces = self.user_workspaces[user.user_id]
+        user.workspace_list = self.user_workspaces[user.user_id]
         tool_cache = ToolCache(cache_dir=self.tool_cache_dir)
 
         tool_opts = {
-            'env_loader': user,
+            'env_provider': user,
             'agent_c_config_path': locate_config_path(),
             'tool_provider': None,
             'tool_cache': tool_cache,
@@ -313,6 +315,7 @@ class RealtimeSessionManager:
         }
 
         tool_chest = ToolChest(tool_opts)
+        user.tool_providers['agent_c'] = tool_chest
         cache_entry = UserRuntimeCacheEntry(
             user=user,
             tool_chest=tool_chest,

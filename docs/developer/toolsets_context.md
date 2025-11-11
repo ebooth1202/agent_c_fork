@@ -50,11 +50,13 @@ The `json_schema` decorator is used to annotate toolset methods, transforming th
 Toolsets are registered through the `Toolset.register()` class method:
 
 ```python
-from agent_c.toolsets.tool_set import Toolset
+from agent_c.tools.tool_set import Toolset
+
 
 class MyToolset(Toolset):
     # Toolset implementation
     pass
+
 
 # Register the toolset
 Toolset.register(MyToolset)
@@ -74,17 +76,18 @@ Toolsets are activated during the initialization of the ToolChest:
 ### Basic Structure
 
 ```python
-from agent_c.toolsets.tool_set import Toolset
-from agent_c.toolsets.json_schema import json_schema
+from agent_c.tools.tool_set import Toolset
+from agent_c.tools.json_schema import json_schema
+
 
 class ExampleToolset(Toolset):
     def __init__(self, **kwargs):
         # Required: call the parent constructor with all kwargs
         super().__init__(**kwargs)
-        
+
         # Optional: perform additional initialization
         self.my_custom_property = "some value"
-    
+
     @json_schema(
         description="Does something useful",
         params={
@@ -105,11 +108,12 @@ class ExampleToolset(Toolset):
         if param2:
             result += f" and {param2}"
         return result
-    
+
     async def post_init(self):
         # Optional: perform initialization that requires
         # other toolsets to be available
         pass
+
 
 # Register the toolset
 Toolset.register(ExampleToolset)

@@ -6,13 +6,13 @@ hashing, user authentication, and token management for the Avatar API.
 """
 
 import time
-from typing import Optional, Dict, Any, List
+from typing import Optional, List
 from datetime import timedelta
 import structlog
 from passlib.context import CryptContext
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from agent_c.models.chat_history.user import ChatUser
+from agent_c.chat.models.user import ChatUser
 from agent_c_api.config.database import get_database_config
 from agent_c_api.core.repositories.auth_repository import AuthRepository
 from agent_c_api.core.util.jwt import create_jwt_token, verify_jwt_token

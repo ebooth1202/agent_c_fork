@@ -71,24 +71,25 @@ import logging
 import yaml
 from typing import Optional
 
-from agent_c.toolsets.tool_set import Toolset
-from agent_c.toolsets.json_schema import json_schema
+from agent_c.tools.tool_set import Toolset
+from agent_c.tools.json_schema import json_schema
 from ... import WorkspaceTools
 from ...helpers.path_helper import create_unc_path, ensure_file_extension, os_file_system_path, has_file_extension
 from ...helpers.validation_helper import validate_required_fields
 
 logger = logging.getLogger(__name__)
 
+
 class YourFileTools(Toolset):
     """Template for file-based tools."""
-    
+
     def __init__(self, **kwargs):
         super().__init__(**kwargs, name="your_file_tools")
         self.workspace_tool: Optional[WorkspaceTools] = None
-        
+
     async def post_init(self):
         self.workspace_tool = self.tool_chest.available_tools.get("WorkspaceTools")
-    
+
     def _format_response(self, success: bool, message: str = None, **additional_data) -> str:
         """Return consistent YAML response format."""
         response = {"success": success}
@@ -510,24 +511,25 @@ import logging
 import yaml
 from typing import Optional
 
-from agent_c.toolsets.tool_set import Toolset
-from agent_c.toolsets.json_schema import json_schema
+from agent_c.tools.tool_set import Toolset
+from agent_c.tools.json_schema import json_schema
 from ... import WorkspaceTools
 from ...helpers.path_helper import create_unc_path, ensure_file_extension, os_file_system_path, has_file_extension
 from ...helpers.validation_helper import validate_required_fields
 
 logger = logging.getLogger(__name__)
 
+
 class YourFileTools(Toolset):
     """Template for file-based tools following best practices."""
-    
+
     def __init__(self, **kwargs):
         super().__init__(**kwargs, name="your_file_tools")
         self.workspace_tool: Optional[WorkspaceTools] = None
-        
+
     async def post_init(self):
         self.workspace_tool = self.tool_chest.available_tools.get("WorkspaceTools")
-    
+
     def _format_response(self, success: bool, message: str = None, **additional_data) -> str:
         """Return consistent YAML response format."""
         response = {"success": success}
@@ -535,7 +537,7 @@ class YourFileTools(Toolset):
             response["message"] = message
         response.update(additional_data)
         return yaml.dump(response, default_flow_style=False, sort_keys=False, allow_unicode=True)
-    
+
     @json_schema(
         description="Process a file and create output",
         params={
@@ -568,41 +570,41 @@ class YourFileTools(Toolset):
             success, message = validate_required_fields(kwargs=kwargs, required_fields=['input_workspace', 'input_path', 'output_path'])
             if not success:
                 return self._format_response(False, message)
-            
+
             # Extract parameters with workspace defaulting
             input_workspace = kwargs.get('input_workspace')
             output_workspace = kwargs.get('output_workspace', input_workspace)
             input_path = kwargs.get('input_path')
             output_path = kwargs.get('output_path')
-            
+
             # Create UNC paths
             input_unc_path = create_unc_path(input_workspace, input_path)
-            
+
             # Read file
             file_content = await self.workspace_tool.read(path=input_unc_path)
             if file_content.startswith('{"error":'):
                 error_data = json.loads(file_content)
                 return self._format_response(False, f"Error reading file: {error_data['error']}")
-            
+
             # Process content (your logic here)
             processed_content = file_content.upper()  # Example processing
-            
+
             # Prepare output
             output_path = ensure_file_extension(output_path, 'txt')
             output_unc_path = create_unc_path(output_workspace, output_path)
-            
+
             # Write processed content
             write_result = await self.workspace_tool.write(
                 path=output_unc_path,
                 data=processed_content,
                 mode="write"
             )
-            
+
             # Check for write errors
             write_data = json.loads(write_result)
             if 'error' in write_data:
                 return self._format_response(False, f"Failed to write file: {write_data['error']}")
-            
+
             # Get OS path and raise media event
             file_system_path = os_file_system_path(self.workspace_tool, output_unc_path)
             await self._raise_render_media(
@@ -611,17 +613,18 @@ class YourFileTools(Toolset):
                 content_type="text/html",
                 content=f"<p>Processed file saved: <a href='file://{file_system_path}'>{output_path}</a></p>"
             )
-            
+
             return self._format_response(True, "File processed successfully",
-                                       input_file=input_unc_path,
-                                       output_file=output_unc_path,
-                                       input_workspace=input_workspace,
-                                       output_workspace=output_workspace,
-                                       os_path=file_system_path)
-            
+                                         input_file=input_unc_path,
+                                         output_file=output_unc_path,
+                                         input_workspace=input_workspace,
+                                         output_workspace=output_workspace,
+                                         os_path=file_system_path)
+
         except Exception as e:
             logger.exception("Error processing file")
             return self._format_response(False, f"Error processing file: {str(e)}")
+
 
 # Register the toolset
 Toolset.register(YourFileTools, required_tools=['WorkspaceTools'])

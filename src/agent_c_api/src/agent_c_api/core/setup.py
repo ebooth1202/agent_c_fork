@@ -6,7 +6,6 @@ from agent_c.util.logging_utils import LoggingManager
 
 logger = LoggingManager("agent_c_api").get_logger()
 
-from typing import Dict, Any
 from fastapi import FastAPI, APIRouter
 from contextlib import asynccontextmanager
 
@@ -47,7 +46,7 @@ def create_application(router: APIRouter, **kwargs) -> FastAPI:
     @asynccontextmanager
     async def lifespan(lifespan_app: FastAPI):
         logger.info(f"🔧 Initializing loaders:")
-        from agent_c.config.agent_config_loader import AgentConfigLoader
+        from agent_c.agent_runtimes.agent_config_loader import AgentConfigLoader
         lifespan_app.state.agent_config_loader = AgentConfigLoader()
         logger.info("✅  Agent config loader initialized successfully")
 

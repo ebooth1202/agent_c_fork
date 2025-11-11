@@ -1,21 +1,21 @@
 from typing import Dict, Any, List
 
-from agent_c_tools.tools.workspace.base import BaseWorkspace
+from agent_c.tools.base import BaseWorkspace
 from pydantic import Field
 
 from agent_c.models import BaseModel, ChatUser
-from agent_c.toolsets import ToolChest, ToolCache
+from agent_c.tools import ToolChest, ToolCache
 from agent_c.agents import ClaudeChatAgent, BaseAgent
-from agent_c.agents.claude import ClaudeBedrockChatAgent
-from agent_c.agents.gpt import AzureGPTChatAgent, GPTChatAgent
-from agent_c.models.agent_config import CurrentAgentConfiguration
+from agent_c.agent_runtimes.runtimes.claude import ClaudeBedrockChatAgent
+from agent_c.agent_runtimes.runtimes.gpt import AzureGPTChatAgent, GPTChatAgentRuntime
+from agent_c.agent_runtimes.models.agent_config import CurrentAgentConfiguration
 
 
 
 class UserRuntimeCacheEntry(BaseModel):
     __vendor_agent_map = {
         "azure_openai": AzureGPTChatAgent,
-        "openai": GPTChatAgent,
+        "openai": GPTChatAgentRuntime,
         "claude": ClaudeChatAgent,
         "bedrock": ClaudeBedrockChatAgent
     }

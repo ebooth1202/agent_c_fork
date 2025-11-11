@@ -15,7 +15,7 @@ from sqlalchemy.future import select
 from sqlalchemy.exc import IntegrityError
 
 from agent_c.config.user_loader import UserLoader
-from agent_c.models.chat_history.user import ChatUser
+from agent_c.chat.models.user import ChatUser
 from agent_c.util import MnemonicSlugs
 from agent_c_api.models.auth_models import ChatUserTable
 

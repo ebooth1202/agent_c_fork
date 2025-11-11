@@ -12,10 +12,9 @@ parameter to activate_toolset(), causing tools to require double-equip to work p
 
 import pytest
 from unittest.mock import AsyncMock, Mock, patch
-from typing import List
 
 from agent_c_api.core.realtime_bridge import RealtimeBridge
-from agent_c.models.agent_config import AgentConfigurationV2
+from agent_c.agent_runtimes.models.agent_config import AgentConfigurationV2
 
 
 @pytest.fixture

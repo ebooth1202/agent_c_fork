@@ -6,14 +6,14 @@ from pathlib import Path
 from typing import Dict, List, Optional, Union, Literal, TYPE_CHECKING
 
 from fastapi import UploadFile, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 from markitdown import MarkItDown
 
 # Import existing models from agent_c
-from agent_c.models.input.file_input import FileInput
-from agent_c.models.input.image_input import ImageInput
-from agent_c.models.input.audio_input import AudioInput
+from agent_c.interfaces.input.file_input import FileInput
+from agent_c.interfaces.input.image_input import ImageInput
+from agent_c.interfaces.input.audio_input import AudioInput
 from agent_c.util.logging_utils import LoggingManager
 
 

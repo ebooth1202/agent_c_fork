@@ -12,7 +12,7 @@ from datetime import datetime
 from typing import Optional, List, Dict
 
 from agent_c.config.config_loader import ConfigLoader
-from agent_c.models.chat_history.user import ChatUser
+from agent_c.chat.models.user import ChatUser
 
 _singleton_instance = None
 

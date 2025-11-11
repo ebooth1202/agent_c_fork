@@ -11,7 +11,7 @@ from datetime import datetime, timedelta, UTC
 from agent_c_api.models.auth_models import ChatUserResponse, ChatUserTable
 
 if TYPE_CHECKING:
-    from agent_c.models.chat_history.user import ChatUser
+    pass
 
 
 # JWT Configuration

@@ -31,7 +31,7 @@ class Toolset(ToolSource):
 
     @classmethod
     def register(cls, tool_cls: Any, _: Optional[List[str]] = None) -> None:
-        ToolSourceRegistry.register(tool_cls)
+        pass
 
 
     @classmethod

@@ -1,0 +1,154 @@
+import re
+from typing import List, Dict, Any, Set, TYPE_CHECKING, Tuple
+
+from agent_c.prompt_rendering.prompt_section import PromptSection
+from agent_c.util.logging_utils import LoggingManager
+from agent_c.util.markdown_utils import as_markdown
+from agent_c.util.string import platform_timestamp
+from agent_c.prompt_rendering.jinjalike_template import JinjaLikeTemplate
+
+if TYPE_CHECKING:
+    from agent_c.models.context.interaction_context import InteractionContext
+
+
+class PromptBuilder:
+
+    def __init__(self, notifier,  block_loader) -> None:
+        self.notifier = notifier
+        self.block_loader = block_loader
+        self.logger = LoggingManager(self.__class__.__name__).get_logger()
+
+
+    async def render_template(self, template: JinjaLikeTemplate, context: 'InteractionContext', data: Dict[str, Any]) -> Tuple[str, set]:
+        """
+        Render a single prompt section with the provided data.
+
+        Args:
+            template (JinjaLikeTemplate): The template  to render.
+            data (Dict[str, Any]): A dictionary containing the data to render the section with.
+
+        Returns:
+            str: The rendered section as a string.
+
+        Raises:
+            KeyError: If a required key is missing from the data dictionary.
+            Exception: If an unexpected error occurs during rendering.
+        """
+        try:
+            used_blocks: set = set()
+            rendered_section: str = template.template
+            template_vars = template.get_identifiers()
+
+            while len(template_vars):
+                block_vars = template.block_expressions
+                used_blocks = used_blocks.union(block_vars)
+                if len(block_vars):
+                    data = self.load_blocks_for_template(block_vars, context, data)
+
+                expressions = template.get_expression_identifiers()
+                for expr in expressions:
+                    try:
+                        data[expr] = as_markdown(eval(expr, {}, {'context': context, **data}))
+                    except Exception as e:
+                        self.logger.exception(f"Could not evaluate expression '{expr}': {e}")
+                        data[expr] = '~@@ MISSING: var @@~'
+
+                callables = template.get_callable_identifiers()
+                for func_name in callables:
+                    try:
+                        func = eval(func_name, {}, {'context': context, **data})
+                        if callable(func):
+                            data[func_name] = as_markdown(func())
+                        else:
+                            data[func_name] = as_markdown(func)
+                    except Exception as e:
+                        self.logger.exception(f"Could not call function '{func_name}': {e}")
+                        data[func_name] = '~@@ MISSING: var @@~'
+
+                async_callables = template.get_async_callable_identifiers()
+                for func_name in async_callables:
+                    try:
+                        func = eval(func_name, {}, {'context': context, **data})
+                        if callable(func):
+                            data[func_name] = as_markdown(await func())
+                        else:
+                            data[func_name] = as_markdown(func)
+                    except Exception as e:
+                        self.logger.exception(f"Could not call async function '{func_name}': {e}")
+                        data[func_name] = '~@@ MISSING: var @@~'
+
+                rendered_section = template.substitute(data)
+
+                template = JinjaLikeTemplate(rendered_section)
+                template_vars = template.get_identifiers()
+                for used_block in used_blocks:
+                    data[used_block] = ""
+
+            return rendered_section.replace("\\{", "{").replace("\\}", "}"), used_blocks
+        except KeyError as e:
+            missing_key = str(e).strip("'")
+            data[missing_key] = missing_key
+            return await self.render_template(template, context, data)
+
+    async def render_system_prompt(self, context: 'InteractionContext') -> str:
+        """
+        Render the prompt sections with the provided data.
+
+        Args:
+            context: 'InteractionContext': The interaction context containing data for rendering.
+        Returns:
+            str: The rendered prompt as a string.
+
+        Raises:
+            KeyError: If a required key is missing from the data dictionary.
+            Exception: If an unexpected error occurs during rendering.
+        """
+
+        data: Dict[str, Any] = {'context': context, "timestamp": platform_timestamp()}
+        context.populate_render_variables(data)
+
+        try:
+            agent_instruction_prompt, used_blocks = await self.render_template(context.current_agent.template , data)
+        except Exception as e:
+            self.logger.exception(f"Error rendering agent instructions: {e}")
+            await self.notifier.send_system_message(f"Error rendering agent instructions: {e}", "warning")
+            raise
+
+        agent_instruction_blocks = [source.agent_instructions for source in context.tool_collection.tool_source_instances if source.agent_instructions is not None and source.agent_instructions.startswith("block")]
+        tool_block_expressions = ["{{ " + block + " }}" for block in agent_instruction_blocks if block not in used_blocks]
+
+        agent_instructions = [source.agent_instructions for source in context.tool_collection.tool_source_instances if
+                                    source.agent_instructions is not None and not source.agent_instructions.startswith("block")]
+
+        tool_template = JinjaLikeTemplate("\n\n".join(tool_block_expressions + agent_instructions))
+        try:
+            rendered_tools, _ = await self._render_template(tool_template, context, data)
+        except Exception as e:
+            self.logger.exception(f"Error rendering tool instructions: {e}")
+            await self.notifier.send_system_message(f"Error rendering tool instructions: {e}", "warning")
+            raise
+
+        full_prompt = agent_instruction_prompt + rendered_tools
+        re.sub(r'\n{4,}', '\n\n\n', full_prompt)
+        return full_prompt
+
+    def load_blocks_for_template(self, block_vars: Set[str], context: 'InteractionContext',   data: Dict[str, Any]) -> Dict[str, Any]:
+        """
+        Load blocks for the given template using the block loader.
+
+        Args:
+            block_vars (Set[str]): A set of block variable names to load.
+            data (Dict[str, Any]): A dictionary containing the data to use for loading blocks.
+        Returns:
+            Dict[str, Any]: The updated data dictionary with loaded blocks.
+        """
+        for var in block_vars:
+            if var.startswith("block_") or var.startswith("blocks_") and var not in data:
+                val = self.block_loader.get_block(var, data['chat_session'])
+                if val is not None:
+                    data[var] = val
+                else:
+                    data[var] = f"MISSING INSTRUCTION BLOCK `{var}`"
+                    # await self.notifier.send_system_message(f"Warning! The block '{var}' could not be found.", "warning")
+
+        return data

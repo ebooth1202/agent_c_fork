@@ -1,6 +1,6 @@
 import copy
 from typing import List, TYPE_CHECKING
-from agent_c.toolsets import Toolset
+from agent_c.tools import Toolset
 from .base_command import Command
 from .parsers import FunctionCallParser
 

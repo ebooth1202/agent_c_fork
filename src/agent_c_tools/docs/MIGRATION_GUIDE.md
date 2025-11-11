@@ -273,8 +273,9 @@ Transform your tool class to focus only on interface concerns:
 ```python
 # Clean tool class template
 from .business_logic import business_function  # or existing class
-from agent_c.toolsets import json_schema, Toolset
+from agent_c.tools import json_schema, Toolset
 import logging
+
 
 class YourTools(Toolset):
     def __init__(self, **kwargs):
@@ -290,7 +291,7 @@ class YourTools(Toolset):
                 'required': True
             },
             'param2': {
-                'type': 'string', 
+                'type': 'string',
                 'description': 'Description of param2',
                 'required': False
             }
@@ -298,26 +299,32 @@ class YourTools(Toolset):
     )
     async def your_tool_method(self, **kwargs) -> str:
         \"\"\"
-        Tool method description.
-        
+        Tool
+        method
+        description.
+
         Args:
-            **kwargs: Tool arguments
-            
-        Returns:
-            JSON string with results
-        \"\"\"
-        # Extract parameters
-        param1 = kwargs.get('param1')
-        param2 = kwargs.get('param2')
-        
-        # Delegate to business logic (choose one pattern)
-        
-        # Pattern A: Existing class extension
-        business_client = ExistingClass(config='tool_config')
-        return await business_client.method_for_tool(param1, param2)
-        
-        # Pattern B: Service function
-        # return await business_function(param1, param2)
+        ** kwargs: Tool
+        arguments
+
+    Returns:
+    JSON
+    string
+    with results
+
+\"\"\"
+# Extract parameters
+param1 = kwargs.get('param1')
+param2 = kwargs.get('param2')
+
+# Delegate to business logic (choose one pattern)
+
+# Pattern A: Existing class extension
+business_client = ExistingClass(config='tool_config')
+return await business_client.method_for_tool(param1, param2)
+
+# Pattern B: Service function
+# return await business_function(param1, param2)
 
 Toolset.register(YourTools)
 ```
