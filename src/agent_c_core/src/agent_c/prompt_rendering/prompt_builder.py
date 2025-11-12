@@ -114,15 +114,15 @@ class PromptBuilder:
             await self.notifier.send_system_message(f"Error rendering agent instructions: {e}", "warning")
             raise
 
-        agent_instruction_blocks = [source.agent_instructions for source in context.tool_collection.tool_source_instances if source.agent_instructions is not None and source.agent_instructions.startswith("block")]
+        agent_instruction_blocks = [source.agent_instructions for source in context.tool_collection.tool_source_instance_list if source.agent_instructions is not None and source.agent_instructions.startswith("block")]
         tool_block_expressions = ["{{ " + block + " }}" for block in agent_instruction_blocks if block not in used_blocks]
 
-        agent_instructions = [source.agent_instructions for source in context.tool_collection.tool_source_instances if
+        agent_instructions = [source.agent_instructions for source in context.tool_collection.tool_source_instance_list if
                                     source.agent_instructions is not None and not source.agent_instructions.startswith("block")]
 
         tool_template = JinjaLikeTemplate("\n\n".join(tool_block_expressions + agent_instructions))
         try:
-            rendered_tools, _ = await self._render_template(tool_template, context, data)
+            rendered_tools, _ = await self.render_template(tool_template, context, data)
         except Exception as e:
             self.logger.exception(f"Error rendering tool instructions: {e}")
             await self.notifier.send_system_message(f"Error rendering tool instructions: {e}", "warning")
@@ -144,8 +144,11 @@ class PromptBuilder:
         """
         for var in block_vars:
             if var.startswith("block_") or var.startswith("blocks_") and var not in data:
-                val = self.block_loader.get_block(var, data['chat_session'])
+                val = self.block_loader.get_block(var, context.chat_session)
                 if val is not None:
+                    if hasattr(val, 'template'):
+                        val = val.template
+
                     data[var] = val
                 else:
                     data[var] = f"MISSING INSTRUCTION BLOCK `{var}`"
