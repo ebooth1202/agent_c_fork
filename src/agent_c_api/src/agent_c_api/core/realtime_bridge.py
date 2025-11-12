@@ -263,6 +263,7 @@ class RealtimeBridge(ClientEventHandler, UserNotifier, AbstractBlockLoader, HeyG
             return
 
         self.chat_session = session_info
+        self.chat_session.chat_user = self.chat_user
         self.chat_session.agent_config = self.ui_session_manager.agent_config_loader.duplicate(self.chat_session.agent_config.key)
 
         if 'BridgeTools' not in self.chat_session.agent_config.tools:
@@ -967,6 +968,8 @@ class RealtimeBridge(ClientEventHandler, UserNotifier, AbstractBlockLoader, HeyG
             chat_session = ChatSession(session_id=session_id, agent_config=agent_config, user_id=user_id)
         else:
             chat_session.agent_config = self.ui_session_manager.agent_config_loader.duplicate(agent_key)
+
+        chat_session.chat_user = self.chat_user
 
         workspace = chat_session.active_workspace
         if workspace is not None:
