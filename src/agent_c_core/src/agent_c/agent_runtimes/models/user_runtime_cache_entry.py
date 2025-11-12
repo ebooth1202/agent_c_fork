@@ -23,7 +23,14 @@ class UserRuntimeCacheEntry:
     tool_cache: 'ToolCache'
     model_configs: Dict[str, Any]
     runtime_cache: Dict[str, BaseAgentRuntime]
-    workspaces: List['BaseWorkspace']
+
+    def __init__(self,  user: 'ChatUser', tool_chest: 'ToolChest', tool_cache: 'ToolCache',
+                    model_configs: Dict[str, Any]):
+        self.user = user
+        self.tool_chest = tool_chest
+        self.tool_cache = tool_cache
+        self.model_configs = model_configs
+        self.runtime_cache = {}
 
     def runtime_for_agent(self, agent_config: CurrentAgentConfiguration):
         model_config = self.model_configs[agent_config.model_id]
@@ -43,5 +50,5 @@ class UserRuntimeCacheEntry:
     def _user_runtime_for_model(self, model_config: Dict[str, any]) -> BaseAgentRuntime:
         runtime_cls = self.__vendor_agent_map[model_config["vendor"]]
         client = runtime_cls.client(self.user)
-        return runtime_cls(model_configs=self.model_configs, client=client)
+        return runtime_cls(client=client)
 

@@ -299,16 +299,8 @@ class RealtimeSessionManager:
 
         tool_opts = {
             'env_provider': user,
-            'agent_c_config_path': locate_config_path(),
             'tool_provider': None,
             'tool_cache': tool_cache,
-            'chat_user': user,
-            'send_to_all_user_sessions_proc': self.send_to_all_user_sessions,
-            'workspaces': self.user_workspaces[user.user_id],
-            'model_configs': self.model_config_loader.get_cached_config(),
-            'agent_config_loader': self.agent_config_loader,
-            'model_config_loader': self.model_config_loader,
-            'chat_session_manager': self.chat_session_manager,
         }
 
         tool_chest = ToolChest(tool_opts)
@@ -317,6 +309,5 @@ class RealtimeSessionManager:
             user=user,
             tool_chest=tool_chest,
             tool_cache=tool_cache,
-            model_configs=self.model_configs,
-            workspaces=self.user_workspaces[user.user_id]
+            model_configs=self.model_configs
         )

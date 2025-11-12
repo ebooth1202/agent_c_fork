@@ -80,7 +80,7 @@ class CallableToolRegistry:
 
     @classmethod
     def get_or_instantiate(cls, name_or_names: Union[str, List[str]], chat_user_or_user_id: ChatUserOrUserID = 'global',
-                           providers: Optional[Mapping[str, ToolProvider]] = None, *args, **kwargs) -> Optional[Union['CallableTool', List['CallableTool']]]:
+                           providers: Optional[Mapping[str, 'ToolProvider']] = None, *args, **kwargs) -> Optional[Union['CallableTool', List['CallableTool']]]:
         """
         Retrieve or lazily instantiate callable tools by their individual tool names.
 
@@ -175,7 +175,7 @@ class CallableToolRegistry:
     @classmethod
     def get_or_instantiate_for_source(cls, tool_source_or_sources: Union[str, List[str]],
                                       chat_user_or_user_id: ChatUserOrUserID = 'global',
-                                      providers: Optional[Mapping[str, ToolProvider]] = None,
+                                      providers: Optional[Mapping[str, 'ToolProvider']] = None,
                                       *args, **kwargs) -> Optional[List['CallableTool']]:
         """
         Retrieve or lazily instantiate callable tools for one or more tool sources.
