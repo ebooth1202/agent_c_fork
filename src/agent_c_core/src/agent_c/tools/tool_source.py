@@ -1,6 +1,7 @@
 from textwrap import dedent
-from typing import Optional, Dict, Any, List, TYPE_CHECKING
+from typing import Optional, Dict, Any, List, TYPE_CHECKING, Mapping
 
+from agent_c.interfaces.interaction_context import AbstractInteractionContext
 from agent_c.interfaces.tool_def import AbstractToolDefinition
 from agent_c.util.registries.tool_source import ToolSourceRegistry
 from agent_c.util.string import to_snake_case
@@ -35,7 +36,7 @@ class ToolSource(AbstractToolSource):
         if self.user_instructions is None:
             self.user_instructions = dedent(self.__class__.__doc__ or "")
 
-    def populate_render_variables(self, data: Dict[str, Any]):
+    def populate_render_variables(self, context: 'AbstractInteractionContext', data: Mapping[str, Any]):
         """
         Derived classes can override this method to provide additional variables
         for rendering templates.

@@ -1,6 +1,7 @@
 from typing import Dict, Type, Optional, List, Union, TYPE_CHECKING
 
 from agent_c.interfaces.tool_source import AbstractToolSource
+from agent_c.util import to_snake_case
 
 if TYPE_CHECKING:
     from agent_c.models.client_tool_info import ClientToolInfo
@@ -11,13 +12,15 @@ class ToolSourceRegistry:
     _client_tool_registry: List['ClientToolInfo'] = None
 
     @classmethod
-    def get(cls, name_or_names: Union[Type,str, List[str]]) -> Optional[Union[Type[AbstractToolSource], List[Type[AbstractToolSource]]]]:
+    def get(cls, name_or_names: Union[Type, str, List[str]]) -> Optional[Union[Type[AbstractToolSource], List[Type[AbstractToolSource]]]]:
         if isinstance(name_or_names, str):
             names = {name_or_names}
         elif isinstance(name_or_names, list):
             names = set(name_or_names)
+        elif isinstance(name_or_names, type):
+            names = {to_snake_case(name_or_names.__name__, remove_suffixes=["tools", "toolset", "source", "tool"]), name_or_names.__name__}
         else:
-            names = {name_or_names.__name__}
+            raise ValueError("name_or_names must be a string, list of strings, or a Type")
 
         sources: List[Type[AbstractToolSource]] = []
 
@@ -30,11 +33,10 @@ class ToolSourceRegistry:
         return sources
 
     @classmethod
-    def register(cls, tool_class: Type[AbstractToolSource]):
-        if not tool_class.__name__ in cls._classname_registry:
+    def register(cls, tool_class: Type[AbstractToolSource], force_register: bool = False) -> None:
+        if not tool_class.__name__ in cls._classname_registry or force_register:
             cls._name_registry[tool_class.name] = tool_class
             cls._classname_registry[tool_class.__name__] = tool_class
-
 
     @classmethod
     def name_registry(cls) -> Dict[str, Type[AbstractToolSource]]:
