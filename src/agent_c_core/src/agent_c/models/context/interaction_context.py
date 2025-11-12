@@ -1,67 +1,51 @@
-import os
 import threading
 
 from pydantic import Field, model_validator
-from typing import List, Optional, Dict, Any, Callable, Awaitable, TYPE_CHECKING, Union
+from typing import Optional, Dict, Any, Callable, Awaitable, TYPE_CHECKING, Union
 from agent_c.agent_runtimes.models.runtime_events import BaseEvent, RenderMediaEvent
+from agent_c.interfaces.agent_runtime import AbstractAgentRuntime
+from agent_c.interfaces.chat_session import AbstractChatSession
+from agent_c.interfaces.chat_session_manager import AbstractChatSessionManager
+from agent_c.interfaces.chat_user import AbstractChatUser
+from agent_c.interfaces.interaction_context import AbstractInteractionContext
+from agent_c.interfaces.tool_cache import AbstractToolCache
+from agent_c.interfaces.tools import ToolProviderDict
+from agent_c.interfaces.user_notifier import AbstractUserNotifier
 from agent_c.models.context.base import BaseContext
 from agent_c.interfaces.input.interaction_inputs import InteractionInputs
 from agent_c.util.slugs import  MnemonicSlugs
 from agent_c.prompt_rendering import PromptBuilder
 from agent_c.interfaces.render_variable_provider import RenderVariableProvider
-from agent_c.tools import ToolCollection, ToolCache
-from agent_c.prompt_rendering.prompt_section import PromptSection
+from agent_c.tools import ToolCollection
 from agent_c.util.string import platform_timestamp
 from agent_c.interfaces.env_provider import AbstractEnvProvider
 from agent_c.util.nested_access import HasProxy
 from agent_c.interfaces.block_loader import AbstractBlockLoader
+
 if TYPE_CHECKING:
-    from agent_c.config import ModelConfigurationLoader
-    from agent_c.agent_runtimes.runtimes.base import BaseAgentRuntime
-    from agent_c.tools.provider import ToolProvider
-    from agent_c.chat.models.chat_session import ChatSession
     from agent_c.agent_runtimes.models.agent_config import CurrentAgentConfiguration
-    from agent_c.chat.models.user import ChatUser
-    from agent_c.agent_runtimes.agent_config_loader import AgentConfigLoader
-    from agent_c.chat.session_manager import ChatSessionManager
-    from agent_c.prompt_rendering.jinjalike_template import JinjaLikeTemplate
 
 
-
-class InteractionContext(BaseContext, RenderVariableProvider):
+class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
     """
     Represents the context of an interaction with an agent.
     """
-    interaction_id: str = Field(None,
-                                description="The ID of the interaction, used to identify the interaction in the system. "
-                                            "Will be generated if not provided")
-    chat_session: 'ChatSession' = Field(..., description="The chat session that this interaction is part of. "
-                                                       "This is used to group interactions together.")
-    chat_user: 'ChatUser' = Field(..., description="The user associated with the interaction. ")
-    inputs: InteractionInputs = Field(..., description="The inputs for the interaction. ")
-    agent_runtime: 'BaseAgentRuntime' = Field(..., description="The agent runtime to use for the interaction")
-    tool_providers: Dict[str, 'ToolProvider'] = Field(..., description="The tool chest to use for the interaction")
-    client_wants_cancel: threading.Event = Field(default_factory=threading.Event,
-                                                 description="An event that is set when the client wants to cancel the interaction. T"
-                                                             "his is used to signal the agent to stop processing.")
-
-    runtime_callback: Callable[[BaseEvent], Awaitable[None]] = Field(
-        default=lambda event: None,
-        description="A callback function that is called when a streaming event occurs. This is used to handle streaming events from the agent."
-    )
-
-    parent_context: Optional['InteractionContext'] = Field(None, description="The parent context of this interaction. "
-                                                                             "This is used to link interactions together in a hierarchy.")
-
-    runtime_role: Optional[str] = Field("assistant", description="The role the runtime should used for events in the interaction. ")
+    interaction_id: str                 # The ID of the interaction, used to identify the interaction in the system. Will be generated if not provided
+    chat_session: AbstractChatSession   # The chat session that this interaction is part of. This is used to group interactions together.
+    chat_user: AbstractChatUser         # The user associated with the interaction.
+    inputs: InteractionInputs           # The inputs for the interaction.
+    agent_runtime: AbstractAgentRuntime # The agent runtime to use for the interaction
+    tool_providers: Optional[ToolProviderDict]               # tool providers available for the interaction.
+    client_wants_cancel: threading.Event                     # An event that is set when the client wants to cancel the interaction. this is used to signal the agent to stop processing.
+    runtime_callback: Callable[[BaseEvent], Awaitable[None]] # The callback to use for sending events back to the client.
+    parent_context: Optional['InteractionContext']           # The parent context of this interaction. This is used to link interactions together in a hierarchy.")
+    runtime_role: str = "assistant"                          # The role the runtime should used for events in the interaction.
 
     block_loader: AbstractBlockLoader = Field(..., description="The block loader to use for loading instruction blocks.")
-    notifier: 'UserNotifier' = Field(..., description="The notifier to use for sending messages to the user.")
-    env_loader: 'AbstractEnvProvider' = Field(..., description="The environment provider to use for loading environment variables.")
-    tool_cache: 'ToolCache' = Field(..., description="The cache for tools to use for storing data.")
-    agent_config_loader: 'AgentConfigLoader' = Field(..., description="The agent configuration loader to use for loading agent configurations.")
-    model_config_loader: 'ModelConfigurationLoader' = Field(..., description="The model configuration loader to use for loading model configurations.")
-    chat_session_manager: 'ChatSessionManager' = Field(..., description="The chat session manager to use for managing chat sessions.")
+    notifier: AbstractUserNotifier = Field(..., description="The notifier to use for sending messages to the user.")
+    env_loader: AbstractEnvProvider = Field(..., description="The environment provider to use for loading environment variables.")
+    tool_cache: AbstractToolCache = Field(..., description="The cache for tools to use for storing data.")
+    chat_session_manager: AbstractChatSessionManager = Field(..., description="The chat session manager to use for managing chat sessions.")
 
     _tool_collection: Optional[ToolCollection] = None
     _prompt_builder: Optional[PromptBuilder] = None
@@ -70,27 +54,60 @@ class InteractionContext(BaseContext, RenderVariableProvider):
     _has_proxy: Optional[HasProxy] = None
     _has_tool_proxy: Optional[HasProxy] = None
 
+    def __init__(self, chat_user: AbstractChatUser, chat_session: AbstractChatSession, client_wants_cancel: threading.Event,
+                    parent_context: Optional[AbstractInteractionContext] = None, agent_runtime: Optional[AbstractAgentRuntime] = None,
+                    tool_providers: Optional[ToolProviderDict] = None, block_loader: Optional[AbstractBlockLoader] = None,
+                    notifier: Optional[AbstractUserNotifier] = None, env_provider: Optional[AbstractEnvProvider] = None,
+                    tool_cache: Optional[AbstractToolCache] = None, chat_session_manager: Optional[AbstractChatSessionManager]= None):
+        self.chat_user = chat_user
+        self.chat_session = chat_session
+        self.client_wants_cancel = client_wants_cancel
+        self.parent_context = parent_context
+        self.tool_providers = tool_providers
+        self.block_loader = block_loader
+        self.notifier = notifier
+        if env_provider is None:
+            if hasattr(chat_user, 'get_env'):
+                env_provider = chat_user
+
+        self.env_provider = env_provider
+        self.tool_cache = tool_cache
+        self.chat_session_manager = chat_session_manager
+        if agent_runtime is None:
+            if parent_context is not None:
+                agent_runtime = parent_context.agent_runtime
+            else:
+                if hasattr(chat_user, 'get_agent_runtime'):
+                    agent_runtime = chat_user.get_agent_runtime()
+
+
+
+
+
+        super().__init__(chat_user=chat_user, *args, **kwargs)
+
+
+
     def populate_render_variables(self, context: 'InteractionContext', data: Dict[str, Any]):
         session_name = self.chat_session.session_name or "ALERT! This session has no name!  Use `bridge_set_session_name` to set a name once you know the topic of the session."
         data['chat_session_info'] = f"- Session ID: {self.chat_session.session_id}\n- Session Name: {session_name}\n"
         groups: str = ", ".join(self.chat_user.groups) if self.context.chat_user.groups else "None"
         data['chat_session_user_info'] =f"- User Name: {self.chat_user.user_name}\n- Name: {self.chat_user.first_name} {self.context.chat_user.last_name}\n- Email: {self.context.chat_user.email}\n- Groups: {groups}\n"
-        for source in self.tool_collection.tool_source_instances:
-            source.populate_render_variables(data)
+        for source in self.tool_collection.tool_source_instance_list:
+            source.populate_render_variables(context, data)
 
-    async def run_interaction(self) -> None:
+    async def run_interaction(self, inputs: Optional[InteractionInputs] = None) -> None:
         """
         Runs the interaction by invoking the agent runtime's run_interaction method.
         """
+        if inputs:
+            self.inputs = inputs
+            self.interaction_id = f"{self.chat_session.session_id}:{MnemonicSlugs.generate_slug(2)}"
+
         await self.agent_runtime.chat(self)
-
-
-    @property
-    def has(self) -> 'HasProxy':
-        if self._has_proxy is None:
-            self._has_proxy = HasProxy(self)
-
-        return self._has_proxy
+        self.chat_session.agent_config.tool_source_names = [instance.name for instance in self.tool_collection.tool_source_instance_list]
+        self.chat_session.agent_config.tool_names = [tool.name for tool in self.tool_collection.tool_list]
+        self.chat_session.touch()
 
     @property
     def timestamp(self) -> str:
@@ -105,8 +122,7 @@ class InteractionContext(BaseContext, RenderVariableProvider):
         if self._callback_opts is  None:
             self._callback_opts = {'session_id': self.chat_session.session_id, 'role': self.runtime_role,
                                     'user_session_id': self.chat_session.user_session_id,
-                                    'parent_session_id': self.chat_session.user_session_id,
-                                    'streaming_callback': self.streaming_callback
+                                    'parent_session_id': self.chat_session.user_session_id
                                    }
 
         return self._callback_opts
@@ -140,35 +156,14 @@ class InteractionContext(BaseContext, RenderVariableProvider):
         """
         if self._tool_collection is None:
             self._tool_collection = ToolCollection(
-                toolsets=self.chat_session.agent_config.tools,
+                tool_source_list=self.chat_session.agent_config.tool_source_names,
+                tool_name_list=self.chat_session.agent_config,
                 tool_provider=self.tool_provider,
-                schema_filter_fn=self.chat_session.agent_config.filter_allowed_tools
+                user=self.chat_user,
+                tool_filter_fn=self.chat_session.agent_config.tool_name_filter
             )
 
         return self._tool_collection
-
-    @property
-    def meta(self) -> Dict[str, Any]:
-        """
-        Returns the prompt variables for the interaction.
-        """
-        if self._prompt_vars is None:
-            self._prompt_vars = {
-                "interaction_id": self.interaction_id,
-                "session_id": self.chat_session.session_id,
-                "user_id": self.chat_session.user_id,
-                "user_name": self.chat_user.user_name,
-                "agent_config": self.chat_session.agent_config,
-                "agent_long_name": self.chat_session.agent_config.name,
-                "agent_name": self.chat_session.agent_config.short_name,
-                "agent_key": self.chat_session.agent_config.key,
-                "env_name": os.getenv('ENV_NAME', "development"),
-                "user_session_id": self.chat_session.session_id,
-                "chat_session": self.chat_session,
-                "chat_user": self.chat_user
-            } | self.chat_session.agent_config.full_prompt_metadata | self.chat_session.metadata
-
-        return self._prompt_vars
 
 
     @model_validator(mode='before')
@@ -183,21 +178,6 @@ class InteractionContext(BaseContext, RenderVariableProvider):
         return values
 
 
-    @property
-    def tool_schemas(self) -> List[Dict[str, Any]]:
-        """
-        Returns the tool schemas for the interaction.
-        """
-        return self.tool_collection.tool_schemas(self.agent_runtime.vendor)
-
-    @property
-    def tool_sections(self):
-        """
-        Returns the tool sections for the interaction.
-        """
-        return self.tool_collection.tool_sections;
-
-
     async def render_media_markdown(self, markdown_text: str, sent_by_class: Optional[str] = None, sent_by_function: Optional[str] = None,
                                     file_name: Optional[str] = None, foreign_content: bool = False) -> None:
         """
@@ -205,7 +185,7 @@ class InteractionContext(BaseContext, RenderVariableProvider):
         """
         await self.render_media(sent_by_class=sent_by_class, sent_by_function=sent_by_function, content_type="text/markdown", content=markdown_text, foreign_content=foreign_content, file_name=file_name)
 
-    async def render_media(self, context: 'InteractionContext', content_type: str, name: Optional[str] = None,
+    async def render_media(self,  content_type: str, name: Optional[str] = None,
                                   url: Optional[str] = None, content: Optional[str] = None, content_bytes: Optional[bytes] = None,
                                   sent_by_class: Optional[str] = None, sent_by_function: Optional[str] = None, file_name: Optional[str] = None,
                                   foreign_content: bool = False) -> None:

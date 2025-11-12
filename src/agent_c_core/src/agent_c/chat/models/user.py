@@ -3,13 +3,16 @@ from typing import Optional, Dict, Any, List, Annotated, TYPE_CHECKING
 from pydantic import Field, model_validator, BeforeValidator
 
 from agent_c.agent_runtimes.agent_memory_provider import AgentMemoryProvider
+from agent_c.interfaces.env_provider import AbstractEnvProvider
 from agent_c.interfaces.tool_provider import AbstractToolProvider
 from agent_c.util import MnemonicSlugs
 from agent_c.models.base import UpdatableModel
-from agent_c.interfaces.agent_runtime import AbstractAgentRuntime
+
+if TYPE_CHECKING:
+    from agent_c.agent_runtimes.models.user_runtime_cache_entry import UserRuntimeCacheEntry
 
 
-class ChatUser(UpdatableModel, AgentMemoryProvider):
+class ChatUser(UpdatableModel, AgentMemoryProvider, AbstractEnvProvider):
     version: int = Field(1, description="The version of the user model. This is used to track changes in the user model.")
     user_id: str = Field(
         default_factory=lambda: MnemonicSlugs.generate_slug(2),
@@ -23,7 +26,7 @@ class ChatUser(UpdatableModel, AgentMemoryProvider):
     roles: List[str] = Field(default_factory=list, description="Roles associated with the user.")
     groups: List[str] = Field(default_factory=list, description="Groups associated with the user.")
     meta: Dict[str, Any] = Field(default_factory=dict, description="Arbitrary user metadata.")
-    tool_configuration: Dict[str, 'AbstractAgentRuntime'] = Field(default_factory=dict, description="User-specific tool configuration settings.")
+    tool_configuration: Dict[str, Dict] = Field(default_factory=dict, description="User-specific tool configuration settings.")
 
     _runtime_cache: 'UserRuntimeCacheEntry' = None
     __password_hash: Optional[str] = None  # Internal use only, not serialized

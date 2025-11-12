@@ -2,7 +2,6 @@ from fnmatch import fnmatch
 from typing import Optional, List, Any, Union, Literal, Dict, TYPE_CHECKING, Mapping
 from pydantic import Field, computed_field, field_serializer, field_validator, ConfigDict
 
-from agent_c.interfaces.agent_configuration import AbstractAgentConfiguration
 from agent_c.interfaces.render_variable_provider import RenderVariableProvider
 from agent_c.models.base import BaseModel, PersistedModel
 from agent_c.agent_runtimes.models.completion import CompletionParams
@@ -34,42 +33,13 @@ class AgentConfigurationBase(PersistedModel):
         """Generate a short name by lowercasing and replacing spaces with underscores"""
         return self.name.split(",", 1)[0]
 
-    def filter_allowed_tools(self, tools: List['CallableTool']) -> List['CallableTool']:
-        """
-        Filter tools based on name patterns.
-
-        A tool is removed if:
-        - Its name matches any blocked pattern AND
-        - Its name does not match any allowed pattern
-
-        Args:
-            tools (List[CallableTool]): List of tool definitions to filter
-
-        Returns:
-            Filtered list of tools
-        """
-
-        def matches_any_pattern(name: str, patterns: List[str]) -> bool:
-            """Check if name matches any of the given patterns."""
-            return any(fnmatch(name, pattern) for pattern in patterns)
-
-        filtered_tools = []
-
-        for tool in tools:
-            # Check if tool matches any blocked pattern
-            is_blocked = matches_any_pattern(tool.name, self.blocked_tool_patterns)
-
-            if is_blocked:
-                # If blocked, check if it's also allowed (allowed overrides blocked)
-                is_allowed = matches_any_pattern(tool.name, self.allowed_tool_patterns)
-                if is_allowed:
-                    filtered_tools.append(tool)
-                # If blocked and not allowed, skip this tool
-            else:
-                # If not blocked, keep the tool
-                filtered_tools.append(tool)
-
-        return filtered_tools
+    def tool_name_filter(self, tool_name: str) -> bool:
+        """Check if a tool name is allowed based on the block/allow patterns."""
+        is_blocked = any(fnmatch(tool_name, pattern) for pattern in self.blocked_tool_patterns)
+        if is_blocked:
+            is_allowed = any(fnmatch(tool_name, pattern) for pattern in self.allowed_tool_patterns)
+            return is_allowed
+        return True
 
 class AgentConfigurationV1(AgentConfigurationBase):
     """Version 1 of the Agent Configuration"""
@@ -97,7 +67,15 @@ class AgentConfigurationV2(AgentConfigurationBase, RenderVariableProvider):
     template: JinjaLikeTemplate = Field("{{blocks/agent_master}}", description="The prompt template defining how to structure the prompt for the agent.")
     uid: Optional[str] = Field(None, description="Unique identifier for the configuration in slug form")
     category: List[str] = Field(default_factory=list, description="A list of categories this agent belongs to from most to least general" )
-    #tool_names: List[str] = Field(default_factory=list,  description="List of enabled tool names the agent can use")
+    tool_names: List[str] = Field(default_factory=list,  description="List of enabled tool names the agent can use")
+
+    @property
+    def tool_source_names(self) -> List[str]:
+        return self.tools
+
+    @tool_source_names.setter
+    def tool_source_names(self, value: List[str]) -> None:
+        self.tools = value
 
     @field_serializer('template', 'persona')
     def serialize_template(self, template: JinjaLikeTemplate) -> Optional[str]:

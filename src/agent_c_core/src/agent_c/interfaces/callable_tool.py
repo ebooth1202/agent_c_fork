@@ -23,13 +23,13 @@ class AbstractCallableTool:
             self.source_instance = instance
             self.func = getattr(self.source_instance, definition.func.__name__)
 
-    async def __call__(self, tool_call_id: str, context: 'AbstractInteractionContext' = None, *args, **kwargs) -> 'AbstractToolCallResult':
+    async def __call__(self, tool_call_id: str, context: Optional['AbstractInteractionContext'] = None, tool_request: Optional[Dict[str, Any]] = None,  *args, **kwargs) -> 'AbstractToolCallResult':
         raise NotImplementedError
 
-    def call_sync(self, tool_call_id: str, context: 'AbstractInteractionContext' = None, *args, **kwargs) -> 'AbstractToolCallResult':
+    def call_sync(self, tool_call_id: str, context: Optional['AbstractInteractionContext'] = None, tool_request: Optional[Dict[str, Any]] = None, *args, **kwargs) -> 'AbstractToolCallResult':
        raise NotImplementedError
 
-    def call_as_task(self, tool_call_id: str, context: 'AbstractInteractionContext' = None, *args, **kwargs) -> "asyncio.Task":
+    def call_as_task(self, tool_call_id: str, context: Optional['AbstractInteractionContext'] = None, tool_request: Optional[Dict[str, Any]] = None,  *args, **kwargs) -> "asyncio.Task":
         raise NotImplementedError
 
     def register(self):

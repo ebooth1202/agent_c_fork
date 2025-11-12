@@ -15,7 +15,7 @@ from agent_c.util.logging_utils import LoggingManager
 from agent_c_api.models.realtime_session import RealtimeSession
 from agent_c_tools.tools.workspace import LocalStorageWorkspace, S3StorageWorkspace
 from agent_c.tools.base_workspace import BaseWorkspace, WorkspaceDataEntry
-from agent_c_api.models.user_runtime_cache_entry import UserRuntimeCacheEntry
+from agent_c.agent_runtimes.models.user_runtime_cache_entry import UserRuntimeCacheEntry
 from agent_c.config import locate_config_path
 from agent_c_tools.tools.workspace.local_project import LocalProjectWorkspace
 

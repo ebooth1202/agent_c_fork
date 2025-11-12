@@ -166,7 +166,6 @@ class ChatSession(UpdatableModel, SubsessionMixin):
             if parent:
                 parent.on_subsession_saved(self)
 
-
     @property
     def chat_user(self) -> 'ChatUser':
         if self.__chat_user is not None:
@@ -175,6 +174,21 @@ class ChatSession(UpdatableModel, SubsessionMixin):
         from agent_c.config.user_loader import UserLoader
         self.__chat_user =  UserLoader.instance().load_user_id(self.user_id)
         return self.__chat_user
+
+    @chat_user.setter
+    def chat_user(self, user: 'ChatUser') -> None:
+        self.__chat_user = user
+
+    @property
+    def active_agent_runtime(self):
+        """
+        Returns the active agent runtime for the session, if any.
+        """
+        if self.agent_config is None:
+            return None
+
+        runtime = self.chat_user.runtime_cache
+
 
     @field_serializer('deleted_at')
     def serialize_datetime(self, dt: datetime) -> Optional[str]:

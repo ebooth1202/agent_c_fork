@@ -1,11 +1,8 @@
 import threading
-
-import openai
-import tiktoken
 from collections import defaultdict
-from openai import AsyncOpenAI, AsyncAzureOpenAI
+from openai import AsyncOpenAI, AsyncAzureOpenAI, BadRequestError, APITimeoutError, InternalServerError
 from tiktoken import Encoding, encoding_for_model
-from typing import Any, Dict, List, Union, Optional, Tuple, TYPE_CHECKING
+from typing import Any, Dict, List, Union, Optional, Tuple
 
 from agent_c.chat.session_manager import ChatSessionManager
 from agent_c.interfaces.input import FileInput
@@ -16,9 +13,6 @@ from agent_c.agent_runtimes.util.token_counter import TokenCounter
 from agent_c.agent_runtimes.runtimes.base import BaseAgentRuntime
 from agent_c.util.logging_utils import LoggingManager
 from agent_c.interfaces.env_provider import AbstractEnvProvider
-
-if TYPE_CHECKING:
-    pass
 
 
 class TikTokenTokenCounter(TokenCounter):
@@ -52,7 +46,7 @@ class GPTAgentRuntime(BaseAgentRuntime):
         self.logger = logging_manager.get_logger()
         self.client = client
 
-        self.encoding = tiktoken.encoding_for_model('gpt-3.5-turbo')
+        self.encoding = encoding_for_model('gpt-3.5-turbo')
         self.can_use_tools = True
         self.supports_multimodal = True
 
@@ -268,14 +262,14 @@ class GPTAgentRuntime(BaseAgentRuntime):
                     # Update completion options with updated messages for next API call
                     opts['completion_opts']['messages'] = messages.copy()
 
-                except openai.BadRequestError as e:
+                except BadRequestError as e:
                     self.logger.error(f"Invalid request occurred: {e}")
                     await self._raise_system_event(f"Invalid request error: {e}", **callback_opts)
                     await self._raise_completion_end(opts["completion_opts"], stop_reason="exception", **callback_opts)
                     await self._raise_interaction_end(id=interaction_id, **callback_opts)
                     raise
 
-                except (openai.APITimeoutError, openai.InternalServerError) as e:
+                except (APITimeoutError, InternalServerError) as e:
                     # Handle retryable errors with exponential backoff
                     delay = await self._handle_retryable_error(e, delay, callback_opts)
                     if delay > self.max_delay:
@@ -505,13 +499,13 @@ class AzureGPTAgentRuntime(GPTAgentRuntime):
     Inherits from GPTChatAgentRuntime and overrides the client initialization.
     """
     @classmethod
-    def client(cls, chat_user: AbstractEnvProvider):
-        endpoint: str = chat_user.get_env("AZURE_OPENAI_ENDPOINT")
-        api_key: str = chat_user.get_env("AZURE_OPENAI_API_KEY")
-        org_id: str = chat_user.get_env("OPENAI_ORG_ID")
-        project_id: str = chat_user.get_env("OPENAI_PROJECT_ID")
-        api_version: str = chat_user.get_env("OPENAI_API_VERSION")
-        ad_token: str = chat_user.get_env("AZURE_OPENAI_AD_TOKEN")
+    def client(cls, env_provider: AbstractEnvProvider):
+        endpoint: str = env_provider.get_env("AZURE_OPENAI_ENDPOINT")
+        api_key: str = env_provider.get_env("AZURE_OPENAI_API_KEY")
+        org_id: str = env_provider.get_env("OPENAI_ORG_ID")
+        project_id: str = env_provider.get_env("OPENAI_PROJECT_ID")
+        api_version: str = env_provider.get_env("OPENAI_API_VERSION")
+        ad_token: str = env_provider.get_env("AZURE_OPENAI_AD_TOKEN")
 
         return AsyncAzureOpenAI(api_key=api_key,
                                 azure_endpoint=endpoint,

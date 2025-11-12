@@ -13,12 +13,13 @@ from anthropic import AsyncAnthropic, APITimeoutError, Anthropic, RateLimitError
 from agent_c.agent_runtimes.runtimes.base import BaseAgentRuntime
 
 from agent_c.agent_runtimes.models.runtime_events.chat import AnthropicUserMessageEvent
+from agent_c.interfaces.callable_tool import AbstractCallableTool
+from agent_c.tools.callable_rool import CallableTool
 from agent_c.util.logging_utils import LoggingManager
 from agent_c.agent_runtimes.util.token_counter import TokenCounter
 from agent_c.interfaces.env_provider import AbstractEnvProvider
 
 if TYPE_CHECKING:
-    from agent_c.chat.models import ChatUser
     from agent_c.models.context.interaction_context import InteractionContext, InteractionInputs
 
 
@@ -90,11 +91,11 @@ class ClaudeAgentRuntime(BaseAgentRuntime):
         return self.env_provider.get_env("AGENT_C_DEFAULT_CLAUDE_MODEL", DEFAULT_CLAUDE_MODEL)
 
     @classmethod
-    def client(cls, env_loader):
-        api_key: str = env_loader.get_env("ANTHROPIC_API_KEY",  env_loader.get_env("CLAUDE_API_KEY"))
-        auth_token: str = env_loader.get_env("ANTHROPIC_AUTH_TOKEN", env_loader.get_env("CLAUDE_AUTH_TOKEN"))
-        base_url: str = env_loader.get_env("ANTHROPIC_BASE_URL", env_loader.get_env("CLAUDE_BASE_URL"))
-        return AsyncAnthropic(api_key=api_key, auth_token=auth_token, base_url=base_url)
+    def client(cls, env_provider: AbstractEnvProvider, **kwargs):
+        api_key: str = env_provider.get_env("ANTHROPIC_API_KEY",  env_provider.get_env("CLAUDE_API_KEY"))
+        auth_token: str = env_provider.get_env("ANTHROPIC_AUTH_TOKEN", env_provider.get_env("CLAUDE_AUTH_TOKEN"))
+        base_url: str = env_provider.get_env("ANTHROPIC_BASE_URL", env_provider.get_env("CLAUDE_BASE_URL"))
+        return AsyncAnthropic(api_key=api_key, auth_token=auth_token, base_url=base_url, **kwargs)
 
     @property
     def tool_format(self) -> str:
@@ -181,8 +182,8 @@ class ClaudeAgentRuntime(BaseAgentRuntime):
         """Main method for interacting with Claude API. Split into smaller helper methods for clarity."""
         completion_opts = await self.__build_completion_opts(context)
     
-        await self._raise_interaction_start(context.interaction_id,  context)
-        await self._raise_system_prompt(completion_opts["system"], context)
+        await self._raise_interaction_start(context)
+        await self._raise_system_prompt(context, completion_opts["system"])
 
         delay = 3  # Initial delay between retries
         async with (self.semaphore):
@@ -626,7 +627,6 @@ class ClaudeAgentRuntime(BaseAgentRuntime):
                     # Fallback to snapshot as string if buffer doesn't exist
                     tool_call['input'] = json.dumps(event.snapshot) if event.snapshot else '{}'
 
-
     async def _handle_text_event(self, event, state, context):
         """Handle text event."""
         if state['current_block_type'] == "text":
@@ -686,7 +686,6 @@ class ClaudeAgentRuntime(BaseAgentRuntime):
             await self._raise_text_delta(state['text_delta_buffer'], context)
             state['text_delta_buffer'] = ""
             state['last_text_delta_time'] = time.time()
-
 
     async def _finalize_tool_calls(self, state, context: 'InteractionContext'):
         """Finalize tool calls after receiving a complete message."""
@@ -838,48 +837,41 @@ class ClaudeAgentRuntime(BaseAgentRuntime):
             self.logger.warning(f"Failed to parse JSON for tool {tool_name}: {e}. JSON: {json_str[:100]}...")
             return {}
 
+    def _parse_tool_input(self, tool_call: dict) -> Dict:
+        """Parse the tool input JSON string for a given tool call."""
+        tool_name = tool_call.get('name', 'unknown')
+        tool_input = tool_call.get('input')
+
+        if isinstance(tool_input, str):
+            return self._validate_and_parse_json(tool_input, tool_name)
+        elif isinstance(tool_input, dict):
+            return tool_input
+        else:
+            self.logger.warning(f"Unexpected input type for tool {tool_name}: {type(tool_input)}")
+            return {}
+
     async def __tool_calls_to_messages(self, state, context: 'InteractionContext'):
         """Process tool calls with lazy JSON parsing.
-        
-        This method now handles JSON parsing for non-think tools at execution time
-        rather than during streaming, improving memory efficiency.
         """
-        # Create a copy of tool calls to avoid modifying the original state
-        processed_tool_calls = []
+        tool_tasks: List[asyncio.Task] = []
+        processed_tool_calls: List[dict[str, Any]] = []
         
         for tool_call in state['collected_tool_calls']:
-            processed_call = tool_call.copy()
-            tool_name = tool_call.get('name', 'unknown')
-            tool_input = tool_call.get('input')
-            
-            # CRITICAL: Think tools are already parsed and ready to use
-            if tool_name == 'think':
-                # Think tool input is already parsed - use as-is
-                processed_tool_calls.append(processed_call)
-            else:
-                # For regular tools: parse JSON string now (lazy parsing)
-                if isinstance(tool_input, str):
-                    # Parse the JSON string that was stored during streaming
-                    parsed_input = self._validate_and_parse_json(tool_input, tool_name)
-                    processed_call['input'] = parsed_input
-                elif isinstance(tool_input, dict):
-                    # Already parsed (fallback case) - use as-is
-                    processed_call['input'] = tool_input
-                else:
-                    # Unexpected type - provide empty dict
-                    self.logger.warning(f"Unexpected input type for tool {tool_name}: {type(tool_input)}")
-                    processed_call['input'] = {}
-                    
-                processed_tool_calls.append(processed_call)
-        
-        # Call tools with processed (lazily parsed) tool calls
-        tools_calls = await context.call_tools(processed_tool_calls)
-        return tools_calls
+            callable_tool: AbstractCallableTool = context.tool_collection.tools[tool_call.get('name')]
+            if callable_tool:
+                input_args = self._parse_tool_input(tool_call)
+                tool_tasks.append(callable_tool.call_as_task(context=context, tool_request=tool_call, tool_reqest=tool_call, **input_args))
+
+        response = await asyncio.gather(*tool_tasks)
+        for tool_result in response:
+            processed_tool_calls.extend(tool_result.as_result_message(vendor="claude"))
+
+        return processed_tool_calls
 
 class ClaudeBedrockAgentRuntime(ClaudeAgentRuntime):
 
     @classmethod
-    def client(cls, env_provider: AbstractEnvProvider) -> AsyncAnthropicBedrock:
+    def client(cls, env_provider: AbstractEnvProvider, **kwargs) -> AsyncAnthropicBedrock:
         base_url: str = env_provider.get_env("ANTHROPIC_BEDROCK_BASE_URL")
         aws_secret_key: str = env_provider.get_env("AWS_SECRET_KEY")
         aws_access_key: str = env_provider.get_env("AWS_ACCESS_KEY")
@@ -893,4 +885,5 @@ class ClaudeBedrockAgentRuntime(ClaudeAgentRuntime):
             aws_region=aws_region,
             aws_profile=aws_profile,
             aws_session_token=aws_session_token,
-            base_url=base_url)
+            base_url=base_url, **kwargs
+        )

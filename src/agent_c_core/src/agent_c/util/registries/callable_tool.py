@@ -54,6 +54,31 @@ class CallableToolRegistry:
             return user_registry.get(name_or_names)
 
     @classmethod
+    def exists(cls, name: str, chat_user_or_user_id: ChatUserOrUserID = 'global') -> bool:
+        user_registry = cls.registry(chat_user_or_user_id)
+        return name in user_registry
+
+    @classmethod
+    def exists_source(cls, tool_source_name: str, chat_user_or_user_id: ChatUserOrUserID = 'global') -> bool:
+        user_source_registry = cls.source_registry(chat_user_or_user_id)
+        return tool_source_name in user_source_registry
+
+    @classmethod
+    def get_source_tools(cls, tool_source_name_or_names: Union[str, List[str]], chat_user_or_user_id: ChatUserOrUserID = 'global') -> Optional[List['CallableTool']]:
+        user_source_registry = cls.source_registry(chat_user_or_user_id)
+
+        if isinstance(tool_source_name_or_names, str):
+            return user_source_registry.get(tool_source_name_or_names)
+
+        result: List['CallableTool'] = []
+        for source_name in tool_source_name_or_names:
+            tools = user_source_registry.get(source_name)
+            if tools:
+                result.extend(tools)
+
+        return result if len(result) > 0 else None
+
+    @classmethod
     def get_or_instantiate(cls, name_or_names: Union[str, List[str]], chat_user_or_user_id: ChatUserOrUserID = 'global',
                            providers: Optional[Mapping[str, ToolProvider]] = None, *args, **kwargs) -> Optional[Union['CallableTool', List['CallableTool']]]:
         """

@@ -1,9 +1,6 @@
 from typing import Dict, Any, List
 
 from agent_c.tools.base_workspace import BaseWorkspace
-from pydantic import Field
-
-from agent_c.models import BaseModel
 from agent_c.chat.models import ChatUser
 from agent_c.tools import ToolChest, ToolCache
 from agent_c.agent_runtimes.runtimes import ClaudeAgentRuntime, AzureGPTAgentRuntime, ClaudeBedrockAgentRuntime, GeminiAgentRuntime, GPTAgentRuntime, BaseAgentRuntime
@@ -12,7 +9,7 @@ from agent_c.agent_runtimes.models.agent_config import CurrentAgentConfiguration
 
 
 
-class UserRuntimeCacheEntry(BaseModel):
+class UserRuntimeCacheEntry:
     __vendor_agent_map = {
         "azure_openai": AzureGPTAgentRuntime,
         "openai": ClaudeAgentRuntime,
@@ -21,12 +18,12 @@ class UserRuntimeCacheEntry(BaseModel):
         "gemini": GeminiAgentRuntime,
     }
 
-    user: ChatUser = Field(..., description="The user ID associated with the cache entry")
-    tool_chest: ToolChest = Field(..., description="The tool chest instance for the user")
-    tool_cache: ToolCache = Field(..., description="The tool cache instance for the user")
-    model_configs: Dict[str, Any] = Field(..., description="The model configurations available to the user")
-    runtime_cache: Dict[str, BaseAgentRuntime] = Field(default_factory=dict, description="Cache of runtime agents by model ID")
-    workspaces: List[BaseWorkspace] = Field(default_factory=list, description="The list of workspaces associated with the user")
+    user: 'ChatUser'
+    tool_chest: 'ToolChest'
+    tool_cache: 'ToolCache'
+    model_configs: Dict[str, Any]
+    runtime_cache: Dict[str, BaseAgentRuntime]
+    workspaces: List['BaseWorkspace']
 
     def runtime_for_agent(self, agent_config: CurrentAgentConfiguration):
         model_config = self.model_configs[agent_config.model_id]

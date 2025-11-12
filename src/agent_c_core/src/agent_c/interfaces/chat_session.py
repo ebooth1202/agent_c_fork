@@ -7,6 +7,16 @@ from agent_c.interfaces.metadata_provider import MetadataProvider
 class AbstractChatSession(MetadataProvider, AbstractAgentMemoryProvider):
 
     @property
+    def messages(self) -> list:
+        if not hasattr(self, '_messages'):
+            self._messages = []
+        return self._messages
+
+    @messages.setter
+    def messages(self, value: list) -> None:
+        self._messages = value
+
+    @property
     def session_id(self) -> str:
         return ""
 

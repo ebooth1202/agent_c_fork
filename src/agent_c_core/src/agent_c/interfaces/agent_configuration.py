@@ -76,3 +76,6 @@ class AbstractAgentConfiguration(MetadataProvider, RenderVariableProvider):
     @tool_source_names.setter
     def tool_source_names(self, value: List[str]) -> None:
         pass
+
+    def tool_name_filter(self, tool_name: str) -> bool:
+        return True
