@@ -104,7 +104,7 @@ def create_application(router: APIRouter, **kwargs) -> FastAPI:
 
         logger.info(f"🔧 Pre-creating runtime cache entries...")
         user = lifespan_app.state.user_loader.load_user_id("admin")
-        await lifespan_app.state.realtime_manager.create_user_runtime_cache_entry(user)  # Pre-create cache for admin user
+        lifespan_app.state.realtime_manager.create_user_runtime_cache_entry(user)  # Pre-create cache for admin user
         logger.info("✅  Client Session Manager initialized successfully")
 
         # Log startup completion

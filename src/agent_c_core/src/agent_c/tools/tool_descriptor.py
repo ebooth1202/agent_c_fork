@@ -84,14 +84,22 @@ def python_type_to_json_schema(py_type: type) -> Dict[str, Any]:
 
 class ToolDescriptor(ToolDefinition):
     """Descriptor that automatically generates and prefixes tool schemas"""
+    name: str
+    func: Callable
+    schemas: Dict[str, Dict[str, Any]]
+    tool_source: Any
+    block: Optional[str]
+    description: Optional[str]
+    user_description: Optional[str]
+    provider: str = None  # The tool provider name, or None for no provider
+    requires_context = False  # Set during schema building, if the tool function has a context parameter
+    is_async = False  # Set during initialization, if the tool function is async
+    requires_tool_call_id = False  # Set during schema building, if the tool function has a tool_call_id parameter
 
-    def __init__(self, func: Callable, user_description: Optional[str], block: Optional[str],
-                 skip_params: Optional[List[str]], name_prefix: Optional[str], name_sep: Optional[str], use_prefix: Optional[bool],
-                 provider: Optional[str] = None,
-                 name: Optional[str] = None,
-                 register: bool = True,
-                 params: Optional[Dict[str, Any]] = None,
-                 description: Optional[str] = None,
+    def __init__(self, func: Callable, user_description: Optional[str]=None, block: Optional[str]=None,
+                 skip_params: Optional[List[str]]=None, name_prefix: Optional[str]=None, name_sep: Optional[str]=None,
+                 use_prefix: Optional[bool]=None, provider: Optional[str] = None, name: Optional[str] = None,
+                 register: bool = True, params: Optional[Dict[str, Any]] = None, description: Optional[str] = None,
                  force_schema: Optional[Dict[str, Any]] = None
                  ):
         super().__init__(user_description=user_description, block=block, provider=provider, register=False)
@@ -237,7 +245,7 @@ class ToolDescriptor(ToolDefinition):
 
         self.description = schema_description
 
-        if self._forced_params is not None:
+        if self._forced_params is None:
 
             # Parse parameter descriptions from docstring
             param_descriptions = parse_docstring_params(docstring or "")

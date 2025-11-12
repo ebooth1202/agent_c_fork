@@ -517,7 +517,7 @@ Due to browser security restrictions, you may need to manually navigate to the f
     @agentc_tool()
     async def get_entities(
             self,
-            context: InteractionContext,
+            context: 'InteractionContext',
             entity_type: Literal[
                 'accounts', 'leads', 'opportunities', 'contacts', 'annotations',
                 'appointments', 'tasks', 'emails', 'posts', 'phonecalls',

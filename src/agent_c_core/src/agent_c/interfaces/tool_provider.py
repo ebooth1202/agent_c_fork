@@ -1,4 +1,4 @@
-from .chat_user import ChatUserOrUserID
+from . import ChatUserOrUserID
 from .tool_source import AbstractToolSource, SourceNameOrClassName
 
 class AbstractToolProvider:

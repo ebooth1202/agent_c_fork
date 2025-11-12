@@ -1,23 +1,21 @@
-from abc import ABC, abstractmethod
 from typing import Dict, Any, Optional, Callable, TYPE_CHECKING
-
-from .interaction_context import AbstractInteractionContext
-from .jinjalike_template import StringOrTemplate
-from .tool_call_result import AbstractToolCallResult
-from .tool_def import AbstractToolDefinition
+from . import StringOrTemplate
 
 if TYPE_CHECKING:
     import asyncio
+    from .tool_def import AbstractToolDefinition
+    from .tool_call_result import AbstractToolCallResult
+    from .interaction_context import AbstractInteractionContext
 
 
-class AbstractCallableTool(ABC):
-    definition: AbstractToolDefinition
+class AbstractCallableTool:
+    definition: 'AbstractToolDefinition'
     func: Callable
     source_instance: Any = None
     valid: bool = True
     block: StringOrTemplate
 
-    def __init__(self, definition: AbstractToolDefinition, instance: Optional[Any]):
+    def __init__(self, definition: 'AbstractToolDefinition', instance: Optional[Any]):
         self.definition = definition
         if definition.tool_source is None:
             self.func = definition.func
@@ -25,19 +23,15 @@ class AbstractCallableTool(ABC):
             self.source_instance = instance
             self.func = getattr(self.source_instance, definition.func.__name__)
 
-    @abstractmethod
-    async def __call__(self, tool_call_id: str, context: AbstractInteractionContext = None, *args, **kwargs) -> AbstractToolCallResult:
-        pass
+    async def __call__(self, tool_call_id: str, context: 'AbstractInteractionContext' = None, *args, **kwargs) -> 'AbstractToolCallResult':
+        raise NotImplementedError
 
-    @abstractmethod
-    def call_sync(self, tool_call_id: str, context: AbstractInteractionContext = None, *args, **kwargs) -> AbstractToolCallResult:
-       pass
+    def call_sync(self, tool_call_id: str, context: 'AbstractInteractionContext' = None, *args, **kwargs) -> 'AbstractToolCallResult':
+       raise NotImplementedError
 
-    @abstractmethod
-    def call_as_task(self, tool_call_id: str, context: AbstractInteractionContext = None, *args, **kwargs) -> "asyncio.Task":
-        pass
+    def call_as_task(self, tool_call_id: str, context: 'AbstractInteractionContext' = None, *args, **kwargs) -> "asyncio.Task":
+        raise NotImplementedError
 
-    @abstractmethod
     def register(self):
         pass
 

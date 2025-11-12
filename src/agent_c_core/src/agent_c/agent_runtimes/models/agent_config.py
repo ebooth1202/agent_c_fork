@@ -1,6 +1,6 @@
 from fnmatch import fnmatch
 from typing import Optional, List, Any, Union, Literal, Dict, TYPE_CHECKING, Mapping
-from pydantic import Field, computed_field, field_serializer, field_validator
+from pydantic import Field, computed_field, field_serializer, field_validator, ConfigDict
 
 from agent_c.interfaces.agent_configuration import AbstractAgentConfiguration
 from agent_c.interfaces.render_variable_provider import RenderVariableProvider
@@ -21,6 +21,7 @@ class AgentCatalogEntry(BaseModel):
     toolsets: List[str] = Field(default_factory=list, alias="tools", description="List of enabled toolset names the agent can use")
 
 class AgentConfigurationBase(PersistedModel):
+    model_config = ConfigDict(ignored_types=(type,))
     version: int = Field(..., description="Configuration version")
     name: str = Field(..., description="Name of the agent")
     agent_description: Optional[str] = Field(None, description="A description of the agent's purpose and capabilities")
@@ -82,7 +83,7 @@ class AgentConfigurationV1(AgentConfigurationBase):
     uid: Optional[str] = Field(None, description="Unique identifier for the configuration")
 
 
-class AgentConfigurationV2(AgentConfigurationBase, AbstractAgentConfiguration, RenderVariableProvider):
+class AgentConfigurationV2(AgentConfigurationBase, RenderVariableProvider):
     """Version 2 of the Agent Configuration - example with new fields"""
 
     @property

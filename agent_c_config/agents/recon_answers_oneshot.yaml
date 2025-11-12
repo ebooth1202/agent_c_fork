@@ -18,7 +18,6 @@ agent_params:
   max_searches: 5
   budget_tokens: 20000
   max_tokens: 64000
-prompt_metadata: null
 category:
   - "analysis"
   - "reverse-engineering"

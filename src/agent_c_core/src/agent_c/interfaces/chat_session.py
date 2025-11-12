@@ -1,4 +1,4 @@
-from typing import Optional, Union
+from typing import Optional
 
 from agent_c.interfaces.agent_configuration import AbstractAgentConfiguration
 from agent_c.interfaces.agent_memory_provider import AbstractAgentMemoryProvider
@@ -37,9 +37,3 @@ class AbstractChatSession(MetadataProvider, AbstractAgentMemoryProvider):
     def touch(self):
         pass
 
-ChatSessionOrSessionID = Union[AbstractChatSession, str]
-
-def ensure_session_id(session: ChatSessionOrSessionID) -> str:
-    if hasattr(session, 'session_id'):
-        return session.session_id
-    return session

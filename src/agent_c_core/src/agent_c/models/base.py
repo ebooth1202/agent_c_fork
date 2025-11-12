@@ -5,7 +5,8 @@ from pydantic import BaseModel as BM, ConfigDict, Field, field_serializer, field
 
 
 class BaseModel(BM):
-    model_config = ConfigDict(populate_by_name=True, extra="ignore", protected_namespaces=(), arbitrary_types_allowed=True)
+    model_config = ConfigDict(populate_by_name=True, extra="ignore", protected_namespaces=(), arbitrary_types_allowed=True,
+                              ignored_types=(type,))
 
 class PersistedModel(BaseModel):
     __saved_at: Optional[datetime] = datetime.min

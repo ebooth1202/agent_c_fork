@@ -1,7 +1,7 @@
 from .workspace import WorkspaceTools, LocalStorageWorkspace, WorkspaceSection
 from .web_search import WebSearchTools
-from .web_search import WikipediaTools, HackerNewsTools, SeekingAlphaTools, TavilyResearchTools
-from .web_search import GoogleSerpTools, GoogleTrendsTools, HackerNewsTools, NewsApiTools
+from .web_search import WikipediaTools, HackerNewsTools, TavilyResearchTools
+from .web_search import GoogleSerpTools, HackerNewsTools, NewsApiTools
 from .rss import RssTools
 from .dall_e import DallETools
 from .memory import MemoryTools

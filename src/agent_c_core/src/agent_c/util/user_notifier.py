@@ -1,11 +1,11 @@
 from typing import Optional
 
-
+from agent_c.agent_runtimes.models.runtime_events import BaseEvent, SystemMessageEvent
 
 
 class UserNotifier:
     """Interface for notifying users about events during an interaction."""
-    async def send_event(self, event: BaseEvent):
+    async def send_event(self, event: 'BaseEvent'):
         """Send a generic event to the client"""
         pass
 

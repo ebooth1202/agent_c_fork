@@ -8,14 +8,14 @@ from tiktoken import Encoding, encoding_for_model
 from typing import Any, Dict, List, Union, Optional, Tuple, TYPE_CHECKING
 
 from agent_c.chat.session_manager import ChatSessionManager
-from agent_c.models.input import FileInput
+from agent_c.interfaces.input import FileInput
 from agent_c.interfaces.input.audio_input import AudioInput
 from agent_c.agent_runtimes.models.runtime_events.chat import ReceivedAudioDeltaEvent, OpenAIUserMessageEvent
 from agent_c.interfaces.input.image_input import ImageInput
 from agent_c.agent_runtimes.util.token_counter import TokenCounter
 from agent_c.agent_runtimes.runtimes.base import BaseAgentRuntime
 from agent_c.util.logging_utils import LoggingManager
-from agent_c.interfaces.env_provider import EnvProvider
+from agent_c.interfaces.env_provider import AbstractEnvProvider
 
 if TYPE_CHECKING:
     pass
@@ -33,10 +33,10 @@ class TikTokenTokenCounter(TokenCounter):
         return len(self.encoder.encode(text))
 
 
-class GPTChatAgentRuntime(BaseAgentRuntime):
+class GPTAgentRuntime(BaseAgentRuntime):
     REASONING_MODELS: List[str] = ["o1", 'o1-mini', 'o3', 'o3-mini']
 
-    def __init__(self, env_loader: EnvProvider, client, **kwargs) -> None:
+    def __init__(self, env_provider: AbstractEnvProvider, client: Union[AsyncAzureOpenAI, AsyncOpenAI],  **kwargs) -> None:
         """
         Initialize ChatAgent object.
 
@@ -44,8 +44,7 @@ class GPTChatAgentRuntime(BaseAgentRuntime):
         client: AsyncOpenAI, default is AsyncOpenAI()
             The client to use for making requests to the Open AI API.
         """
-        kwargs['token_counter'] = kwargs.get('token_counter', TikTokenTokenCounter())
-        super().__init__(env_loader, vendor="openai", **kwargs)
+        super().__init__( "openai", env_provider, **kwargs)
         self.schemas: Union[None, List[Dict[str, Any]]] = None
 
         # Initialize logger
@@ -62,7 +61,7 @@ class GPTChatAgentRuntime(BaseAgentRuntime):
             self.root_message_role = "developer"
 
     @classmethod
-    def client(cls, env_loader: EnvProvider):
+    def client(cls, env_loader: AbstractEnvProvider):
         api_key: str = env_loader.get_env("OPENAI_API_KEY")
         org_id: str = env_loader.get_env("OPENAI_ORG_ID")
         project_id: str = env_loader.get_env("OPENAI_PROJECT_ID")
@@ -500,13 +499,13 @@ class GPTChatAgentRuntime(BaseAgentRuntime):
     async def __tool_calls_to_messages(self, tool_calls, tool_chest, tool_context):
         return await tool_chest.call_tools(tool_calls, tool_context, format_type="openai")
 
-class AzureGPTChatAgent(GPTChatAgentRuntime):
+class AzureGPTAgentRuntime(GPTAgentRuntime):
     """
     Azure-specific implementation of the GPTChatAgentRuntime.
     Inherits from GPTChatAgentRuntime and overrides the client initialization.
     """
     @classmethod
-    def client(cls, chat_user: EnvProvider):
+    def client(cls, chat_user: AbstractEnvProvider):
         endpoint: str = chat_user.get_env("AZURE_OPENAI_ENDPOINT")
         api_key: str = chat_user.get_env("AZURE_OPENAI_API_KEY")
         org_id: str = chat_user.get_env("OPENAI_ORG_ID")

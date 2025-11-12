@@ -6,15 +6,15 @@ from pathlib import Path
 
 from typing import Dict, Optional, List, Any, Union, TYPE_CHECKING
 
-from agent_c.models import ChatUser
-from agent_c.models.events import SystemMessageEvent
+from agent_c.chat.models.user import ChatUser
+from agent_c.agent_runtimes.models.runtime_events import SystemMessageEvent
 from agent_c.tools import ToolCache, ToolChest
 from agent_c_api.api.rt.models.control_events import ErrorEvent, WorkspaceAddedEvent
 from agent_c_api.core.realtime_bridge import RealtimeBridge
 from agent_c.util.logging_utils import LoggingManager
 from agent_c_api.models.realtime_session import RealtimeSession
 from agent_c_tools.tools.workspace import LocalStorageWorkspace, S3StorageWorkspace
-from agent_c.tools.base import BaseWorkspace, WorkspaceDataEntry
+from agent_c.tools.base_workspace import BaseWorkspace, WorkspaceDataEntry
 from agent_c_api.models.user_runtime_cache_entry import UserRuntimeCacheEntry
 from agent_c.config import locate_config_path
 from agent_c_tools.tools.workspace.local_project import LocalProjectWorkspace
@@ -24,8 +24,7 @@ if TYPE_CHECKING:
     from agent_c.agent_runtimes.agent_config_loader import AgentConfigLoader
     from agent_c.config import ModelConfigurationLoader
 
-from agent_c_tools import *  # noqa
-from agent_c_tools.tools.in_process import * # noqa
+from agent_c_tools.tools import *  # noqa
 from agent_c_tools.tools.workspace.blob_storage import BlobStorageWorkspace
 
 # Constants
@@ -178,10 +177,10 @@ class RealtimeSessionManager:
 
         self._locks[ui_session_id] = asyncio.Lock()
 
-        runtime_cache_entry = await self.create_user_runtime_cache_entry(user)
+        self.create_user_runtime_cache_entry(user)
 
         async with self._locks[ui_session_id]:
-            agent_bridge = RealtimeBridge(self, user, ui_session_id, self.chat_session_manager, runtime_cache_entry)
+            agent_bridge = RealtimeBridge(self, user, ui_session_id, self.chat_session_manager)
             await agent_bridge.initialize(chat_session_id, agent_key)
             self.ui_sessions[ui_session_id] = RealtimeSession(session_id=ui_session_id, user_id=user.user_id, bridge=agent_bridge)
 
@@ -277,18 +276,16 @@ class RealtimeSessionManager:
         return True
 
 
-    async def create_user_runtime_cache_entry(self, user: ChatUser, hotload_toolsets: Optional[Union[str, List[str]]] = None) -> UserRuntimeCacheEntry:
+    def create_user_runtime_cache_entry(self, user: ChatUser, hotload_toolsets: Optional[Union[str, List[str]]] = None) :
         """
         Create or retrieve a runtime cache entry for a user.
 
         Args:
             user (ChatUser): The user for whom to create the cache entry
             hotload_toolsets (Optional[Union[str, List[str]]]): Toolsets to hotload; if None, defaults are used
-        Returns:
-            UserRuntimeCacheEntry: The created or existing cache entry
         """
-        if user.user_id in self.user_runtime_cache:
-            return self.user_runtime_cache[user.user_id]
+        if user.runtime_cache:
+            return
 
         if hotload_toolsets is None:
             hotload_toolsets = user.meta.get("HOTLOAD_TOOLSETS", DEFAULT_TOOLSETS)
@@ -316,18 +313,10 @@ class RealtimeSessionManager:
 
         tool_chest = ToolChest(tool_opts)
         user.tool_providers['agent_c'] = tool_chest
-        cache_entry = UserRuntimeCacheEntry(
+        user.runtime_cache = UserRuntimeCacheEntry(
             user=user,
             tool_chest=tool_chest,
             tool_cache=tool_cache,
             model_configs=self.model_configs,
             workspaces=self.user_workspaces[user.user_id]
         )
-
-        tool_chest.tool_opts['runtime_factory'] = cache_entry.runtime_for_agent
-        tool_chest.tool_opts['runtime_factory_with_tools'] = cache_entry.runtime_and_tools_for_agent
-
-        await tool_chest.instantiate_tools(hotload_toolsets)
-
-        self.user_runtime_cache[user.user_id] = cache_entry
-        return cache_entry

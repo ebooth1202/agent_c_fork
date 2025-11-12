@@ -9,7 +9,7 @@ from azure.storage.blob.aio import BlobServiceClient as AsyncBlobServiceClient
 from azure.storage.blob.aio import BlobClient as AsyncBlobClient
 from azure.storage.blob.aio import ContainerClient as AsyncContainerClient
 from azure.core.exceptions import ResourceNotFoundError, ResourceExistsError, AzureError
-from agent_c.tools.base import BaseWorkspace, WorkspaceDataEntry
+from agent_c.tools.base_workspace import BaseWorkspace, WorkspaceDataEntry
 
 
 class BlobStorageWorkspace(BaseWorkspace):

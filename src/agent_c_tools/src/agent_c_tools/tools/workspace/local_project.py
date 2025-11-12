@@ -2,7 +2,7 @@ import os
 from pathlib import Path
 
 from agent_c.util.logging_utils import LoggingManager
-from agent_c.tools.base import WorkspaceDataEntry
+from agent_c.tools.base_workspace import WorkspaceDataEntry
 from agent_c_tools.tools.workspace.local_storage import LocalStorageWorkspace
 
 

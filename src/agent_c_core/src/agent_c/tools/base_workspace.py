@@ -6,7 +6,7 @@ from pydantic import Field, model_validator
 from yaml import FullLoader
 from agent_c.models import BaseModel
 from agent_c.util.logging_utils import LoggingManager
-from agent_c.util.string import JinjaLikeTemplate
+from agent_c.prompt_rendering.jinjalike_template import JinjaLikeTemplate
 
 
 class WorkspaceDataEntry(BaseModel):

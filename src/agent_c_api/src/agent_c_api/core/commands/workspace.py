@@ -5,7 +5,7 @@ from typing import List, TYPE_CHECKING
 
 from agent_c_api.core.commands.base_command import Command
 from agent_c_api.core.commands.parsers import ArgparseParser
-from agent_c.tools.base import WorkspaceDataEntry
+from agent_c.tools.base_workspace import WorkspaceDataEntry
 
 if TYPE_CHECKING:
     from agent_c_api.core.realtime_bridge import RealtimeBridge

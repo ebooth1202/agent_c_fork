@@ -12,6 +12,7 @@ class ToolSource(AbstractToolSource):
     """
     Interface for a source of tools that can be called by an agent.
     """
+    name: str
     def __init__(self, name: Optional[str] = None, env_provider: Optional[AbstractEnvProvider] = None):
         if self.name is None:
             self.name = name
@@ -71,7 +72,7 @@ class ToolSource(AbstractToolSource):
     def __init_subclass__(cls, **kwargs):
         """Auto-register tool sources when they're defined"""
         super().__init_subclass__(**kwargs)
-        if cls.name is None:
+        if 'name' not in cls.__dict__:
             cls.name = to_snake_case(cls.__name__, remove_suffixes=["tools", "toolset", "source", "tool"])
 
         if cls.name.startswith("base_"):

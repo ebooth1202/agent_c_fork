@@ -1,16 +1,9 @@
 from pydantic import Field
 from typing import List, Union
 
-from agent_c.interfaces.input.base import BaseInput
-from agent_c.models.input import (
-    AudioInput,
-    FileInput,
-    ImageInput,
-    TextInput,
-    VideoInput,
-)
 
-
+from . import BaseInput, AudioInput, FileInput, ImageInput, TextInput, VideoInput
+AnyInputType = Union[TextInput, ImageInput, AudioInput, FileInput, VideoInput]
 
 class MultimodalInput(BaseInput):
     """
@@ -22,7 +15,7 @@ class MultimodalInput(BaseInput):
             audio, files, and videos.
     """
 
-    content: List[Union[TextInput, ImageInput, AudioInput, FileInput, VideoInput]] = Field(
+    content: List[AnyInputType] = Field(
         ...,
         alias="contents"
     )

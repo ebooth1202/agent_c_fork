@@ -342,7 +342,7 @@ class ToolDebugger:
 
         from agent_c_tools.tools.workspace.local_storage import LocalStorageWorkspace
         from agent_c_tools.tools.workspace.local_project import LocalProjectWorkspace
-        from agent_c.tools.base import WorkspaceDataEntry
+        from agent_c.tools.base_workspace import WorkspaceDataEntry
 
         import agent_c_tools.tools.workspace.local_storage as local_storage_module
         local_storage_module.TokenCounter = MockTokenCounter

@@ -1,12 +1,12 @@
-from typing import Optional
+from typing import Optional, TYPE_CHECKING
+from . import StringOrTemplate
 
-from agent_c.interfaces.chat_session import AbstractChatSession
-from agent_c.interfaces.jinjalike_template import StringOrTemplate
-
+if TYPE_CHECKING:
+    from .chat_session import AbstractChatSession
 
 class AbstractBlockLoader:
-    async def get_block(self, block_key: str, chat_session: AbstractChatSession) -> Optional[StringOrTemplate]:
+    async def get_block(self, block_key: str, chat_session: 'AbstractChatSession') -> Optional[StringOrTemplate]:
         raise NotImplementedError
 
-    def get_cached_block(self, block_key: str, chat_session: AbstractChatSession) -> Optional[StringOrTemplate]:
+    def get_cached_block(self, block_key: str, chat_session: 'AbstractChatSession') -> Optional[StringOrTemplate]:
         raise NotImplementedError

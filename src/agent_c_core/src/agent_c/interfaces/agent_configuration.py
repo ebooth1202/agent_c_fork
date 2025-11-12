@@ -1,7 +1,7 @@
 from collections.abc import Mapping
 from typing import Optional, Any, List, TYPE_CHECKING, Union
 
-from .jinjalike_template import StringOrTemplate
+from . import StringOrTemplate
 from .metadata_provider import MetadataProvider
 from .render_variable_provider import RenderVariableProvider
 

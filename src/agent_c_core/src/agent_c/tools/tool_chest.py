@@ -16,7 +16,6 @@ class ToolChest(ToolProvider):
         self.logger = LoggingManager(__name__).get_logger()
         self.tool_opts = tool_opts
         self.__toolset_instances: dict[str, Toolset] = {}  # All instantiated toolsets
-        self._available_toolset_classes = Toolset.tool_registry
         self.__toolsets_awaiting_init = {}
         self._tool_name_to_instance_map: Dict[str, Toolset] = {}
         self._activation_stack = []

@@ -30,7 +30,7 @@ class Toolset(ToolSource):
     required_tools: Optional[List[str]] = []
 
     @classmethod
-    def register(cls, tool_cls: Any, _: Optional[List[str]] = None) -> None:
+    def register(cls, tool_cls: Any, required_tools: Optional[List[str]] = None) -> None:
         pass
 
 

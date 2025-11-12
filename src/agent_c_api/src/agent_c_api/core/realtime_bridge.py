@@ -8,10 +8,9 @@ from typing import List, Optional, Any, Dict, AsyncIterator, Union, TYPE_CHECKIN
 from agent_c.agent_runtimes.agent_config_loader import AgentConfigLoader
 from agent_c.models.context.interaction_context import InteractionContext
 from agent_c.interfaces.input.interaction_inputs import InteractionInputs
-from agent_c.prompt_rendering.basic_sections.markdown import MarkdownFormattingSection
-from agent_c.interfaces.block_loader_interface import BlockLoader
-from agent_c.interfaces.notifier import UserNotifier
-from agent_c.util.string import JinjaLikeTemplate
+from agent_c.interfaces.block_loader import AbstractBlockLoader
+from agent_c.prompt_rendering.jinjalike_template import JinjaLikeTemplate
+from agent_c.util.user_notifier import UserNotifier
 from agent_c_api.core.commands.handler import ChatCommandHandler
 from agent_c_api.models.user_runtime_cache_entry import UserRuntimeCacheEntry
 from fastapi import WebSocket, WebSocketDisconnect
@@ -19,13 +18,11 @@ from starlette.websockets import WebSocketState
 from agent_c.config.user_loader import UserLoader
 from agent_c.chat import ChatSessionManager
 
-from agent_c.models import ChatSession, ChatUser
-from agent_c.models.events import BaseEvent, TextDeltaEvent, HistoryEvent, RenderMediaEvent
+from agent_c.chat.models import ChatSession, ChatUser
+from agent_c.agent_runtimes.models.runtime_events import BaseEvent, TextDeltaEvent, RenderMediaEvent, SystemMessageEvent
 from agent_c.models.heygen import HeygenAvatarSessionData, NewSessionRequest
-from agent_c.models.input import AudioInput, TextInput
-from agent_c.interfaces.input.file_input import FileInput
-from agent_c.interfaces.input.image_input import ImageInput
-from agent_c.prompt_rendering.basic_sections.chat_session_info import ChatSessionInformationSection
+from agent_c.interfaces.input import AudioInput, TextInput, FileInput, ImageInput
+
 from agent_c.tools import Toolset, ToolChest
 from agent_c.util import MnemonicSlugs
 from agent_c.util.heygen_streaming_avatar_client import HeyGenStreamingClient
@@ -42,8 +39,6 @@ from agent_c_api.core.file_handler import RTFileHandler, FileMetadata
 from agent_c_api.core.voice.models import open_ai_voice_models, AvailableVoiceModel, heygen_avatar_voice_model, no_voice_model
 from agent_c_api.core.voice.voice_io_manager import VoiceIOManager
 
-from agent_c_tools.tools.think.prompt import ThinkSection
-from agent_c.models.events import  SystemMessageEvent
 
 if TYPE_CHECKING:
     from agent_c.chat import ChatSessionManager
@@ -59,7 +54,7 @@ DEFAULT_ENV_NAME = 'development'
 
 
 
-class RealtimeBridge(ClientEventHandler, UserNotifier, BlockLoader):
+class RealtimeBridge(ClientEventHandler, UserNotifier, AbstractBlockLoader):
 
     def __init__(self,
                  ui_session_manager: 'RealtimeSessionManager',
@@ -105,12 +100,6 @@ class RealtimeBridge(ClientEventHandler, UserNotifier, BlockLoader):
         self.audio_inputs: List[AudioInput] = []
 
         self.command_handler =  ChatCommandHandler()
-
-    def set_sections_for_agent(self):
-        if "ThinkTools" in self.chat_session.agent_config.tools:
-            self.agent_sections = [ThinkSection(), ChatSessionInformationSection(), MarkdownFormattingSection()]
-        else:
-            self.agent_sections = [ChatSessionInformationSection(), MarkdownFormattingSection()]
 
     @property
     def agent_config_loader(self) -> AgentConfigLoader:
@@ -334,8 +323,6 @@ class RealtimeBridge(ClientEventHandler, UserNotifier, BlockLoader):
             self.chat_session.agent_config.tools.append('BridgeTools')
         self.logger.debug(f"Resuming session with {self.chat_session.agent_config.tools}")
 
-        self.set_sections_for_agent()
-
         await self.tool_chest.instantiate_tools(self.chat_session.agent_config.tools)
         self.logger.info(f"RealtimeBridge resumed chat session {self.chat_session.session_id} with {len(self.chat_session.agent_config.tools)} tools")
         await self.send_chat_session()
@@ -416,10 +403,11 @@ class RealtimeBridge(ClientEventHandler, UserNotifier, BlockLoader):
         return equipped
 
     async def call_tool(self, tool_name: str, params: Dict[str, Any]) -> None:
-        context = await self._tool_context()
-        result = await self.tool_chest.call_tool_internal(tool_name, params, context)
-        if result is not None:
-            await self.send_system_message(f"Tool call result:\n\n```\n{result}\n```\n\n", severity="info")
+        # context = await self._tool_context()
+        # result = await self.tool_chest.call_tool_internal(tool_name, params, context)
+        # if result is not None:
+        #     await self.send_system_message(f"Tool call result:\n\n```\n{result}\n```\n\n", severity="info")
+        pass
 
     async def set_session_metadata(self, meta: Dict[str, Any]) -> None:
         """Set the metadata for the current chat session"""
@@ -542,7 +530,7 @@ class RealtimeBridge(ClientEventHandler, UserNotifier, BlockLoader):
         self.chat_session.messages = messages
         self.logger.info(f"RealtimeBridge {self.chat_session.session_id}: Session messages updated")
         await self.flush_session()
-        await self.send_event(HistoryEvent(messages=self.chat_session.messages, session_id=self.chat_session.session_id))
+
 
     async def set_agent(self, agent_key: str) -> None:
         """Set the agent for the current session"""
@@ -654,9 +642,6 @@ class RealtimeBridge(ClientEventHandler, UserNotifier, BlockLoader):
         """Default handler for runtime events, forward to client"""
         await self.send_event(event)
 
-    @handle_runtime_event.register
-    async def _(self, event: HistoryEvent):
-        pass
 
     @property
     def avatar_think_message(self) -> str:
@@ -901,22 +886,22 @@ class RealtimeBridge(ClientEventHandler, UserNotifier, BlockLoader):
             await self.refresh_current_agent_config()
             await self.refresh_user_info()
 
-            agent_runtime = self.runtime_cache.runtime_for_agent(self.chat_session.agent_config)
+            agent_runtime = self.chat_user.runtime_cache.runtime_for_agent(self.chat_session.agent_config)
             inputs = await self._build_interaction_inputs('preview_system_prompt', [])
 
             context = InteractionContext(
                 inputs=inputs,
                 chat_session=self.chat_session,
                 chat_user=self.chat_user,
-                tool_provider=self.tool_chest,
+                tool_providers={ "agent_c": self.tool_chest },
                 client_wants_cancel=self.client_wants_cancel,
-                streaming_callback=self.runtime_callback,
+                runtime_callback=self.runtime_callback,
                 agent_runtime=agent_runtime,
                 block_loader=self,
                 notifier=self,
-                sections=self.agent_sections,
-                env_loader=self.chat_user
-            )
+                env_loader=self.chat_user)
+
+            await context.run_interaction()
 
             sys_prompt = await agent_runtime.preview_system_prompt(context)
         except Exception as e:
@@ -961,11 +946,10 @@ class RealtimeBridge(ClientEventHandler, UserNotifier, BlockLoader):
             tool_providers={'agent_c': self.tool_chest},
             inputs=inputs,
             client_wants_cancel=self.client_wants_cancel,
-            streaming_callback=on_event if on_event is not None else self.runtime_callback,
+            runtime_callback=on_event if on_event is not None else self.runtime_callback,
             agent_runtime=agent_runtime,
             block_loader=self,
-            notifier=self,
-            sections=self.agent_sections
+            notifier=self
         )
 
     async def interact(self, user_message: str, file_ids: Optional[List[str]] = None, on_event: Optional[callable] = None) -> None:
@@ -995,7 +979,7 @@ class RealtimeBridge(ClientEventHandler, UserNotifier, BlockLoader):
             await self.send_to_all_user_sessions(ChatSessionAddedEvent(chat_session=self.chat_session.as_index_entry()))
             await self.refresh_current_agent_config()
             await self.refresh_user_info()
-
+            context = await self._build_interaction_context(user_message, file_ids, on_event)
 
         except Exception as e:
             error_type = type(e).__name__
@@ -1006,7 +990,7 @@ class RealtimeBridge(ClientEventHandler, UserNotifier, BlockLoader):
             return
 
         try:
-            await agent_runtime.chat(context)
+            await context.agent_runtime.chat(context)
         except Exception as e:
             error_type = type(e).__name__
             error_traceback = traceback.format_exc()

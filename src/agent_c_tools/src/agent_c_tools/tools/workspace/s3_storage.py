@@ -9,7 +9,7 @@ from typing import Optional
 
 from aiobotocore.session import get_session
 from botocore.exceptions import NoCredentialsError, ClientError
-from agent_c.tools.base import BaseWorkspace, WorkspaceDataEntry
+from agent_c.tools.base_workspace import BaseWorkspace, WorkspaceDataEntry
 
 
 class S3StorageWorkspace(BaseWorkspace):

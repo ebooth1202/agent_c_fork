@@ -8,7 +8,7 @@ from selenium.webdriver.chrome.options import Options
 from agent_c_tools.tools.web.formatters import *
 from agent_c.tools import json_schema, Toolset
 from agent_c_tools.tools.workspace.tool import WorkspaceTools
-from agent_c.tools.base import BaseWorkspace
+from agent_c.tools.base_workspace import BaseWorkspace
 from agent_c_tools.tools.web.util.expires_header import expires_header_to_cache_seconds
 
 class WebTools(Toolset):

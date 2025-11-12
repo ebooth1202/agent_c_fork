@@ -1,6 +1,6 @@
 from copy import copy
 from datetime import datetime
-from pydantic import Field, computed_field, field_serializer, field_validator
+from pydantic import Field, computed_field, field_serializer, field_validator, ConfigDict
 from typing import Optional, Dict, Any, List, TYPE_CHECKING
 
 from agent_c.interfaces.chat_session import AbstractChatSession
@@ -47,11 +47,12 @@ class ChatSessionQueryResponse(BaseModel):
     offset: int = Field(0, description="The offset used in the query")
 
 
-class ChatSession(UpdatableModel, AbstractChatSession, SubsessionMixin):
+class ChatSession(UpdatableModel, SubsessionMixin):
     """
     Represents a session object with a unique identifier, metadata,
     and other attributes.
     """
+    model_config = ConfigDict(ignored_types=(type,))
     version: int = Field(1, description="Version of the chat session schema")
     session_id: str = Field(default_factory=lambda: MnemonicSlugs.generate_slug(2))
     token_count: int = Field(0, description="The number of tokens used in the session")

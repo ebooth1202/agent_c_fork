@@ -23,6 +23,7 @@ class MathTools(ToolSource):
     arithmetic to advanced calculus, statistics, and create visual graphs to help you understand
     mathematical concepts and results.
     """
+    name="math"
 
     # ------ Basic Math Tools ------
     

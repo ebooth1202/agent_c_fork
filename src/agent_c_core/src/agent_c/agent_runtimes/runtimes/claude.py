@@ -11,13 +11,14 @@ from anthropic import AsyncAnthropic, APITimeoutError, Anthropic, RateLimitError
 
 
 from agent_c.agent_runtimes.runtimes.base import BaseAgentRuntime
-from agent_c.models import ChatUser
+
 from agent_c.agent_runtimes.models.runtime_events.chat import AnthropicUserMessageEvent
 from agent_c.util.logging_utils import LoggingManager
 from agent_c.agent_runtimes.util.token_counter import TokenCounter
-from agent_c.interfaces.env_provider import EnvProvider
+from agent_c.interfaces.env_provider import AbstractEnvProvider
 
 if TYPE_CHECKING:
+    from agent_c.chat.models import ChatUser
     from agent_c.models.context.interaction_context import InteractionContext, InteractionInputs
 
 
@@ -32,7 +33,7 @@ class ThinkToolState(Enum):
     EMITTING = auto()   # Processing and emitting think tool content
 
 
-class ClaudeChatAgentRuntime(BaseAgentRuntime):
+class ClaudeAgentRuntime(BaseAgentRuntime):
     """
     Claude Chat Agent with optimized lazy JSON processing.
     
@@ -66,7 +67,7 @@ class ClaudeChatAgentRuntime(BaseAgentRuntime):
             return 0
 
 
-    def __init__(self, env_loader: EnvProvider, client,  **kwargs) -> None:
+    def __init__(self, env_loader: AbstractEnvProvider, client,  **kwargs) -> None:
         """
         Initialize ChatAgent object.
 
@@ -76,7 +77,7 @@ class ClaudeChatAgentRuntime(BaseAgentRuntime):
         max_tokens: int, optional
             The maximum number of tokens to generate in the response.
         """
-        kwargs['token_counter'] = kwargs.get('token_counter', ClaudeChatAgentRuntime.ClaudeTokenCounter())
+        kwargs['token_counter'] = kwargs.get('token_counter', ClaudeAgentRuntime.ClaudeTokenCounter())
         super().__init__(env_loader, vendor="anthropic", **kwargs)
         self.client: Union[AsyncAnthropic,AsyncAnthropicBedrock] = client
         self.supports_multimodal = True
@@ -555,10 +556,10 @@ class ClaudeChatAgentRuntime(BaseAgentRuntime):
         state['model_outputs'].append(state['current_agent_msg'])
         if len(content) > 0:
             # Use batching for regular text deltas for performance
-            await self._batch_text_delta(content, state, callback_opts)
+            await self._batch_text_delta(content, state, context)
 
 
-    async def _handle_tool_use_block(self, event, state, callback_opts):
+    async def _handle_tool_use_block(self, event, state, context):
         """Handle tool use block event."""
         tool_call = event.content_block.model_dump()
         if event.content_block.name == "think":
@@ -572,7 +573,7 @@ class ClaudeChatAgentRuntime(BaseAgentRuntime):
         await self._raise_tool_call_delta(self._get_all_tool_calls(state), context)
 
 
-    async def _handle_thinking_block(self, event, state, callback_opts):
+    async def _handle_thinking_block(self, event, state, context):
         """Handle thinking block event."""
         state['current_thought'] = copy.deepcopy(event.content_block.model_dump())
         state['model_outputs'].append(state['current_thought'])
@@ -626,12 +627,12 @@ class ClaudeChatAgentRuntime(BaseAgentRuntime):
                     tool_call['input'] = json.dumps(event.snapshot) if event.snapshot else '{}'
 
 
-    async def _handle_text_event(self, event, state, callback_opts):
+    async def _handle_text_event(self, event, state, context):
         """Handle text event."""
         if state['current_block_type'] == "text":
             state['current_agent_msg']['text'] = state['current_agent_msg']['text'] + event.text
             # Use batching for regular text deltas for performance
-            await self._batch_text_delta(event.text, state, callback_opts)
+            await self._batch_text_delta(event.text, state, context)
         elif state['current_block_type'] in ["thinking", "redacted_thinking"]:
             if state['current_block_type'] == "redacted_thinking":
                 state['current_thought']['data'] = state['current_thought']['data'] + event.data
@@ -658,7 +659,7 @@ class ClaudeChatAgentRuntime(BaseAgentRuntime):
             state['tool_calls_cache_dirty'] = False
         return state['cached_all_tool_calls']
 
-    async def _batch_text_delta(self, text: str, state, callback_opts, force_flush: bool = False):
+    async def _batch_text_delta(self, text: str, state, context, force_flush: bool = False):
         """Batch text deltas for performance, but preserve immediate streaming for think tool.
         
         CRITICAL: This is only used for regular text content. Think tool deltas are 
@@ -679,7 +680,7 @@ class ClaudeChatAgentRuntime(BaseAgentRuntime):
             state['text_delta_buffer'] = ""
             state['last_text_delta_time'] = current_time
 
-    async def _flush_text_delta_buffer(self, state, callback_opts):
+    async def _flush_text_delta_buffer(self, state, context):
         """Flush any remaining text in the buffer."""
         if state['text_delta_buffer']:
             await self._raise_text_delta(state['text_delta_buffer'], context)
@@ -687,14 +688,14 @@ class ClaudeChatAgentRuntime(BaseAgentRuntime):
             state['last_text_delta_time'] = time.time()
 
 
-    async def _finalize_tool_calls(self, state, context: 'InteractionContext', callback_opts: Dict[str, Any]):
+    async def _finalize_tool_calls(self, state, context: 'InteractionContext'):
         """Finalize tool calls after receiving a complete message."""
         # Check for cancellation before processing tool calls
         if context.client_wants_cancel.is_set():
             self.logger.info("Client requested cancellation during tool call processing.")
             
             # Clean up any unfulfilled tool calls from the assistant message
-            await self._cleanup_unfulfilled_tool_calls(state, context, callback_opts)
+            await self._cleanup_unfulfilled_tool_calls(state, context)
             
             # Set cancellation state
             state['complete'] = True
@@ -711,12 +712,8 @@ class ClaudeChatAgentRuntime(BaseAgentRuntime):
         context.chat_session.messages.extend(tool_response_messages)
 
         for msg in tool_response_messages:
-            await self._raise_tool_call_end(
-                state['collected_tool_calls'],
-                msg['content'],
-                vendor="anthropic",
-                context
-            )
+            await self._raise_tool_call_end(context, state['collected_tool_calls'],
+                                            msg['content'], vendor="claude",)
 
     async def _cleanup_unfulfilled_tool_calls(self, state, context: 'InteractionContext', callback_opts):
         """Clean up unfulfilled tool calls from message history when cancelled."""
@@ -879,16 +876,16 @@ class ClaudeChatAgentRuntime(BaseAgentRuntime):
         tools_calls = await context.call_tools(processed_tool_calls)
         return tools_calls
 
-class ClaudeBedrockChatAgent(ClaudeChatAgentRuntime):
+class ClaudeBedrockAgentRuntime(ClaudeAgentRuntime):
 
     @classmethod
-    def client(cls, chat_user: ChatUser) -> AsyncAnthropicBedrock:
-        base_url: str = chat_user.get_env("ANTHROPIC_BEDROCK_BASE_URL")
-        aws_secret_key: str = chat_user.get_env("AWS_SECRET_KEY")
-        aws_access_key: str = chat_user.get_env("AWS_ACCESS_KEY")
-        aws_region: str = chat_user.get_env("AWS_REGION")
-        aws_profile: str = chat_user.get_env("AWS_PROFILE")
-        aws_session_token: str = chat_user.get_env("AWS_SESSION_TOKEN")
+    def client(cls, env_provider: AbstractEnvProvider) -> AsyncAnthropicBedrock:
+        base_url: str = env_provider.get_env("ANTHROPIC_BEDROCK_BASE_URL")
+        aws_secret_key: str = env_provider.get_env("AWS_SECRET_KEY")
+        aws_access_key: str = env_provider.get_env("AWS_ACCESS_KEY")
+        aws_region: str = env_provider.get_env("AWS_REGION")
+        aws_profile: str = env_provider.get_env("AWS_PROFILE")
+        aws_session_token: str = env_provider.get_env("AWS_SESSION_TOKEN")
 
         return AsyncAnthropicBedrock(
             aws_secret_key=aws_secret_key,

@@ -1,7 +1,7 @@
 from openai import AsyncOpenAI
-from agent_c.agent_runtimes.runtimes.gpt import GPTChatAgentRuntime
+from agent_c.agent_runtimes.runtimes.gpt import GPTAgentRuntime
 
-class GeminiChatAgent(GPTChatAgentRuntime):
+class GeminiAgentRuntime(GPTAgentRuntime):
     @classmethod
     def client(cls, env_loader):
         return AsyncOpenAI(api_key=env_loader.get_env("GEMINI_API_KEY"),

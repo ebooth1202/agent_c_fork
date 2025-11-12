@@ -29,5 +29,3 @@ class AbstractJinjaLikeTemplate:
     @property
     def nonblock_expressions(self) -> set[str]:
         return set()
-
-StringOrTemplate = Union[str, AbstractJinjaLikeTemplate]

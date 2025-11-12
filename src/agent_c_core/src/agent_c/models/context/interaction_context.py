@@ -12,11 +12,10 @@ from agent_c.interfaces.render_variable_provider import RenderVariableProvider
 from agent_c.tools import ToolCollection, ToolCache
 from agent_c.prompt_rendering.prompt_section import PromptSection
 from agent_c.util.string import platform_timestamp
-from agent_c.interfaces.env_provider import EnvProvider
+from agent_c.interfaces.env_provider import AbstractEnvProvider
 from agent_c.util.nested_access import HasProxy
-
+from agent_c.interfaces.block_loader import AbstractBlockLoader
 if TYPE_CHECKING:
-    from agent_c.interfaces.block_loader_interface import BlockLoader
     from agent_c.config import ModelConfigurationLoader
     from agent_c.agent_runtimes.runtimes.base import BaseAgentRuntime
     from agent_c.tools.provider import ToolProvider
@@ -46,21 +45,19 @@ class InteractionContext(BaseContext, RenderVariableProvider):
                                                  description="An event that is set when the client wants to cancel the interaction. T"
                                                              "his is used to signal the agent to stop processing.")
 
-    streaming_callback: Callable[[BaseEvent], Awaitable[None]] = Field(
+    runtime_callback: Callable[[BaseEvent], Awaitable[None]] = Field(
         default=lambda event: None,
         description="A callback function that is called when a streaming event occurs. This is used to handle streaming events from the agent."
     )
-
-    sections: List[Union[str, 'PromptSection', 'JinjaLikeTemplate' ]] = Field(default_factory=list, description="The prompt sections used in the interaction.")
 
     parent_context: Optional['InteractionContext'] = Field(None, description="The parent context of this interaction. "
                                                                              "This is used to link interactions together in a hierarchy.")
 
     runtime_role: Optional[str] = Field("assistant", description="The role the runtime should used for events in the interaction. ")
 
-    block_loader: BlockLoader = Field(..., description="The block loader to use for loading instruction blocks.")
+    block_loader: AbstractBlockLoader = Field(..., description="The block loader to use for loading instruction blocks.")
     notifier: 'UserNotifier' = Field(..., description="The notifier to use for sending messages to the user.")
-    env_loader: 'EnvProvider' = Field(..., description="The environment provider to use for loading environment variables.")
+    env_loader: 'AbstractEnvProvider' = Field(..., description="The environment provider to use for loading environment variables.")
     tool_cache: 'ToolCache' = Field(..., description="The cache for tools to use for storing data.")
     agent_config_loader: 'AgentConfigLoader' = Field(..., description="The agent configuration loader to use for loading agent configurations.")
     model_config_loader: 'ModelConfigurationLoader' = Field(..., description="The model configuration loader to use for loading model configurations.")
@@ -73,13 +70,19 @@ class InteractionContext(BaseContext, RenderVariableProvider):
     _has_proxy: Optional[HasProxy] = None
     _has_tool_proxy: Optional[HasProxy] = None
 
-    def populate_render_variables(self, data: Dict[str, Any]):
+    def populate_render_variables(self, context: 'InteractionContext', data: Dict[str, Any]):
         session_name = self.chat_session.session_name or "ALERT! This session has no name!  Use `bridge_set_session_name` to set a name once you know the topic of the session."
         data['chat_session_info'] = f"- Session ID: {self.chat_session.session_id}\n- Session Name: {session_name}\n"
         groups: str = ", ".join(self.chat_user.groups) if self.context.chat_user.groups else "None"
         data['chat_session_user_info'] =f"- User Name: {self.chat_user.user_name}\n- Name: {self.chat_user.first_name} {self.context.chat_user.last_name}\n- Email: {self.context.chat_user.email}\n- Groups: {groups}\n"
         for source in self.tool_collection.tool_source_instances:
             source.populate_render_variables(data)
+
+    async def run_interaction(self) -> None:
+        """
+        Runs the interaction by invoking the agent runtime's run_interaction method.
+        """
+        await self.agent_runtime.chat(self)
 
 
     @property

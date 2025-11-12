@@ -6,7 +6,7 @@ from pydantic import Field, field_validator, model_validator, field_serializer
 
 from agent_c.models.base import BaseModel
 from agent_c.util import to_snake_case
-from agent_c.util.string import JinjaLikeTemplate
+from agent_c.prompt_rendering.jinjalike_template import JinjaLikeTemplate
 
 if TYPE_CHECKING:
     from agent_c.models.context.interaction_context import InteractionContext

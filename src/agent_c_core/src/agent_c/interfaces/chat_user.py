@@ -1,13 +1,29 @@
 from collections.abc import Mapping
-from typing import Optional, List, Any, Union, Dict
+from typing import Optional, List, Any, Dict, TYPE_CHECKING
 
 from agent_c.interfaces.env_provider import AbstractEnvProvider
 from agent_c.interfaces.metadata_provider import MetadataProvider
-from agent_c.interfaces.tool_provider import AbstractToolProvider
+
+if TYPE_CHECKING:
+    from agent_c.interfaces.tool_provider import AbstractToolProvider
+    from agent_c.interfaces.agent_runtime import AbstractAgentRuntime
 
 
 class AbstractChatUser(MetadataProvider, AbstractEnvProvider):
     """Abstract base class for chat user information."""
+    @property
+    def runtime_cache(self) -> Dict[str, 'AbstractAgentRuntime']:
+        """Get the runtime cache for this user."""
+        if not hasattr(self, '_runtime_cache'):
+            self._runtime_cache = {}
+
+        return self._runtime_cache
+
+    @runtime_cache.setter
+    def runtime_cache(self, value: Dict[str, Any]) -> None:
+        """Set the runtime cache for this user."""
+        self._runtime_cache = value
+
     @property
     def user_id(self) -> str:
         """Get the user ID."""
@@ -104,7 +120,7 @@ class AbstractChatUser(MetadataProvider, AbstractEnvProvider):
         self._groups = value
 
     @property
-    def tool_providers(self) -> Mapping[str, AbstractToolProvider]:
+    def tool_providers(self) -> Mapping[str, 'AbstractToolProvider']:
         """Get the tool providers available to this user."""
         if not hasattr(self, '_tool_providers'):
             self._tool_providers = {}
@@ -112,7 +128,7 @@ class AbstractChatUser(MetadataProvider, AbstractEnvProvider):
         return self._tool_providers
 
     @tool_providers.setter
-    def tool_providers(self, value: Mapping[str, AbstractToolProvider]) -> None:
+    def tool_providers(self, value: Mapping[str, 'AbstractToolProvider']) -> None:
         """Set the tool providers available to this user."""
         self._tool_providers = value
 
@@ -151,13 +167,3 @@ class AbstractChatUser(MetadataProvider, AbstractEnvProvider):
     @property
     def is_new_user(self) -> bool:
         return False
-
-
-
-ChatUserOrUserID = Union[AbstractChatUser, str]
-
-def ensure_user_id(chat_user: ChatUserOrUserID) -> str:
-    """Get the user ID from a ChatUserOrUserID."""
-    if hasattr(chat_user, 'user_id'):
-        return chat_user.user_id
-    return chat_user
