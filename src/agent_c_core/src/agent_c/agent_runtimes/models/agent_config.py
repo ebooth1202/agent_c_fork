@@ -34,8 +34,6 @@ class AgentConfigurationBase(PersistedModel):
         """Generate a short name by lowercasing and replacing spaces with underscores"""
         return self.name.split(",", 1)[0]
 
-
-
     def filter_allowed_tools(self, tools: List['CallableTool']) -> List['CallableTool']:
         """
         Filter tools based on name patterns.
@@ -99,6 +97,7 @@ class AgentConfigurationV2(AgentConfigurationBase, RenderVariableProvider):
     template: JinjaLikeTemplate = Field("{{blocks/agent_master}}", description="The prompt template defining how to structure the prompt for the agent.")
     uid: Optional[str] = Field(None, description="Unique identifier for the configuration in slug form")
     category: List[str] = Field(default_factory=list, description="A list of categories this agent belongs to from most to least general" )
+    #tool_names: List[str] = Field(default_factory=list,  description="List of enabled tool names the agent can use")
 
     @field_serializer('template', 'persona')
     def serialize_template(self, template: JinjaLikeTemplate) -> Optional[str]:
