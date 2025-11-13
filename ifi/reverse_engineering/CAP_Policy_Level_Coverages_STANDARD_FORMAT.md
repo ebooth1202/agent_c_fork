@@ -705,6 +705,24 @@ Users can optionally select Extended Non-Owned Liability (ENO) from a dropdown c
 
 Validation enforces that the Number of Employees field cannot be blank when Non-Ownership Liability is checked, displaying error message **"Missing Number of Employees"** if users attempt to save without entering this required value.
 
+#### 2.436 Symbol Auto-Assignment Effect
+
+**Covered Auto Symbol Impact**: When users select Non-Ownership Liability coverage, the system automatically assigns Liability Symbol 9 to all vehicles on the policy and disables Symbol 9 from manual edit on the Symbols page. This auto-assignment ensures proper coverage designation for non-owned vehicles under the policy.
+
+**Symbol Management**: The Symbol 9 checkbox becomes disabled (grayed out) and cannot be manually changed while Non-Ownership Liability coverage is active. If users uncheck Non-Ownership Liability coverage, Symbol 9 is automatically removed and becomes available for manual selection again.
+
+**User Action**: No user action is required on the Symbols page - the symbol assignment and disablement occur automatically when this coverage is saved. Users should be aware that Symbol 9 will appear checked and disabled when viewing the Symbols page.
+
+**Source Code Details**
+
+**Primary Location:** ctl_CAP_Symbols.ascx.vb Lines 157-162 (SetSymbolDefaults method - Symbol 9 auto-assignment logic)
+
+**Secondary Location:** ctl_CAP_Symbols.ascx.vb Lines 213-223 (SaveFormToStateQuote method - Symbol 9 save with HasNonOwnershipLiability check)
+
+---
+
+**Of Note**: This coverage does not require users to navigate to the Vehicles page to enter additional data. The Symbol 9 assignment is automatic and managed by the system. Users may view the Symbols page to see the automatic assignment but no manual symbol selection is needed for this coverage.
+
 #### 2.44 Progressive Disclosure - Level 2B: Hired/Borrowed Liability
 
 **Field Specifications:**
@@ -717,6 +735,24 @@ Validation enforces that the Number of Employees field cannot be blank when Non-
 When users check the Hired/Borrowed Liability checkbox (Level 2), the system displays a data row containing the Hired Car Physical Damage checkbox through progressive disclosure.
 
 If users uncheck the Hired/Borrowed Liability checkbox, the system hides the data row and clears all Hired Car Physical Damage related properties including the checkbox state and deductible selections.
+
+#### 2.446 Symbol Auto-Assignment Effect
+
+**Covered Auto Symbol Impact**: When users select Hired/Borrowed Liability coverage, the system automatically assigns Liability Symbol 8 to all vehicles on the policy and disables Symbol 8 from manual edit on the Symbols page. This auto-assignment ensures proper coverage designation for hired or borrowed vehicles under the policy.
+
+**Symbol Management**: The Symbol 8 checkbox becomes disabled (grayed out) and cannot be manually changed while Hired/Borrowed Liability coverage is active. If users uncheck Hired/Borrowed Liability coverage (or if the parent Hired/Borrowed/Non-Owned coverage is unchecked), Symbol 8 is automatically removed and becomes available for manual selection again.
+
+**User Action**: No user action is required on the Symbols page - the symbol assignment and disablement occur automatically when this coverage is saved. Users should be aware that Symbol 8 will appear checked and disabled when viewing the Symbols page.
+
+**Source Code Details**
+
+**Primary Location:** ctl_CAP_Symbols.ascx.vb Lines 155-156 (SetSymbolDefaults method - Symbol 8 auto-assignment logic)
+
+**Secondary Location:** ctl_CAP_Symbols.ascx.vb Lines 206-212 (SaveFormToStateQuote method - Symbol 8 save with HasHiredBorrowedLiability check)
+
+---
+
+**Of Note**: This coverage does not require users to navigate to the Vehicles page to enter additional data. The Symbol 8 assignment is automatic and managed by the system. Users may view the Symbols page to see the automatic assignment but no manual symbol selection is needed for this coverage.
 
 #### 2.45 Progressive Disclosure - Level 3: Hired Car Physical Damage
 
@@ -739,7 +775,25 @@ Users must select a Collision deductible from available options based on version
 
 If users uncheck the Hired Car Physical Damage checkbox, the system hides the deductible dropdowns and clears the deductible properties while resetting dropdowns to default values.
 
-#### 2.46 Complete Option Sets
+#### 2.456 Symbol Auto-Assignment Effects
+
+**Covered Auto Symbol Impact**: When users select Hired Car Physical Damage coverage, the system automatically assigns both Comprehensive Symbol 8 and Collision Symbol 8 to all vehicles on the policy and disables both Symbol 8 checkboxes from manual edit on the Symbols page. These auto-assignments ensure proper coverage designation for physical damage coverage on hired vehicles under the policy.
+
+**Symbol Management**: Both the Comprehensive Symbol 8 and Collision Symbol 8 checkboxes become disabled (grayed out) and cannot be manually changed while Hired Car Physical Damage coverage is active. If users uncheck Hired Car Physical Damage coverage (or if either parent coverage: Hired/Borrowed Liability or Hired/Borrowed/Non-Owned is unchecked), both Symbol 8 assignments are automatically removed and become available for manual selection again.
+
+**User Action**: No user action is required on the Symbols page - the symbol assignments and disablement occur automatically when this coverage is saved. Users should be aware that both Comprehensive Symbol 8 and Collision Symbol 8 will appear checked and disabled when viewing the Symbols page.
+
+**Source Code Details**
+
+**Primary Location:** ctl_CAP_Symbols.ascx.vb Lines 184-188 (SetSymbolDefaults method - Comprehensive Symbol 8 logic), Lines 198-202 (Collision Symbol 8 logic)
+
+**Secondary Location:** ctl_CAP_Symbols.ascx.vb Lines 251-256 (SaveFormToStateQuote method - Comprehensive Symbol 8 save), Lines 268-270 (Collision Symbol 8 save)
+
+---
+
+**Of Note**: This coverage does not require users to navigate to the Vehicles page to enter additional data. The Comprehensive Symbol 8 and Collision Symbol 8 assignments are automatic and managed by the system. Users may view the Symbols page to see the automatic assignments but no manual symbol selection is needed for this coverage.
+
+#### 2.457 Complete Option Sets
 
 **Extended Non-Owned Liability (ENO) Options:**
 - **"N/A"** (Value: 0)
@@ -756,11 +810,11 @@ If users uncheck the Hired Car Physical Damage checkbox, the system hides the de
 - **"500"** (Value: 8) - Default selection
 - **"1,000"** (Value: 9)
 
-#### 2.47 Data Storage
+#### 2.458 Data Storage
 
 When the Hired / Borrowed / Non-Owned parent checkbox is checked, the system stores `True` in the `HasHiredBorrowedNonOwned` property. When Non-Ownership Liability is checked, the system stores `True` in `HasNonOwnershipLiability` along with the number of employees in `NonOwnershipLiabilityNumberOfEmployees` and ENO selection in `NonOwnership_ENO_RatingTypeId`. When Hired/Borrowed Liability is checked, the system stores `True` in `HasHiredBorrowedLiability`. When Hired Car Physical Damage is checked, the system stores `True` in `HasHiredCarPhysicalDamage` along with deductible selections in `ComprehensiveDeductibleId` and `CollisionDeductibleId`. When the parent checkbox is unchecked, all child properties are cleared.
 
-#### 2.48 UI Alert Messages
+#### 2.459 UI Alert Messages
 
 **Alert 1: Missing Number of Employees Validation**
 - **Location:** Policy Level Coverages page, Number of Employees text input field
@@ -769,7 +823,7 @@ When the Hired / Borrowed / Non-Owned parent checkbox is checked, the system sto
 
 No specific alerts for checkbox selections - progressive disclosure operates through client-side JavaScript without confirmation dialogs.
 
-#### 2.49 Informational Guidance
+#### 2.4510 Informational Guidance
 
 **Guidance 1: Illinois UM/UIM Coverage Info**
 - **Display Trigger:** Hired / Borrowed / Non-Owned checkbox checked AND quote includes Illinois state AND multistate capable effective date
@@ -783,7 +837,7 @@ No specific alerts for checkbox selections - progressive disclosure operates thr
 - **Purpose:** Inform users that Symbol 1 (Any Auto) coverage requires Hired/Non-Owned Liability selection
 - **Source:** ctl_CAP_Coverages.ascx
 
-#### 2.410 Source Code Details
+#### 2.4511 Source Code Details
 
 **Primary Location:** ctl_CAP_Coverages.ascx.vb Lines 73, 138 (parent JavaScript event binding), Lines 75-76 (Non-Ownership JavaScript event), Lines 77-78 (Hired/Borrowed JavaScript event), Lines 79-80 (Hired Car Physical Damage JavaScript event), Lines 377-381 (Illinois info row logic), Lines 479-490 (Non-Ownership save logic), Lines 491-507 (Hired/Borrowed and Hired Car Physical Damage save logic), Lines 563-568 (Number of Employees validation), Lines 906-919 (Non-Ownership populate logic), Lines 920-961 (Hired/Borrowed and Hired Car Physical Damage populate logic), Lines 795-812 (Collision deductible loading with CompCollDeductibleHelper)
 
@@ -1042,6 +1096,12 @@ The analysis focused on extracting complete business requirements including vers
 - DiamondStaticData.xml configuration file for dropdown option loading with version attributes and state filtering
 - Client-side JavaScript integration through Cap namespace functions for progressive disclosure and validation
 - CompCollDeductibleHelper for dynamic deductible option removal based on quote characteristics
+
+**Application Page Integration**: Analysis of ctl_AppSection_CAP.ascx.vb (84 lines) confirms that CAP Policy Level Coverage selections do not trigger Application page Named Individual sections or data entry requirements. This contrasts with WCP (Workers' Compensation) which requires Named Individual data entry for certain endorsements. Additional Interests for CAP are managed exclusively at the vehicle level through the Additional Interest list control (ctlVehicleAdditionalInterestList) and are not tied to or triggered by Policy Level Coverage flags. The Application page for CAP is generic across all quotes and does not display conditional sections based on coverage selections.
+
+**Symbols Page Integration**: CAP Policy Level Coverage selections have significant integration with the Symbols page (ctl_CAP_Symbols.ascx.vb, 342 lines). Coverage selections for Non-Ownership Liability, Hired/Borrowed Liability, and Hired Car Physical Damage automatically assign and disable specific liability and physical damage symbols (Symbols 8 and 9). These symbol auto-assignments occur automatically when coverages are saved - no user action is required on the Symbols page. The symbol assignments and disablement are managed by the system to ensure proper coverage designation. Users may view the Symbols page to see the automatic assignments but cannot manually override Symbol 8 or Symbol 9 while the associated coverages are active. This cross-page integration is documented in the Symbol Auto-Assignment Effect subsections (2.436, 2.446, 2.456) for each applicable coverage.
+
+**Vehicle Page Integration**: CAP Policy Level Coverage selections do not require users to navigate to the Vehicles page to enter additional data or perform additional actions. Symbol assignments occur automatically as documented above. Additional Interests (when needed) are managed at the vehicle level through separate controls and are not triggered by Policy Level Coverage selections. Users complete all required Policy Level Coverage data entry on the Policy Level Coverages page itself, with automatic downstream effects handled by the system (symbol assignments, validation, rating).
 
 **Not Independently Verified:**
 - External rating engine API specifications (noted where integration points identified)

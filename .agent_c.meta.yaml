@@ -3941,3 +3941,76 @@ agents:
     - real_time_avatar_communication
     status: ready_for_use
 current_plan: ifm/cgl_policy_coverages_orchestration
+learning_progress:
+  guide_list:
+  - ultimate_learning_guide.md
+  - agent_c_master_guide.md
+  - creating_html_documentation_guide.md
+  - issue_creation_guide.md
+  guides_created: 4
+  last_guide_updated: ultimate_learning_guide.md
+  last_update_timestamp: '2024-11-12T15:45:00-05:00'
+  recent_updates:
+  - '2024-11-12: Added comprehensive YAML/persona structural guidance'
+  - '2024-11-12: Added ReverseEngineeringTools documentation'
+  - '2024-11-12: Added WorkspaceKnowledgeTools documentation'
+  - '2024-11-12: Added WorkspaceSequentialThinkingTools documentation'
+  - '2024-11-12: Restructured guide into 4 major sections'
+  sections_in_ultimate_guide:
+  - Concepts & Fundamentals
+  - Agent Setup (with YAML structure & persona blueprints)
+  - Tools (Workspace, Code Analysis, Collaboration)
+  - Techniques
+  tool_coverage:
+    coverage_percentage: 28.26
+    covered_tools_list:
+    - AceProtoTools (ace_proto)
+    - ReverseEngineeringTools (reverse_engineering)
+    - WorkspaceTools (workspace)
+    - WorkspaceKnowledgeTools (workspace_knowledge)
+    - WorkspacePlanningTools (workspace_planning)
+    - WorkspaceSequentialThinkingTools (workspace_sequential_thinking)
+    - AgentCloneTools (agent_clone)
+    - AgentTeamTools (agent_team)
+    - ThinkTools (think)
+    - DataVisualizationTools (data_visualization)
+    - ExcelTools (excel)
+    - workspace_tree (part of WorkspaceTools)
+    - MermaidChartTools (partial coverage)
+    not_covered_tools_list:
+    - linked_in
+    - plsql_reverse_engineering
+    - web_search
+    - dataframe
+    - json_explorer
+    - memory
+    - sars
+    - mariadb
+    - agent_assist
+    - office_to_markdown
+    - xml_explorer
+    - web
+    - bridge
+    - health
+    - rss
+    - browser_playwright
+    - toolbelt
+    - youtube
+    - database_query
+    - css_explorer
+    - microsoft_stream
+    - math
+    - insurance_demo
+    - user_preferences
+    - dynamics_crm
+    - tool_debugger
+    - dall_e
+    - salesforce
+    - user_bio
+    - weather
+    - random_number
+    - markdown_to_html_report
+    - gmail
+    tools_covered: 13
+    tools_not_covered: 33
+    total_tools_available: 46
