@@ -27,7 +27,9 @@ class ToolDefinition(AbstractToolDefinition):
                  block: Optional[str] = None, user_description: Optional[str] = None, provider: str = "agent_c",
                  description: Optional[str] = None, title: Optional[str] = None, icons: Optional[List['Icon']] = None,
                  meta: Optional[Dict[str, Any]] = None, structured_output: Optional[bool] = None,
-                 annotations: Optional['ToolAnnotations'] = None, register: bool = True):
+                 annotations: Optional['ToolAnnotations'] = None, register: bool = True,
+                 is_async: Optional[bool] = None, requires_context: Optional[bool] = None,
+                 requires_tool_call_id: Optional[bool] = None):
         if name is not None:
             self.name = name
         if func is not None:
@@ -44,6 +46,12 @@ class ToolDefinition(AbstractToolDefinition):
             self.provider = provider
         if description is not None:
             self.description = description
+        if is_async is not None:
+            self.is_async = is_async
+        if requires_context is not None:
+            self.requires_context = requires_context
+        if requires_tool_call_id is not None:
+            self.requires_tool_call_id = requires_tool_call_id
         self.title = title
         self.icons = icons
         self.meta = meta

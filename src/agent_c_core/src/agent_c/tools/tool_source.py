@@ -1,8 +1,10 @@
 from textwrap import dedent
 from typing import Optional, Dict, Any, List, TYPE_CHECKING, Mapping
 
+from agent_c.interfaces import UserOrUserID
 from agent_c.interfaces.interaction_context import AbstractInteractionContext
 from agent_c.interfaces.tool_def import AbstractToolDefinition
+from agent_c.util.registries.callable_tool import CallableToolRegistry
 from agent_c.util.registries.tool_source import ToolSourceRegistry
 from agent_c.util.string import to_snake_case
 from agent_c.interfaces.tool_source import AbstractToolSource
@@ -13,16 +15,19 @@ class ToolSource(AbstractToolSource):
     """
     Interface for a source of tools that can be called by an agent.
     """
-    name: str
-    def __init__(self, name: Optional[str] = None, env_provider: Optional[AbstractEnvProvider] = None):
-        if self.name is None:
-            self.name = name
+    def __init__(self, name: Optional[str] = None,
+                 env_provider: Optional[AbstractEnvProvider] = None,
+                 agent_instructions: Optional[str] = None,
+                 user_instructions: Optional[str] = None,
+                 provider: Optional[str] = None,
+                 register: bool = False,
+                 tool_class_name: Optional[str] = None,
+                 **kwargs):
+        self.name = name
         if self.name is None:
             self.name = to_snake_case(self.__class__.__name__, remove_suffixes=["tools", "toolset", "source", "tool"])
 
-        if self.env_provider is None:
-            self.env_provider = env_provider
-
+        self.env_provider = env_provider
         if self.env_provider is None:
             try:
                 from agent_c.util.os_env_provider import OSEnvProvider
@@ -30,11 +35,19 @@ class ToolSource(AbstractToolSource):
             except ImportError:
                 pass
 
+        self.provider = provider
+        self.agent_instructions = agent_instructions
         if self.agent_instructions is None:
             self.agent_instructions = f"blocks/tools/{self.provider}/{self.name}_agent_instructions"
 
+        self.user_instructions = user_instructions
         if self.user_instructions is None:
             self.user_instructions = dedent(self.__class__.__doc__ or "")
+
+        if register:
+            tool_class_name = tool_class_name or self.__class__.__name__
+            ToolSourceRegistry.register(self.__class__, tool_class_name=tool_class_name)
+
 
     def populate_render_variables(self, context: 'AbstractInteractionContext', data: Mapping[str, Any]):
         """

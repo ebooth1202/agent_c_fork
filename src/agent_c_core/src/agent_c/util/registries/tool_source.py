@@ -33,10 +33,11 @@ class ToolSourceRegistry:
         return sources
 
     @classmethod
-    def register(cls, tool_class: Type[AbstractToolSource], force_register: bool = False) -> None:
-        if not tool_class.__name__ in cls._classname_registry or force_register:
+    def register(cls, tool_class: Type[AbstractToolSource], force_register: bool = False, tool_class_name: Optional[str] = None) -> None:
+        tool_class_name = tool_class_name or tool_class.__name__
+        if not tool_class_name in cls._classname_registry or force_register:
             cls._name_registry[tool_class.name] = tool_class
-            cls._classname_registry[tool_class.__name__] = tool_class
+            cls._classname_registry[tool_class_name] = tool_class
 
     @classmethod
     def name_registry(cls) -> Dict[str, Type[AbstractToolSource]]:
