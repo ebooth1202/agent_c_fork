@@ -100,9 +100,14 @@ class ToolDescriptor(ToolDefinition):
                  skip_params: Optional[List[str]]=None, name_prefix: Optional[str]=None, name_sep: Optional[str]=None,
                  use_prefix: Optional[bool]=None, provider: Optional[str] = None, name: Optional[str] = None,
                  register: bool = True, params: Optional[Dict[str, Any]] = None, description: Optional[str] = None,
+                 title: Optional[str] = None, icons: Optional[List['Icon']] = None,
+                 meta: Optional[Dict[str, Any]] = None, structured_output: Optional[bool] = None,
+                 annotations: Optional['ToolAnnotations'] = None,
                  force_schema: Optional[Dict[str, Any]] = None
                  ):
-        super().__init__(user_description=user_description, block=block, provider=provider, register=False)
+        super().__init__(user_description=user_description, block=block, provider=provider, register=False,
+                         title=title, icons=icons, meta=meta,
+                         structured_output=structured_output, annotations=annotations)
         self.func = func
         self._user_description = user_description
         self.block = block
@@ -113,7 +118,6 @@ class ToolDescriptor(ToolDefinition):
         self._forced_params = params
         self._forced_description = description
         self._forced_schema = force_schema
-
 
         # Detect if we're decorating a bound method (from an instance)
         self._is_bound_method = inspect.ismethod(func)

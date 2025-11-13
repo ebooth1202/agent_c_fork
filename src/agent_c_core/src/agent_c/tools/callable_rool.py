@@ -13,7 +13,7 @@ from agent_c.interfaces.callable_tool import AbstractCallableTool
 
 
 class CallableTool(AbstractCallableTool):
-    async def __call__(self, tool_call_id: str, context: AbstractInteractionContext = None,  tool_request: Optional[Dict[str, Any]] = None, *args, **kwargs) -> ToolCallResult:
+    async def __call__(self, tool_call_id: Optional[str] = None, context: Optional[Any] = None,  tool_request: Optional[Dict[str, Any]] = None, *args, **kwargs) -> ToolCallResult:
         """
         Call the tool function, handling both async and sync methods.
 
@@ -22,6 +22,9 @@ class CallableTool(AbstractCallableTool):
         """
         if self.definition.requires_context and not context:
             raise ValueError(f"Tool '{self.definition.name}' requires context but none was provided.")
+
+        if self.definition.requires_tool_call_id and not tool_call_id:
+            raise ValueError(f"Tool '{self.definition.name}' requires tool_call_id but none was provided.")
 
         if self.definition.requires_context:
             kwargs['context'] = context
@@ -45,7 +48,7 @@ class CallableTool(AbstractCallableTool):
         except Exception as e:
             return ToolCallResult(tool_call_id=tool_call_id, tool_request=tool_request, content=f"This call resulted in an unhandled exception {e.__class__.__name__}: {e}", exception=e)
 
-    def call_sync(self, tool_call_id: str, context: AbstractInteractionContext = None, tool_request: Optional[Dict[str, Any]] = None, *args, **kwargs) -> ToolCallResult:
+    def call_sync(self, tool_call_id: Optional[str] = None, context: Optional[Any] = None,  tool_request: Optional[Dict[str, Any]] = None, *args, **kwargs) -> ToolCallResult:
         """
         Call the tool function.  Async functions will rasise an error.
 
@@ -53,8 +56,14 @@ class CallableTool(AbstractCallableTool):
         if self.definition.requires_context and not context:
             raise ValueError(f"Tool '{self.definition.name}' requires context but none was provided.")
 
+        if self.definition.requires_context:
+            kwargs['context'] = context
+
         if self.definition.requires_tool_call_id:
             kwargs['tool_call_id'] = tool_call_id
+
+        if tool_request is not None:
+            kwargs['tool_request'] = tool_request
 
         if self.definition.is_async:
             raise RuntimeError(f"Tool '{self.definition.name}' is asynchronous and cannot be called synchronously.")
@@ -66,7 +75,7 @@ class CallableTool(AbstractCallableTool):
                 return ToolCallResult(tool_call_id=tool_call_id, tool_request=tool_request, content=f"This call resulted in an unhandled exception {e.__class__.__name__}: {e}", exception=e)
 
 
-    def call_as_task(self, tool_call_id: str, context: AbstractInteractionContext = None,  tool_request: Optional[Dict[str, Any]] = None, *args, **kwargs) -> "asyncio.Task":
+    def call_as_task(self, tool_call_id: Optional[str] = None, context: Optional[Any] = None,  tool_request: Optional[Dict[str, Any]] = None, *args, **kwargs) -> "asyncio.Task":
         """
         Call the tool function as an asyncio Task.
 
@@ -75,11 +84,72 @@ class CallableTool(AbstractCallableTool):
         if self.definition.requires_context and not context:
             raise ValueError(f"Tool '{self.definition.name}' requires context but none was provided.")
 
+        if self.definition.requires_context:
+            kwargs['context'] = context
+
+        if self.definition.requires_tool_call_id and not tool_call_id:
+            raise ValueError(f"Tool '{self.definition.name}' requires tool_call_id but none was provided.")
+
         if self.definition.requires_tool_call_id:
             kwargs['tool_call_id'] = tool_call_id
 
-        return asyncio.create_task(self.__call__(tool_call_id, context, tool_request, *args, **kwargs))
+        if tool_request is not None:
+            kwargs['tool_request'] = tool_request
+
+        return asyncio.create_task(self.__call__(*args, **kwargs))
 
     def register(self):
         CallableToolRegistry.register(self)
 
+    def register_with_fast_mcp(self, mcp: 'FastMCP') -> None:
+        """
+        Register this callable tool with FastMCP.
+
+        Note: Tools that require Agent C-specific parameters (context, tool_call_id)
+        will have those parameters set to None when called through MCP.
+        """
+        # If the tool requires Agent C-specific features, create an adapter
+        if self.definition.requires_context or self.definition.requires_tool_call_id:
+            # Create a wrapper that provides None for Agent C-specific params
+            if self.definition.is_async:
+                async def mcp_adapter(*args, **kwargs):
+                    result = await self(
+                        tool_call_id=None,
+                        context=None,
+                        tool_request=None,
+                        *args,
+                        **kwargs
+                    )
+                    # MCP expects the raw result, not wrapped in ToolCallResult
+                    if result.exception:
+                        raise result.exception
+                    return result.content
+            else:
+                def mcp_adapter(*args, **kwargs):
+                    result = self.call_sync(
+                        tool_call_id=None,
+                        context=None,
+                        tool_request=None,
+                        *args,
+                        **kwargs
+                    )
+                    if result.exception:
+                        raise result.exception
+                    return result.content
+
+            fn_to_register = mcp_adapter
+        else:
+            # Tool doesn't need Agent C params, register the raw function
+            fn_to_register = self.func
+
+        # Register with FastMCP using the metadata from your definition
+        mcp.add_tool(
+            fn=fn_to_register,
+            name=self.definition.name,
+            title=self.definition.title,
+            description=self.definition.description,
+            annotations=self.definition.annotations,
+            icons=self.definition.icons,
+            meta=self.definition.meta,
+            structured_output=self.definition.structured_output,
+        )
