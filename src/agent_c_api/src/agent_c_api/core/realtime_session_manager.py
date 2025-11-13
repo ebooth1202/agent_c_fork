@@ -1,38 +1,32 @@
-import os
 import asyncio
-import json
 import threading
 from pathlib import Path
 
-from typing import Dict, Optional, List, Any, Union, TYPE_CHECKING
+from typing import Dict, Optional, List, Union, TYPE_CHECKING
 
+from agent_c.agent_runtimes import RuntimeFactory
 from agent_c.chat.models.user import ChatUser
 from agent_c.agent_runtimes.models.runtime_events import SystemMessageEvent
-from agent_c.tools import ToolCache, ToolChest
+from agent_c.interfaces.runtime_factory import RuntimeFactoryUserAdapter
 from agent_c_api.api.rt.models.control_events import ErrorEvent, WorkspaceAddedEvent
 from agent_c_api.core.realtime_bridge import RealtimeBridge
 from agent_c.util.logging_utils import LoggingManager
 from agent_c_api.models.realtime_session import RealtimeSession
-from agent_c_tools.tools.workspace import LocalStorageWorkspace, S3StorageWorkspace
-from agent_c.tools.base_workspace import BaseWorkspace, WorkspaceDataEntry
-from agent_c.agent_runtimes.models.user_runtime_cache_entry import UserRuntimeCacheEntry
 from agent_c.config import locate_config_path
-from agent_c_tools.tools.workspace.local_project import LocalProjectWorkspace
+
 
 if TYPE_CHECKING:
+    from agent_c.tools.base_workspace import WorkspaceDataEntry
     from agent_c.chat.session_manager import ChatSessionManager
     from agent_c.agent_runtimes.agent_config_loader import AgentConfigLoader
     from agent_c.config import ModelConfigurationLoader
+    from agent_c_tools.tools.workspace.workspace_loader import WorkspaceLoader
 
 from agent_c_tools.tools import *  # noqa
-from agent_c_tools.tools.workspace.blob_storage import BlobStorageWorkspace
+
 
 # Constants
-LOCAL_WORKSPACES_FILE = '.local_workspaces.json'
 DEFAULT_ENV_NAME = 'development'
-OPENAI_REASONING_MODELS = ['o1', 'o1-mini', 'o3', 'o3-mini']
-
-DEFAULT_TOOLSETS = "ThinkTools,WorkspaceTools,AgentCloneTools,AgentAssistTools,AgentTeamTools,WorkspacePlanningTools,BridgeTools,MarkdownToHtmlReportTools,DynamicCommandTools"
 
 
 class RealtimeSessionManager:
@@ -43,73 +37,14 @@ class RealtimeSessionManager:
     def __init__(self, state):
         logging_manager = LoggingManager(__name__)
         self.logger = logging_manager.get_logger()
-        self.user_workspaces: Dict[str, List[BaseWorkspace]] = {}
+        self.workspace_loader: 'WorkspaceLoader' = state.workspace_loader
+        self.runtime_factory: 'RuntimeFactory' = state.runtime_factory
         self.agent_config_loader: 'AgentConfigLoader' = state.agent_config_loader
         self.model_config_loader:  'ModelConfigurationLoader' = state.model_config_loader
         self.chat_session_manager: 'ChatSessionManager' = state.chat_session_manager
-        self.model_configs: Dict[str, Any] = state.model_configs
-        self.tool_cache_dir = str(Path(locate_config_path()).joinpath(".tool_cache"))
-
-        self.user_runtime_cache: Dict[str, UserRuntimeCacheEntry] = {}
         self.ui_sessions: Dict[str, RealtimeSession] = {}
         self._locks: Dict[str, asyncio.Lock] = {}
         self._cancel_events: Dict[str, threading.Event] = {}
-
-    @staticmethod
-    def _migrate_old_workspaces(workspaces: List[Dict[str, Any]]) -> List[WorkspaceDataEntry]:
-        return [WorkspaceDataEntry(name=ws['name'],
-                                   description=ws['description'],
-                                   path_or_bucket=ws['workspace_path'],
-                                   read_only=ws.get('read_only', False),
-                                   type='local') for ws in workspaces]
-
-    def _save_user_workspaces(self, user_id: str, entries: Optional[List[BaseWorkspace]] = None) -> None:
-        if entries is None:
-            if user_id not in self.user_workspaces:
-                return
-
-            entries = self.user_workspaces[user_id]
-
-        entries = [ws.entry.model_dump(exclude_defaults=True) for ws in entries if ws.entry.name not in ['uploads', 'project'] ]
-
-        try:
-            with open(LOCAL_WORKSPACES_FILE, 'w', encoding='utf-8') as json_file:
-                json.dump(entries, json_file, indent=4)
-        except Exception as e:
-            self.logger.error(f"Error saving local workspaces to '{LOCAL_WORKSPACES_FILE}': {e}")
-
-    def _init__user_workspaces(self, user_id: str) -> List[BaseWorkspace]:
-        user_uploads = LocalStorageWorkspace(WorkspaceDataEntry(path_or_bucket=f"uploads/{user_id}", name="Uploads", description="Files the user had uploaded"))
-        if os.environ.get('RUNNING_IN_DOCKER', "false").lower() == "false":
-            workspaces: List[BaseWorkspace] = [LocalProjectWorkspace(), user_uploads]
-        else:
-            workspaces: List[BaseWorkspace] = [user_uploads]
-        did_migrate = False
-        try:
-            with open(LOCAL_WORKSPACES_FILE, 'r', encoding='utf-8') as json_file:
-                local_workspaces = json.load(json_file)
-
-            if isinstance(local_workspaces, dict):
-                local_workspaces = self._migrate_old_workspaces(local_workspaces['local_workspaces'])
-                did_migrate = True
-
-            for entry in local_workspaces:
-                try:
-                    workspace = self._workspace_from_entry(WorkspaceDataEntry.model_validate(entry))
-                except Exception as e:
-                    continue
-
-                if workspace and workspace.valid:
-                    workspaces.append(workspace)
-        except FileNotFoundError:
-            # Local workspaces file is optional
-            pass
-
-        if did_migrate:
-            self._save_user_workspaces(user_id, workspaces)
-
-        return workspaces
-
 
     def get_session_data(self, ui_session_id: str) -> Optional[RealtimeSession]:
         """
@@ -146,6 +81,15 @@ class RealtimeSessionManager:
 
         return await self.create_realtime_session(user)
 
+    def _get_existing_session(self, ui_session_id: str, user_id: str) -> Optional[RealtimeSession]:
+        if ui_session_id in self.ui_sessions:
+            if self.ui_sessions[ui_session_id].user_id == user_id:
+                self.logger.info(f"Found existing session {ui_session_id} for reconnection")
+                return self.ui_sessions[ui_session_id]
+            else:
+                raise ValueError(f"Session ID {ui_session_id} already exists for a different user.")
+
+        return None
 
     async def create_realtime_session(self, user: ChatUser, session_id: Optional[str] = None,
                                       chat_session_id: Optional[str] = None,
@@ -167,17 +111,17 @@ class RealtimeSessionManager:
             The caller should then call bridge.reconnect(websocket) before bridge.run().
         """
         ui_session_id = session_id if session_id else RealtimeSession.generate_session_id(user.user_id)
-
-        if ui_session_id in self.ui_sessions:
-            if self.ui_sessions[ui_session_id].user_id == user.user_id:
-                self.logger.info(f"Found existing session {ui_session_id} for reconnection")
-                return self.ui_sessions[ui_session_id]
-            else:
-                raise ValueError(f"Session ID {ui_session_id} already exists for a different user.")
+        existing_session = self._get_existing_session(ui_session_id, user.user_id)
+        if existing_session:
+            return existing_session
 
         self._locks[ui_session_id] = asyncio.Lock()
 
-        self.create_user_runtime_cache_entry(user)
+        if not user.runtime_factory:
+            user.runtime_factory = RuntimeFactoryUserAdapter(user=user, runtime_factory=self.runtime_factory)
+
+        if not user.workspace_list:
+            user.workspace_list = self.workspace_loader.load_user_workspaces(user.user_id)
 
         async with self._locks[ui_session_id]:
             agent_bridge = RealtimeBridge(self, user, ui_session_id, self.chat_session_manager)
@@ -239,75 +183,26 @@ class RealtimeSessionManager:
         for session in sessions:
             await session.bridge.send_event(event)
 
-    def _workspace_from_entry(self, entry: WorkspaceDataEntry) -> Optional[BaseWorkspace]:
-        try:
-            if entry.type == 's3':
-                workspace = S3StorageWorkspace(entry)
-            elif entry.type == 'azure':
-                workspace = BlobStorageWorkspace(entry)
-            else:
-                workspace = LocalStorageWorkspace(entry)
-            return workspace
-        except Exception as e:
-            self.logger.error(f"Error creating workspace from entry {entry.path_or_bucket}: {e}")
-            raise e
-
-    async def add_user_workspace(self, user_id: str, entry: WorkspaceDataEntry ) -> bool:
+    async def add_user_workspace(self, user: 'ChatUser', entry: 'WorkspaceDataEntry') -> bool:
         message = f"Error adding workspace `{entry.path_or_bucket}` does the directory exist?"
         try:
-           workspace = self._workspace_from_entry(entry)
+            workspace = self.workspace_loader.workspace_from_entry(entry)
         except Exception as e:
             workspace = None
             message = f"Error adding workspace {entry.path_or_bucket}: {e}"
 
         if workspace is None or not workspace.valid:
             self.logger.error(message)
-            await self.send_to_all_user_sessions(user_id, ErrorEvent(message=message))
+            await self.send_to_all_user_sessions(user.user_id, ErrorEvent(message=message))
             return False
 
-        self.user_workspaces[user_id].append(workspace)
-        await self.send_to_all_user_sessions(user_id, SystemMessageEvent(content=f"Added workspace `{entry.name}` mapped to `{entry.path_or_bucket}`",
+        user.workspace_list.append(workspace)
+        user.workspaces[entry.name] = workspace
+        await self.send_to_all_user_sessions(user.user_id, SystemMessageEvent(content=f"Added workspace `{entry.name}` mapped to `{entry.path_or_bucket}`",
                                                                          severity="info",
                                                                          session_id="all",
                                                                          user_session_id="all"))
-        self._save_user_workspaces(user_id)
-        await self.send_to_all_user_sessions(user_id, WorkspaceAddedEvent(entry=workspace.entry))
-        self.logger.info(f"Added local workspace {entry.path_or_bucket} for user {user_id}")
+        self.workspace_loader.save_user_workspaces(user.user_id, user.workspace_list)
+        await self.send_to_all_user_sessions(user.user_id, WorkspaceAddedEvent(entry=workspace.entry))
+        self.logger.info(f"Added local workspace {entry.path_or_bucket} for user {user.user_id}")
         return True
-
-
-    def create_user_runtime_cache_entry(self, user: ChatUser, hotload_toolsets: Optional[Union[str, List[str]]] = None) :
-        """
-        Create or retrieve a runtime cache entry for a user.
-
-        Args:
-            user (ChatUser): The user for whom to create the cache entry
-            hotload_toolsets (Optional[Union[str, List[str]]]): Toolsets to hotload; if None, defaults are used
-        """
-        if user.runtime_cache:
-            return
-
-        if hotload_toolsets is None:
-            hotload_toolsets = user.meta.get("HOTLOAD_TOOLSETS", DEFAULT_TOOLSETS)
-
-        if isinstance(hotload_toolsets, str):
-            hotload_toolsets = [ts.strip() for ts in hotload_toolsets.split(",")]
-
-        self.user_workspaces[user.user_id] = self._init__user_workspaces(user.user_id)
-        user.workspace_list = self.user_workspaces[user.user_id]
-        tool_cache = ToolCache(cache_dir=self.tool_cache_dir)
-
-        tool_opts = {
-            'env_provider': user,
-            'tool_provider': None,
-            'tool_cache': tool_cache,
-        }
-
-        tool_chest = ToolChest(tool_opts)
-        user.tool_providers['agent_c'] = tool_chest
-        user.runtime_cache = UserRuntimeCacheEntry(
-            user=user,
-            tool_chest=tool_chest,
-            tool_cache=tool_cache,
-            model_configs=self.model_configs
-        )
