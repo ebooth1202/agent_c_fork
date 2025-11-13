@@ -1,4 +1,5 @@
-import os
+from pathlib import Path
+
 from diskcache import Cache
 
 from typing import Any, Optional, Union
@@ -20,17 +21,29 @@ class ToolCache(AbstractToolCache):
         clear: Clear the entire cache.
     """
 
-    def __init__(self, **kwargs: Any) -> None:
+    def __init__(self, cache: Cache = None, cache_path: Optional[Union[str, Path]] = None) -> None:
         """
-        Keyword Arguments:
+        Arguments:
             cache (Optional[Cache]): An existing diskcache Cache instance. If not provided, one will be created.
-            cache_dir (Optional[str]): The directory path for storing cache data if a new cache is created. Defaults to ".tool_cache".
+            cache_path (Optional[Union[str, Path]]): The directory path for the diskcache. Required if 'cache' is not provided.
+
         """
-        self.cache: Optional[Cache] = kwargs.get('cache')
-        if self.cache is None:
-            cache_dir: str = kwargs.get('cache_dir', ".tool_cache")
-            os.makedirs(cache_dir, exist_ok=True)
+        if cache is not None:
+            if not hasattr(cache, 'set') or not hasattr(cache, 'get') or not hasattr(cache, 'delete') or not hasattr(cache, 'clear'):
+                raise ValueError("The provided 'cache' does not implement the required Cache interface methods.")
+
+            self.cache = cache
+        else:
+            if cache_path is None:
+                raise ValueError("Either 'cache' or 'cache_path' must be provided.")
+
+            if isinstance(cache_path, Path):
+                cache_dir = str(cache_path)
+            else:
+                cache_dir = cache_path
+
             self.cache = Cache(cache_dir)
+
 
     def set(self, key: Any, value: Any, expire: Optional[int] = None) -> None:
         """Set a key-value pair in the cache with optional expiration time.

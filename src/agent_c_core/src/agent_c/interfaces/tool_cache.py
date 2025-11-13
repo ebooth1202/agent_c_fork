@@ -1,20 +1,15 @@
-from abc import ABC, abstractmethod
 from typing import Optional, Any
 
 
-class AbstractToolCache(ABC):
-    @abstractmethod
+class AbstractToolCache:
     def set(self, key: Any, value: Any, expire: Optional[int] = None) -> None:
-        pass
+        raise NotImplementedError
 
-    @abstractmethod
     def get(self, key: Any, default: Optional[Any] = None) -> Any:
-        pass
+        raise NotImplementedError
 
-    @abstractmethod
     def delete(self, key: Any) -> None:
-        pass
+        raise NotImplementedError
 
-    @abstractmethod
     def clear(self) -> None:
-        pass
+        raise NotImplementedError
