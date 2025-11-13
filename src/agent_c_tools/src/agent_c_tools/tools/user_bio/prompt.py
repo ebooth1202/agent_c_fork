@@ -2,7 +2,7 @@ from typing import TYPE_CHECKING
 from agent_c.prompt_rendering import PromptSection, prompt_variable
 
 if TYPE_CHECKING:
-    from agent_c.models.context.interaction_context import InteractionContext
+    from agent_c.agent_runtimes.models.interaction_context import InteractionContext
 
 class UserBioSection(PromptSection):
     """

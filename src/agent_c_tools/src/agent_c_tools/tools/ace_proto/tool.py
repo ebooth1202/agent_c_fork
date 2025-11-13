@@ -14,7 +14,7 @@ from agent_c_tools.helpers.validate_kwargs import validate_required_fields
 from agent_c_tools.tools.workspace.tool import WorkspaceTools
 
 if TYPE_CHECKING:
-    from agent_c.models.context.interaction_context import InteractionContext
+    from agent_c.agent_runtimes.models.interaction_context import InteractionContext
 
 # Import ACE Proto API1
 try:

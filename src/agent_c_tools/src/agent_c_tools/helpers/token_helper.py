@@ -1,7 +1,7 @@
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from agent_c.models.context.interaction_context import InteractionContext
+    from agent_c.agent_runtimes.models.interaction_context import InteractionContext
 
 
 def is_content_too_large(content: str, context: 'InteractionContext', max_tokens: int = None) -> bool:

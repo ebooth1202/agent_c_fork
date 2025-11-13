@@ -3,11 +3,11 @@ import json
 import traceback
 from contextlib import suppress
 from functools import singledispatchmethod
-from typing import List, Optional, Any, Dict, AsyncIterator, Union, TYPE_CHECKING
+from typing import List, Optional, Any, Dict, Union, TYPE_CHECKING
 
 from agent_c.agent_runtimes.agent_config_loader import AgentConfigLoader
 from agent_c.interfaces.user_notifier import AbstractUserNotifier
-from agent_c.models.context.interaction_context import InteractionContext
+from agent_c.agent_runtimes.models.interaction_context import InteractionContext
 from agent_c.interfaces.input.interaction_inputs import InteractionInputs
 from agent_c.interfaces.block_loader import AbstractBlockLoader
 from agent_c.prompt_rendering.jinjalike_template import JinjaLikeTemplate
@@ -25,7 +25,7 @@ from agent_c.config.user_loader import UserLoader
 from agent_c.chat import ChatSessionManager
 
 from agent_c.chat.models import ChatSession, ChatUser
-from agent_c.agent_runtimes.models.runtime_events import BaseEvent, TextDeltaEvent, RenderMediaEvent, SystemMessageEvent
+from agent_c.agent_runtimes.models.runtime_events import BaseEvent, RenderMediaEvent, SystemMessageEvent
 from agent_c.interfaces.input import AudioInput, TextInput, FileInput, ImageInput
 
 from agent_c.tools import Toolset
@@ -34,12 +34,12 @@ from agent_c.util.logging_utils import LoggingManager
 from agent_c.util.registries.event import EventRegistry
 from agent_c_api.api.rt.models.control_events import ChatSessionNameChangedEvent, SessionMetadataChangedEvent, \
     UISessionIDChangedEvent, WorkspaceListEvent
-from agent_c_api.api.rt.models.control_events import ErrorEvent, AgentListEvent, AgentConfigurationChangedEvent, ChatSessionChangedEvent, AgentVoiceChangedEvent, UserTurnStartEvent, UserTurnEndEvent, GetUserSessionsResponseEvent, ToolCatalogEvent, ChatUserDataEvent, \
+from agent_c_api.api.rt.models.control_events import ErrorEvent, AgentListEvent, AgentConfigurationChangedEvent, ChatSessionChangedEvent, UserTurnStartEvent, UserTurnEndEvent, GetUserSessionsResponseEvent, ToolCatalogEvent, ChatUserDataEvent, \
      ChatSessionAddedEvent, DeleteChatSessionEvent, CancelledEvent
 
 from agent_c_api.core.event_handlers.client_event_handlers import ClientEventHandler
 from agent_c_api.core.file_handler import RTFileHandler, FileMetadata
-from agent_c_api.core.voice.models import open_ai_voice_models, AvailableVoiceModel, heygen_avatar_voice_model, no_voice_model
+from agent_c_api.core.voice.models import open_ai_voice_models, AvailableVoiceModel, no_voice_model
 from agent_c_api.core.voice.voice_io_manager import VoiceIOManager
 
 

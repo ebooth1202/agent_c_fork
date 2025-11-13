@@ -9,7 +9,7 @@ from agent_c.util import to_snake_case
 from agent_c.prompt_rendering.jinjalike_template import JinjaLikeTemplate
 
 if TYPE_CHECKING:
-    from agent_c.models.context.interaction_context import InteractionContext
+    from agent_c.agent_runtimes.models.interaction_context import InteractionContext
 
 def prompt_variable(func: Callable) -> Callable:
     """

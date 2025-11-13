@@ -19,7 +19,7 @@ from agent_c_tools.tools.workspace.util import ReplaceStringsHelper
 from agent_c_tools.tools.workspace.context import WorkspaceToolsContext
 
 if TYPE_CHECKING:
-    from agent_c.models.context.interaction_context import InteractionContext
+    from agent_c.agent_runtimes.models.interaction_context import InteractionContext
 
 
 class WorkspaceTools(Toolset):

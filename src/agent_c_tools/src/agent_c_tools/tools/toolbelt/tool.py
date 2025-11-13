@@ -5,7 +5,7 @@ from agent_c.util.registries.tool_source import ToolSourceRegistry
 from agent_c.tools.tool_decorator import agentc_tool
 
 if TYPE_CHECKING:
-    from agent_c.models.context.interaction_context import InteractionContext
+    from agent_c.agent_runtimes.models.interaction_context import InteractionContext
 
 class ToolbeltTools(Toolset):
     """

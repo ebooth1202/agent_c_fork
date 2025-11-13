@@ -11,7 +11,7 @@ from agent_c.interfaces.interaction_context import AbstractInteractionContext
 from ..util.registries.callable_tool import CallableToolRegistry
 
 if TYPE_CHECKING:
-    from agent_c.models.context.interaction_context import InteractionContext
+    from agent_c.agent_runtimes.models.interaction_context import InteractionContext
 
 
 T = TypeVar('T', bound='ToolSource')

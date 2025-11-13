@@ -14,14 +14,13 @@ from agent_c.agent_runtimes.runtimes.base import BaseAgentRuntime
 
 from agent_c.agent_runtimes.models.runtime_events.chat import AnthropicUserMessageEvent
 from agent_c.interfaces.callable_tool import AbstractCallableTool
-from agent_c.tools.callable_rool import CallableTool
 from agent_c.util.logging_utils import LoggingManager
 from agent_c.agent_runtimes.util.token_counter import TokenCounter
 from agent_c.interfaces.env_provider import AbstractEnvProvider
 from agent_c.util.os_env_provider import ensure_env_provider
 
 if TYPE_CHECKING:
-    from agent_c.models.context.interaction_context import InteractionContext, InteractionInputs
+    from agent_c.agent_runtimes.models.interaction_context import InteractionContext, InteractionInputs
 
 
 SERVER_TOOL_RESULT_TYPES = ['web_search_tool_result', 'code_execution_tool_result', 'mcp_tool_result', 'web_fetch_tool_result']

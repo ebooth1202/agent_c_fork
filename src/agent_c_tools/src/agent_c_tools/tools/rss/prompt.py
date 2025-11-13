@@ -5,7 +5,7 @@ from agent_c.prompt_rendering import PromptSection, prompt_variable
 from agent_c_tools.tools.rss.model import RSSToolFeed
 
 if TYPE_CHECKING:
-    from agent_c.models.context.interaction_context import InteractionContext
+    from agent_c.agent_runtimes.models.interaction_context import InteractionContext
 
 
 class RSSSection(PromptSection):

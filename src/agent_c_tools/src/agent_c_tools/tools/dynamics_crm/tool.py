@@ -5,7 +5,6 @@ import datetime
 
 from typing import Optional, TYPE_CHECKING, Dict, List, Literal, Any
 from agent_c.tools import Toolset
-from agent_c.tools.tool_source import  ToolSource
 from agent_c.tools.tool_decorator import agentc_tool
 from agent_c.util.markdown_utils import as_markdown
 from agent_c.util.uncish_path import UNCishPath
@@ -13,7 +12,7 @@ from .query_config import QueryConfig
 from .error_handler import format_invalid_odata_error, format_lookup_not_found_error,  format_multiple_matches_error, format_api_error, format_excel_creation_error
 
 if TYPE_CHECKING:
-    from agent_c.models.context.interaction_context import InteractionContext
+    from agent_c.agent_runtimes.models.interaction_context import InteractionContext
 
 class DynamicsCrmTools(Toolset):
     """

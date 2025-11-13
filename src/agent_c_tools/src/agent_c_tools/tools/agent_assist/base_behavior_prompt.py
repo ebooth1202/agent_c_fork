@@ -1,8 +1,8 @@
-from typing import Any, Optional,  List, TYPE_CHECKING
+from typing import Optional, TYPE_CHECKING
 from agent_c.prompt_rendering.prompt_section import PromptSection, prompt_variable
 
 if TYPE_CHECKING:
-    from agent_c.models.context.interaction_context import InteractionContext
+    from agent_c.agent_runtimes.models.interaction_context import InteractionContext
 
 class BaseBehaviorSection(PromptSection):
 

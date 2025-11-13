@@ -1,5 +1,4 @@
 from typing import Any, Dict,  Optional,  cast, TYPE_CHECKING
-import base64
 import os
 import tempfile
 import uuid
@@ -12,13 +11,12 @@ from agent_c.tools.json_schema import json_schema
 
 
 from agent_c_tools.tools.browser_playwright.models import (
-    BrowserSessionModel, SnapshotModel, TabModel, ElementModel, 
-    ElementType, TabActionType
+    BrowserSessionModel, SnapshotModel, TabModel, ElementModel
 )
 from agent_c_tools.tools.workspace.tool import WorkspaceTools
 
 if TYPE_CHECKING:
-    from agent_c.models.context.interaction_context import InteractionContext
+    from agent_c.agent_runtimes.models.interaction_context import InteractionContext
 
 
 

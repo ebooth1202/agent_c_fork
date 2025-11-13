@@ -17,7 +17,7 @@ from agent_c_tools.tools.think.prompt import ThinkSection
 from agent_c_tools.tools.workspace.tool import WorkspaceTools
 
 if TYPE_CHECKING:
-    from agent_c.models.context.interaction_context import InteractionContext
+    from agent_c.agent_runtimes.models.interaction_context import InteractionContext
 
 class AgentAssistToolBase(Toolset):
     def __init__(self, agent_config_loader: AgentConfigLoader, chat_session_manager: ChatSessionManager, model_config_loader: ModelConfigurationLoader, runtime_factory_with_tools: Callable, behavior_section: PromptSection, message_prefix: str, delegation_type: str, **kwargs: Any):

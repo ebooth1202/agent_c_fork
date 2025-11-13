@@ -4,7 +4,7 @@ from typing import Any, TYPE_CHECKING
 from agent_c.prompt_rendering import prompt_variable, PromptSection
 
 if TYPE_CHECKING:
-    from agent_c.models.context.interaction_context import InteractionContext
+    from agent_c.agent_runtimes.models.interaction_context import InteractionContext
 
 
 class WorkspaceSection(PromptSection):

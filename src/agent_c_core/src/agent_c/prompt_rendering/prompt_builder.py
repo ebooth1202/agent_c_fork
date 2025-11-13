@@ -1,14 +1,13 @@
 import re
-from typing import List, Dict, Any, Set, TYPE_CHECKING, Tuple
+from typing import Dict, Any, Set, TYPE_CHECKING, Tuple
 
-from agent_c.prompt_rendering.prompt_section import PromptSection
 from agent_c.util.logging_utils import LoggingManager
 from agent_c.util.markdown_utils import as_markdown
 from agent_c.util.string import platform_timestamp
 from agent_c.prompt_rendering.jinjalike_template import JinjaLikeTemplate
 
 if TYPE_CHECKING:
-    from agent_c.models.context.interaction_context import InteractionContext
+    from agent_c.agent_runtimes.models.interaction_context import InteractionContext
 
 
 class PromptBuilder:

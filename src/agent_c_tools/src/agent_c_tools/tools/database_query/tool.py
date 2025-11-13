@@ -5,9 +5,8 @@ from typing import List, Dict, Any, Union
 from sqlparse.sql import IdentifierList, Identifier, Function
 from sqlparse.tokens import Keyword
 
-from agent_c.models.context.interaction_context import InteractionContext
-from agent_c.tools import Toolset, json_schema, agentc_tool
-from agent_c.util.registries.callable_tool import CallableToolRegistry
+from agent_c.agent_runtimes.models.interaction_context import InteractionContext
+from agent_c.tools import Toolset, json_schema
 from ..dataframe import DataframeTools
 from ...helpers.path_helper import create_unc_path, os_file_system_path
 
