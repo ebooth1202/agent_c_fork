@@ -1,37 +1,254 @@
 import threading
-from typing import Mapping, Callable, Awaitable, Optional
-
-from agent_c.interfaces.agent_runtime import AbstractAgentRuntime
-from agent_c.interfaces.block_loader import AbstractBlockLoader
-from agent_c.interfaces.chat_session_manager import AbstractChatSessionManager
-from agent_c.interfaces.env_provider import AbstractEnvProvider
-from agent_c.interfaces.tool_cache import AbstractToolCache
-from agent_c.interfaces.tool_provider import AbstractToolProvider
+from typing import Optional, TYPE_CHECKING
 from agent_c.interfaces.tools import ToolProviderDict
-from agent_c.interfaces.user_notifier import AbstractUserNotifier
 
 try:
     from agent_c.agent_runtimes.models.runtime_events import BaseEvent
 except ImportError:
     from pydantic import BaseModel as BaseEvent
 
-from agent_c.interfaces.chat_session import AbstractChatSession
-from agent_c.interfaces.chat_user import AbstractChatUser
-from agent_c.interfaces.input.interaction_inputs import InteractionInputs
+if TYPE_CHECKING:
+    from agent_c.interfaces.user_notifier import AbstractUserNotifier
+    from agent_c.interfaces.agent_runtime import AbstractAgentRuntime
+    from agent_c.interfaces.block_loader import AbstractBlockLoader
+    from agent_c.interfaces.chat_session_manager import AbstractChatSessionManager
+    from agent_c.interfaces.env_provider import AbstractEnvProvider
+    from agent_c.interfaces.tool_cache import AbstractToolCache
+    from agent_c.interfaces.chat_session import AbstractChatSession
+    from agent_c.interfaces.chat_user import AbstractChatUser
+    from agent_c.interfaces.input.interaction_inputs import InteractionInputs
 
 
 class AbstractInteractionContext(AbstractUserNotifier):
-    interaction_id: str                 # The ID of the interaction, used to identify the interaction in the system. Will be generated if not provided
-    chat_session: AbstractChatSession   # The chat session that this interaction is part of. This is used to group interactions together.
-    chat_user: AbstractChatUser         # The user associated with the interaction.
-    inputs: InteractionInputs               # The inputs for the interaction.
-    agent_runtime: AbstractAgentRuntime     # The agent runtime to use for the interaction
-    tool_providers: Optional[ToolProviderDict]  # tool providers available for the interaction.
-    client_wants_cancel: threading.Event        # An event that is set when the client wants to cancel the interaction. this is used to signal the agent to stop processing.
-    parent_context: Optional['AbstractInteractionContext']  # The parent context of this interaction. This is used to link interactions together in a hierarchy.")
-    runtime_role: str = "assistant"  # The role the runtime should used for events in the interaction.
-    block_loader:  Optional[AbstractBlockLoader] # The block loader to use for loading instruction blocks.
-    notifier:  Optional[AbstractUserNotifier]    # The notifier to use for sending messages to the user.
-    env_provider:  Optional[AbstractEnvProvider]   # The environment provider to use for loading environment variables.
-    tool_cache:  Optional[AbstractToolCache]     # The cache for tools to use for storing data.
-    chat_session_manager:  Optional[AbstractChatSessionManager]  # The chat session manager to use for managing chat sessions.
+    """Abstract base class for interaction context."""
+
+    @property
+    def interaction_id(self) -> str:
+        """The ID of the interaction, used to identify the interaction in the system."""
+        if hasattr(self, '_interaction_id'):
+            return self._interaction_id
+        return ""
+
+    @interaction_id.setter
+    def interaction_id(self, value: str) -> None:
+        self._interaction_id = value
+
+    @property
+    def chat_session(self) -> Optional['AbstractChatSession']:
+        """The chat session that this interaction is part of."""
+        if hasattr(self, '_chat_session'):
+            return self._chat_session
+        return None
+
+    @chat_session.setter
+    def chat_session(self, value: 'AbstractChatSession') -> None:
+        self._chat_session = value
+
+    @property
+    def chat_user(self) -> Optional['AbstractChatUser']:
+        """The user associated with the interaction."""
+        if hasattr(self, '_chat_user'):
+            return self._chat_user
+        return None
+
+    @chat_user.setter
+    def chat_user(self, value: 'AbstractChatUser') -> None:
+        self._chat_user = value
+
+    @property
+    def inputs(self) -> Optional['InteractionInputs']:
+        """The inputs for the interaction."""
+        if hasattr(self, '_inputs'):
+            return self._inputs
+        return None
+
+    @inputs.setter
+    def inputs(self, value: 'InteractionInputs') -> None:
+        self._inputs = value
+
+    @property
+    def agent_runtime(self) -> Optional['AbstractAgentRuntime']:
+        """The agent runtime to use for the interaction."""
+        if hasattr(self, '_agent_runtime'):
+            return self._agent_runtime
+        return None
+
+    @agent_runtime.setter
+    def agent_runtime(self, value: 'AbstractAgentRuntime') -> None:
+        self._agent_runtime = value
+
+    @property
+    def tool_providers(self) -> Optional[ToolProviderDict]:
+        """Tool providers available for the interaction."""
+        if hasattr(self, '_tool_providers'):
+            return self._tool_providers
+        return None
+
+    @tool_providers.setter
+    def tool_providers(self, value: ToolProviderDict) -> None:
+        self._tool_providers = value
+
+    @property
+    def client_wants_cancel(self) -> threading.Event:
+        """An event that is set when the client wants to cancel the interaction."""
+        if not hasattr(self, '_client_wants_cancel'):
+            self._client_wants_cancel = threading.Event()
+        return self._client_wants_cancel
+
+    @client_wants_cancel.setter
+    def client_wants_cancel(self, value: threading.Event) -> None:
+        self._client_wants_cancel = value
+
+    @property
+    def parent_context(self) -> Optional['AbstractInteractionContext']:
+        """The parent context of this interaction."""
+        if hasattr(self, '_parent_context'):
+            return self._parent_context
+        return None
+
+    @parent_context.setter
+    def parent_context(self, value: 'AbstractInteractionContext') -> None:
+        self._parent_context = value
+
+    @property
+    def runtime_role(self) -> str:
+        """The role the runtime should use for events in the interaction."""
+        if hasattr(self, '_runtime_role'):
+            return self._runtime_role
+        return "assistant"
+
+    @runtime_role.setter
+    def runtime_role(self, value: str) -> None:
+        self._runtime_role = value
+
+    @property
+    def block_loader(self) -> Optional['AbstractBlockLoader']:
+        """The block loader to use for loading instruction blocks."""
+        if hasattr(self, '_block_loader'):
+            return self._block_loader
+        return None
+
+    @block_loader.setter
+    def block_loader(self, value: 'AbstractBlockLoader') -> None:
+        self._block_loader = value
+
+    @property
+    def notifier(self) -> Optional['AbstractUserNotifier']:
+        """The notifier to use for sending messages to the user."""
+        if hasattr(self, '_notifier'):
+            return self._notifier
+        return None
+
+    @notifier.setter
+    def notifier(self, value: 'AbstractUserNotifier') -> None:
+        self._notifier = value
+
+    @property
+    def env_provider(self) -> Optional['AbstractEnvProvider']:
+        """The environment provider to use for loading environment variables."""
+        if hasattr(self, '_env_provider'):
+            return self._env_provider
+        return None
+
+    @env_provider.setter
+    def env_provider(self, value: 'AbstractEnvProvider') -> None:
+        self._env_provider = value
+
+    @property
+    def tool_cache(self) -> Optional['AbstractToolCache']:
+        """The cache for tools to use for storing data."""
+        if hasattr(self, '_tool_cache'):
+            return self._tool_cache
+        return None
+
+    @tool_cache.setter
+    def tool_cache(self, value: 'AbstractToolCache') -> None:
+        self._tool_cache = value
+
+    @property
+    def chat_session_manager(self) -> Optional[AbstractChatSessionManager]:
+        """The chat session manager to use for managing chat sessions."""
+        if hasattr(self, '_chat_session_manager'):
+            return self._chat_session_manager
+        return None
+
+    @chat_session_manager.setter
+    def chat_session_manager(self, value: AbstractChatSessionManager) -> None:
+        self._chat_session_manager = value
+
+    def __init__(
+            self,
+            interaction_id: Optional[str] = None,
+            chat_session: Optional['AbstractChatSession'] = None,
+            chat_user: Optional['AbstractChatUser'] = None,
+            inputs: Optional['InteractionInputs'] = None,
+            agent_runtime: Optional['AbstractAgentRuntime'] = None,
+            tool_providers: Optional[ToolProviderDict] = None,
+            client_wants_cancel: Optional[threading.Event] = None,
+            parent_context: Optional['AbstractInteractionContext'] = None,
+            runtime_role: Optional[str] = None,
+            block_loader: Optional['AbstractBlockLoader'] = None,
+            notifier: Optional['AbstractUserNotifier'] = None,
+            env_provider: Optional['AbstractEnvProvider'] = None,
+            tool_cache: Optional['AbstractToolCache'] = None,
+            chat_session_manager: Optional['AbstractChatSessionManager'] = None,
+    ) -> None:
+        """Initialize the interaction context with optional properties.
+
+        Args:
+            interaction_id: The ID of the interaction (generated if not provided)
+            chat_session: The chat session this interaction is part of
+            chat_user: The user associated with the interaction
+            inputs: The inputs for the interaction
+            agent_runtime: The agent runtime to use
+            tool_providers: Tool providers available for the interaction
+            client_wants_cancel: Event for cancellation signaling
+            parent_context: The parent context of this interaction
+            runtime_role: The role for the runtime (defaults to "assistant")
+            block_loader: The block loader for instruction blocks
+            notifier: The notifier for sending messages to the user
+            env_provider: The environment provider for loading variables
+            tool_cache: The cache for tools
+            chat_session_manager: The chat session manager
+        """
+        if interaction_id is not None:
+            self.interaction_id = interaction_id
+
+        if chat_session is not None:
+            self.chat_session = chat_session
+
+        if chat_user is not None:
+            self.chat_user = chat_user
+
+        if inputs is not None:
+            self.inputs = inputs
+
+        if agent_runtime is not None:
+            self.agent_runtime = agent_runtime
+
+        if tool_providers is not None:
+            self.tool_providers = tool_providers
+
+        if client_wants_cancel is not None:
+            self.client_wants_cancel = client_wants_cancel
+
+        if parent_context is not None:
+            self.parent_context = parent_context
+
+        if runtime_role is not None:
+            self.runtime_role = runtime_role
+
+        if block_loader is not None:
+            self.block_loader = block_loader
+
+        if notifier is not None:
+            self.notifier = notifier
+
+        if env_provider is not None:
+            self.env_provider = env_provider
+
+        if tool_cache is not None:
+            self.tool_cache = tool_cache
+
+        if chat_session_manager is not None:
+            self.chat_session_manager = chat_session_manager
