@@ -78,3 +78,24 @@ class HeyGenAvatarSupportMixin:
         await self.send_event(AgentVoiceChangedEvent(voice=heygen_avatar_voice_model))
         self.voice_io_manager.start(heygen_avatar_voice_model)
         await self.avatar_say("Avtar bridge connected to avatar session", role="system")
+
+    @property
+    def avatar_think_message(self) -> str:
+        # Placeholder for avatar thinking message
+        return "Let me think about that..."
+
+    async def avatar_say(self, text: str, role: str = "assistant"):
+        if not self.avatar_session and not self.avatar_session_id:
+            self.logger.error(f"RealtimeBridge {self.ui_session_id}: No active avatar session to send message")
+            return
+        try:
+            await self.avatar_client.send_task(text)
+        except Exception as e:
+            self.logger.error(f"RealtimeBridge {self.ui_session_id}: Failed to send message to avatar: {e}")
+            await self.send_error(f"Failed to send message to avatar: {str(e)}")
+
+        await self.send_event(TextDeltaEvent(
+            content=text,
+            session_id=self.chat_session.session_id,
+            role=role
+        ))
