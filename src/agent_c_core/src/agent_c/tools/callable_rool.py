@@ -101,46 +101,52 @@ class CallableTool(AbstractCallableTool):
     def register(self):
         CallableToolRegistry.register(self)
 
-    def register_with_fast_mcp(self, mcp: 'FastMCP') -> None:
+    def register_with_fast_mcp(self, mcp: 'FastMCP', context: Optional[Any] = None) -> None:
         """
         Register this callable tool with FastMCP.
 
         Note: Tools that require Agent C-specific parameters (context, tool_call_id)
         will have those parameters set to None when called through MCP.
         """
-        # If the tool requires Agent C-specific features, create an adapter
-        if self.definition.requires_context or self.definition.requires_tool_call_id:
-            # Create a wrapper that provides None for Agent C-specific params
-            if self.definition.is_async:
-                async def mcp_adapter(*args, **kwargs):
-                    result = await self(
-                        tool_call_id=None,
-                        context=None,
-                        tool_request=None,
-                        *args,
-                        **kwargs
-                    )
-                    # MCP expects the raw result, not wrapped in ToolCallResult
-                    if result.exception:
-                        raise result.exception
-                    return result.content
-            else:
-                def mcp_adapter(*args, **kwargs):
-                    result = self.call_sync(
-                        tool_call_id=None,
-                        context=None,
-                        tool_request=None,
-                        *args,
-                        **kwargs
-                    )
-                    if result.exception:
-                        raise result.exception
-                    return result.content
+        captured_context = context
+        captured_structured_output = self.definition.structured_output
 
-            fn_to_register = mcp_adapter
+        # Create a wrapper that provides None for Agent C-specific params
+        if self.definition.is_async:
+            async def mcp_adapter(*args, **kwargs):
+                result = await self(
+                    tool_call_id='None',
+                    context=captured_context,
+                    tool_request=None,
+                    *args,
+                    **kwargs
+                )
+                # MCP expects the raw result, not wrapped in ToolCallResult
+                if result.exception:
+                    raise result.exception
+
+                if captured_structured_output:
+                    return result.content
+                else:
+                    return result.content_str
         else:
-            # Tool doesn't need Agent C params, register the raw function
-            fn_to_register = self.func
+            def mcp_adapter(*args, **kwargs):
+                result = self.call_sync(
+                    tool_call_id='None',
+                    context=captured_context,
+                    tool_request=None,
+                    *args,
+                    **kwargs
+                )
+
+                if result.exception:
+                    raise result.exception
+                if captured_structured_output:
+                    return result.content
+                else:
+                    return result.content_str
+
+        fn_to_register = mcp_adapter
 
         # Register with FastMCP using the metadata from your definition
         mcp.add_tool(
