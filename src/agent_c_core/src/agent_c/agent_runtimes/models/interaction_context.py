@@ -13,7 +13,6 @@ from agent_c.interfaces.interaction_context import AbstractInteractionContext
 from agent_c.interfaces.tool_cache import AbstractToolCache
 from agent_c.interfaces.tools import ToolProviderDict
 from agent_c.interfaces.user_notifier import AbstractUserNotifier
-from agent_c.models.context.base import BaseContext
 from agent_c.interfaces.input.interaction_inputs import InteractionInputs
 from agent_c.util.slugs import  MnemonicSlugs
 from agent_c.prompt_rendering import PromptBuilder
