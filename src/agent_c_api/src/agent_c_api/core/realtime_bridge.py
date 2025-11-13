@@ -708,24 +708,6 @@ class RealtimeBridge(ClientEventHandler, UserNotifier, AbstractBlockLoader, HeyG
         return self._current_context
 
     async def interact(self, user_message: str, file_ids: Optional[List[str]] = None, on_event: Optional[callable] = None) -> None:
-        """
-        Streams chat responses for a given user message.
-
-        This method handles the complete chat interaction process, including:
-        - Session updates
-        - Custom prompt integration
-        - Message processing
-        - Response streaming
-        - Event handling
-
-        Args:
-            user_message (str): The message from the user to process
-            file_ids (List[str], optional): IDs of files to include with the message
-            on_event (callable, optional): Callback function to override the default runtime callback
-                                           the iter_interact method uses to stream text chunks
-        Raises:
-            Exception: Any errors during chat processing
-        """
         self.client_wants_cancel.clear()
         await self.send_user_turn_end()
         try:

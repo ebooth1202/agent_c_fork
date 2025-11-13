@@ -29,7 +29,7 @@ class BaseAgentRuntime(AbstractAgentRuntime):
             TokenCounter.set_counter(self.token_counter)
 
     @classmethod
-    def client(cls, env_provider: AbstractEnvProvider, **kwargs) -> Any:
+    def client(cls, env_provider: Optional[AbstractEnvProvider] = None, **kwargs) -> Any:
         raise NotImplementedError
 
     def count_tokens(self, text: str) -> int:

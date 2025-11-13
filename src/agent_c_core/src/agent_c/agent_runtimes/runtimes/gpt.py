@@ -13,6 +13,7 @@ from agent_c.agent_runtimes.util.token_counter import TokenCounter
 from agent_c.agent_runtimes.runtimes.base import BaseAgentRuntime
 from agent_c.util.logging_utils import LoggingManager
 from agent_c.interfaces.env_provider import AbstractEnvProvider
+from agent_c.util.os_env_provider import ensure_env_provider
 
 
 class TikTokenTokenCounter(TokenCounter):
@@ -55,11 +56,12 @@ class GPTAgentRuntime(BaseAgentRuntime):
             self.root_message_role = "developer"
 
     @classmethod
-    def client(cls, env_loader: AbstractEnvProvider):
-        api_key: str = env_loader.get_env("OPENAI_API_KEY")
-        org_id: str = env_loader.get_env("OPENAI_ORG_ID")
-        project_id: str = env_loader.get_env("OPENAI_PROJECT_ID")
-        return AsyncOpenAI(api_key=api_key, organization=org_id, project=project_id)
+    def client(cls, env_provider: Optional[AbstractEnvProvider] = None, **kwargs) -> AsyncOpenAI:
+        env_provider = ensure_env_provider(env_provider)
+        kwargs['api_key'] = kwargs.get('api_key', env_provider.get_env("OPENAI_API_KEY"))
+        kwargs['organization'] = kwargs.get('organization', env_provider.get_env("OPENAI_ORG_ID"))
+        kwargs['project'] = kwargs.get('project', env_provider.get_env("OPENAI_PROJECT_ID"))
+        return AsyncOpenAI(**kwargs)
 
     @property
     def tool_format(self) -> str:
@@ -499,17 +501,12 @@ class AzureGPTAgentRuntime(GPTAgentRuntime):
     Inherits from GPTChatAgentRuntime and overrides the client initialization.
     """
     @classmethod
-    def client(cls, env_provider: AbstractEnvProvider):
-        endpoint: str = env_provider.get_env("AZURE_OPENAI_ENDPOINT")
-        api_key: str = env_provider.get_env("AZURE_OPENAI_API_KEY")
-        org_id: str = env_provider.get_env("OPENAI_ORG_ID")
-        project_id: str = env_provider.get_env("OPENAI_PROJECT_ID")
-        api_version: str = env_provider.get_env("OPENAI_API_VERSION")
-        ad_token: str = env_provider.get_env("AZURE_OPENAI_AD_TOKEN")
-
-        return AsyncAzureOpenAI(api_key=api_key,
-                                azure_endpoint=endpoint,
-                                api_version=api_version,
-                                organization=org_id,
-                                project=project_id,
-                                azure_ad_token=ad_token)
+    def client(cls, env_provider:  Optional[AbstractEnvProvider] = None, **kwargs) -> AsyncAzureOpenAI:
+        env_provider = ensure_env_provider(env_provider)
+        kwargs['api_key'] = kwargs.get('api_key', env_provider.get_env("AZURE_OPENAI_API_KEY"))
+        kwargs['azure_endpoint'] = kwargs.get('azure_endpoint', env_provider.get_env("AZURE_OPENAI_ENDPOINT"))
+        kwargs['organization'] = kwargs.get('organization', env_provider.get_env("OPENAI_ORG_ID"))
+        kwargs['project'] = kwargs.get('project', env_provider.get_env("OPENAI_PROJECT_ID"))
+        kwargs['api_version'] = kwargs.get('api_version', env_provider.get_env("AZURE_OPENAI_API_VERSION"))
+        kwargs['azure_ad_token'] = kwargs.get('azure_ad_token', env_provider.get_env("AZURE_OPENAI_AD_TOKEN"))
+        return AsyncAzureOpenAI(**kwargs)

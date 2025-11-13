@@ -1,14 +1,17 @@
 import json
 import sqlite3
 import sqlparse
-import pandas as pd
 from typing import List, Dict, Any, Union
 from sqlparse.sql import IdentifierList, Identifier, Function
 from sqlparse.tokens import Keyword
 
-from agent_c.tools import Toolset, json_schema
+from agent_c.models.context.interaction_context import InteractionContext
+from agent_c.tools import Toolset, json_schema, agentc_tool
+from agent_c.util.registries.callable_tool import CallableToolRegistry
+from ..dataframe import DataframeTools
 from ...helpers.path_helper import create_unc_path, os_file_system_path
 
+from agent_c.util.uncish_path import UNCishPath
 
 class DatabaseQueryTools(Toolset):
     """
@@ -25,22 +28,16 @@ class DatabaseQueryTools(Toolset):
         'LENGTH', 'LTRIM', 'RTRIM', 'TRIM', 'REPLACE', 'ROUND',
         'TYPEOF'
     }
-    def __init__(self, **kwargs):
-        super().__init__(**kwargs, name='database_query')
-        self.workspace_tool = self.tool_chest.available_tools.get('WorkspaceTools')
-        self.db_path = None
-        self.dataframe_tool = self.tool_chest.available_tools.get('DataframeTools')
-
     def _validate_subqueries_and_functions(self, stmt):
         for token in stmt.tokens:
             if isinstance(token, IdentifierList):
                 for identifier in token.get_identifiers():
                     if isinstance(identifier, Function):
-                        if identifier.get_name().upper() not in self.allowed_functions:
+                        if identifier.get_name().upper() not in self.ALLOWED_FUNCTIONS:
                             return f"Unsupported function: {identifier.get_name()}"
             elif isinstance(token, Identifier):
                 if isinstance(token.tokens[0], Function):
-                    if token.tokens[0].get_name().upper() not in self.allowed_functions:
+                    if token.tokens[0].get_name().upper() not in self.ALLOWED_FUNCTIONS:
                         return f"Unsupported function: {token.tokens[0].get_name()}"
             elif token.ttype is Keyword:
                 if token.value.upper() == 'SELECT':
@@ -81,11 +78,15 @@ class DatabaseQueryTools(Toolset):
         # If we've passed all checks, return None (indicating no issues)
         return None
 
-    def _load_to_dataframe(self, results: List[Dict[str, Any]]) -> str:
+
+
+    def _load_to_dataframe(self, results: List[Dict[str, Any]], context: 'InteractionContext') -> str:
         try:
+            import pandas as pd
+            dataframe_tool: DataframeTools = self.get_dependency('dataframe', context)
             df = pd.DataFrame(results)
-            self.dataframe_tool.dataframe = df
-            return f"Data successfully loaded into DataframeTools. {self.dataframe_tool._standardized_result()}"
+            dataframe_tool.dataframe = df
+            return f"Data successfully loaded into DataframeTools. {dataframe_tool._standardized_result()}"
         except Exception as e:
             return f"Error loading data into DataframeTools: {str(e)}"
 
@@ -111,16 +112,10 @@ class DatabaseQueryTools(Toolset):
     @json_schema(
         description="Execute a read-only SQL query on the specified database.",
         params={
-            'workspace_name': {
+            'db_path': {
                 'type': 'string',
-                'description': 'The name of the workspace to save the transcript.',
-                'required': False,
-                'default': 'project'
-            },
-            'file_path': {
-                'type': 'string',
-                'description': 'Relative path the database file in the workspace. If not provided, a demo database will be used.',
-                'required': False
+                'description': 'A UNC style path in the form of //{workspace}/path/to/database.db',
+                'required': True
             },
             'query': {
                 'type': 'string',
@@ -135,8 +130,10 @@ class DatabaseQueryTools(Toolset):
             }
         }
     )
-    async def execute_query(self, **kwargs) -> str:
+    async def execute_query(self, context: 'InteractionContext', db_path: str,
+                            query: str, load_to_dataframe: bool = False) -> str:
         try:
+            unc_path = UNCishPath(db_path)
             workspace_name = kwargs.get('workspace_name', 'project')
             file_path = kwargs.get('file_path', f"{self.DATA_FOLDER}/{self.DEMO_DB_NAME}")
 
@@ -252,6 +249,3 @@ class DatabaseQueryTools(Toolset):
             })
         except Exception as e:
             return json.dumps({"error": f"Error retrieving table schema: {str(e)}"})
-
-
-Toolset.register(DatabaseQueryTools, required_tools=['WorkspaceTools', 'DataframeTools'])

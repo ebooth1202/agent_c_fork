@@ -5,7 +5,7 @@ import time
 import httpcore
 import base64
 from enum import Enum, auto
-from typing import Any, List, Union, Dict, TYPE_CHECKING
+from typing import Any, List, Union, Dict, TYPE_CHECKING, Optional
 
 from anthropic import AsyncAnthropic, APITimeoutError, Anthropic, RateLimitError, AsyncAnthropicBedrock
 
@@ -18,6 +18,7 @@ from agent_c.tools.callable_rool import CallableTool
 from agent_c.util.logging_utils import LoggingManager
 from agent_c.agent_runtimes.util.token_counter import TokenCounter
 from agent_c.interfaces.env_provider import AbstractEnvProvider
+from agent_c.util.os_env_provider import ensure_env_provider
 
 if TYPE_CHECKING:
     from agent_c.models.context.interaction_context import InteractionContext, InteractionInputs
@@ -91,11 +92,14 @@ class ClaudeAgentRuntime(BaseAgentRuntime):
         return self.env_provider.get_env("AGENT_C_DEFAULT_CLAUDE_MODEL", DEFAULT_CLAUDE_MODEL)
 
     @classmethod
-    def client(cls, env_provider: AbstractEnvProvider, **kwargs):
-        api_key: str = env_provider.get_env("ANTHROPIC_API_KEY",  env_provider.get_env("CLAUDE_API_KEY"))
-        auth_token: str = env_provider.get_env("ANTHROPIC_AUTH_TOKEN", env_provider.get_env("CLAUDE_AUTH_TOKEN"))
-        base_url: str = env_provider.get_env("ANTHROPIC_BASE_URL", env_provider.get_env("CLAUDE_BASE_URL"))
-        return AsyncAnthropic(api_key=api_key, auth_token=auth_token, base_url=base_url, **kwargs)
+    def client(cls, env_provider: Optional[AbstractEnvProvider] = None, **kwargs):
+        """Create an AsyncAnthropic client using environment variables."""
+        env_provider = ensure_env_provider(env_provider)
+        kwargs['api_key'] = env_provider.get_env("ANTHROPIC_API_KEY",  env_provider.get_env("CLAUDE_API_KEY"))
+        kwargs['auth_token'] = env_provider.get_env("ANTHROPIC_AUTH_TOKEN", env_provider.get_env("CLAUDE_AUTH_TOKEN"))
+        kwargs['base_url'] = env_provider.get_env("ANTHROPIC_BASE_URL", env_provider.get_env("CLAUDE_BASE_URL"))
+
+        return AsyncAnthropic(**kwargs)
 
     @property
     def tool_format(self) -> str:
@@ -860,30 +864,23 @@ class ClaudeAgentRuntime(BaseAgentRuntime):
             callable_tool: AbstractCallableTool = context.tool_collection.tools[tool_call.get('name')]
             if callable_tool:
                 input_args = self._parse_tool_input(tool_call)
-                tool_tasks.append(callable_tool.call_as_task(context=context, tool_request=tool_call, tool_reqest=tool_call, **input_args))
+                tool_tasks.append(callable_tool.call_as_task(context=context, tool_call_id=tool_call['id'],  **input_args))
 
         response = await asyncio.gather(*tool_tasks)
         for tool_result in response:
-            processed_tool_calls.extend(tool_result.as_result_message(vendor="claude"))
+            processed_tool_calls.append(tool_result.as_result_message(vendor="claude"))
 
         return processed_tool_calls
 
 class ClaudeBedrockAgentRuntime(ClaudeAgentRuntime):
 
     @classmethod
-    def client(cls, env_provider: AbstractEnvProvider, **kwargs) -> AsyncAnthropicBedrock:
-        base_url: str = env_provider.get_env("ANTHROPIC_BEDROCK_BASE_URL")
-        aws_secret_key: str = env_provider.get_env("AWS_SECRET_KEY")
-        aws_access_key: str = env_provider.get_env("AWS_ACCESS_KEY")
-        aws_region: str = env_provider.get_env("AWS_REGION")
-        aws_profile: str = env_provider.get_env("AWS_PROFILE")
-        aws_session_token: str = env_provider.get_env("AWS_SESSION_TOKEN")
-
-        return AsyncAnthropicBedrock(
-            aws_secret_key=aws_secret_key,
-            aws_access_key=aws_access_key,
-            aws_region=aws_region,
-            aws_profile=aws_profile,
-            aws_session_token=aws_session_token,
-            base_url=base_url, **kwargs
-        )
+    def client(cls, env_provider: Optional[AbstractEnvProvider] = None, **kwargs) -> AsyncAnthropicBedrock:
+        env_provider = ensure_env_provider(env_provider)
+        kwargs['base_url'] = kwargs.get('base_url', env_provider.get_env("ANTHROPIC_BEDROCK_BASE_URL"))
+        kwargs['aws_secret_key'] = kwargs.get('aws_secret_key', env_provider.get_env("AWS_SECRET_KEY"))
+        kwargs['aws_access_key'] = kwargs.get('aws_access_key', env_provider.get_env("AWS_ACCESS_KEY"))
+        kwargs['aws_region'] = kwargs.get('aws_region', env_provider.get_env("AWS_REGION"))
+        kwargs['aws_profile'] = kwargs.get('aws_profile', env_provider.get_env("AWS_PROFILE"))
+        kwargs['aws_session_token'] = kwargs.get('aws_session_token', env_provider.get_env("AWS_SESSION_TOKEN"))
+        return AsyncAnthropicBedrock(**kwargs)
