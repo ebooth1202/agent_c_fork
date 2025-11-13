@@ -6,6 +6,7 @@ from functools import singledispatchmethod
 from typing import List, Optional, Any, Dict, AsyncIterator, Union, TYPE_CHECKING
 
 from agent_c.agent_runtimes.agent_config_loader import AgentConfigLoader
+from agent_c.interfaces.user_notifier import AbstractUserNotifier
 from agent_c.models.context.interaction_context import InteractionContext
 from agent_c.interfaces.input.interaction_inputs import InteractionInputs
 from agent_c.interfaces.block_loader import AbstractBlockLoader
@@ -15,6 +16,8 @@ from agent_c.util.markdown_utils import as_markdown
 from agent_c.util.registries.callable_tool import CallableToolRegistry
 from agent_c.util.user_notifier import UserNotifier
 from agent_c_api.core.bridge_mixins import HeyGenAvatarSupportMixin
+from agent_c_api.core.bridge_mixins.voice_support import VoiceSupportMixin
+from agent_c_api.core.bridge_mixins.websocket_support import WebsocketSupportMixin
 from agent_c_api.core.commands.handler import ChatCommandHandler
 from fastapi import WebSocket, WebSocketDisconnect
 from starlette.websockets import WebSocketState
@@ -32,7 +35,7 @@ from agent_c.util.registries.event import EventRegistry
 from agent_c_api.api.rt.models.control_events import ChatSessionNameChangedEvent, SessionMetadataChangedEvent, \
     UISessionIDChangedEvent, WorkspaceListEvent
 from agent_c_api.api.rt.models.control_events import ErrorEvent, AgentListEvent, AgentConfigurationChangedEvent, ChatSessionChangedEvent, AgentVoiceChangedEvent, UserTurnStartEvent, UserTurnEndEvent, GetUserSessionsResponseEvent, ToolCatalogEvent, ChatUserDataEvent, \
-    VoiceListEvent, ChatSessionAddedEvent, DeleteChatSessionEvent, CancelledEvent
+     ChatSessionAddedEvent, DeleteChatSessionEvent, CancelledEvent
 
 from agent_c_api.core.event_handlers.client_event_handlers import ClientEventHandler
 from agent_c_api.core.file_handler import RTFileHandler, FileMetadata
@@ -54,7 +57,8 @@ DEFAULT_ENV_NAME = 'development'
 
 
 
-class RealtimeBridge(ClientEventHandler, UserNotifier, AbstractBlockLoader, HeyGenAvatarSupportMixin):
+class RealtimeBridge(ClientEventHandler, UserNotifier, AbstractBlockLoader, HeyGenAvatarSupportMixin,
+                     VoiceSupportMixin, AbstractUserNotifier, WebsocketSupportMixin):
 
     def __init__(self,
                  ui_session_manager: 'RealtimeSessionManager',
@@ -66,6 +70,7 @@ class RealtimeBridge(ClientEventHandler, UserNotifier, AbstractBlockLoader, HeyG
         self._current_context: Optional[InteractionContext] = None
         self._websocket: Optional[WebSocket] = None
         self._websocket_lock = asyncio.Lock()
+
         self.is_running = False
         self.is_connected = False
         self._is_new_bridge = True
@@ -99,82 +104,6 @@ class RealtimeBridge(ClientEventHandler, UserNotifier, AbstractBlockLoader, HeyG
     @property
     def model_config_loader(self):
         return self.ui_session_manager.model_config_loader
-
-    @property
-    def websocket(self) -> Optional[WebSocket]:
-        """Get current websocket connection."""
-        return self._websocket
-
-    async def _set_websocket(self, websocket: Optional[WebSocket]) -> None:
-        """
-        Internal method to set websocket with proper locking and cleanup.
-        
-        Args:
-            websocket: New websocket connection, or None to clear
-        """
-        async with self._websocket_lock:
-            # Close old websocket if it exists and is still open
-            if self._websocket is not None:
-                try:
-                    if self._websocket.client_state == WebSocketState.CONNECTED:
-                        await self._websocket.close()
-                        self.logger.debug(f"Closed old websocket for session {self.ui_session_id}")
-                except Exception as e:
-                    self.logger.debug(f"Error closing old websocket for session {self.ui_session_id}: {e}")
-            
-            # Set new websocket
-            self._websocket = websocket
-            self.is_connected = websocket is not None
-            
-            if websocket is not None:
-                self.logger.info(f"WebSocket connected for session {self.ui_session_id}")
-            else:
-                self.logger.info(f"WebSocket disconnected for session {self.ui_session_id}")
-
-    async def _clear_websocket(self) -> None:
-        """
-        Clear websocket reference without trying to close it.
-        Use this when the websocket is already closed by the client.
-        """
-        async with self._websocket_lock:
-            self._websocket = None
-            self.is_connected = False
-            self.logger.debug(f"Cleared websocket reference for session {self.ui_session_id}")
-
-    async def reconnect(self, websocket: WebSocket) -> None:
-        """
-        Reconnect the bridge with a new websocket connection.
-        
-        This allows a client to reconnect to an existing session without
-        losing bridge state (chat history, agent config, files, etc.).
-        
-        Args:
-            websocket: New websocket connection to use
-            
-        Note:
-            If an interaction is currently running, it will continue
-            and the new client will receive events once connected.
-        """
-        self.logger.info(f"Reconnecting UI session {self.ui_session_id}")
-        
-        # Accept the new websocket
-        await websocket.accept()
-        
-        # Replace the old websocket (this handles cleanup)
-        await self._set_websocket(websocket)
-        
-        # Reset new bridge flag to false since this is a reconnection
-        self._is_new_bridge = False
-
-        await self.send_chat_session()
-
-        # Let client know they can send input (unless interaction is running)
-        if not self._active_interact_task or self._active_interact_task.done():
-            await self.send_user_turn_start()
-        else:
-            self.logger.info(f"UI session {self.ui_session_id} reconnected during active interaction")
-        
-        self.logger.info(f"UI session {self.ui_session_id} successfully reconnected")
 
     async def flush_session(self, touch: bool = True, chat_session: Optional[ChatSession] = None) -> None:
         """Flush the current chat session to persistent storage"""
@@ -221,21 +150,7 @@ class RealtimeBridge(ClientEventHandler, UserNotifier, AbstractBlockLoader, HeyG
         await self.send_event(SystemMessageEvent(content=f"Chat Session {session_id} deleted", session_id=self.chat_session.session_id,
                                                  severity="info", role="system"))
 
-    async def set_agent_voice(self, voice_id: str) -> None:
-        if voice_id == "none":
-           voice = no_voice_model
-        else:
-            voice = next((v for v in self._voices if v.voice_id == voice_id), None)
 
-        if not voice:
-            await self.send_system_message(f"Voice '{voice_id}' not found", severity="error")
-            return
-
-        await self.set_agent_voice(voice)
-
-
-        self.voice_io_manager.change_voice(voice)
-        await self.send_event(AgentVoiceChangedEvent(voice=voice))
 
     async def reload_agents(self) -> None:
         self.ui_session_manager.agent_config_loader.load_agents()
@@ -372,7 +287,6 @@ class RealtimeBridge(ClientEventHandler, UserNotifier, AbstractBlockLoader, HeyG
     async def release_current_session(self) -> None:
         if self.chat_session is None:
             return
-        self._
         await self.chat_session_manager.release_session(self.chat_session.session_id, self.chat_session.user_id)
 
     async def new_chat_session(self, agent_key: Optional[str] = None) -> None:
@@ -386,11 +300,6 @@ class RealtimeBridge(ClientEventHandler, UserNotifier, AbstractBlockLoader, HeyG
         if 'BridgeTools' not in self.chat_session.agent_config.tools:
             self.chat_session.agent_config.tools.append('BridgeTools')
         await self.send_chat_session()
-
-
-    async def send_voices(self):
-        voices = [no_voice_model, heygen_avatar_voice_model] + open_ai_voice_models
-        await self.send_event(VoiceListEvent(voices=voices))
 
     def is_user_input_message(self, message: Dict[str, Any]) -> bool:
         if message.get('role') != 'user':
@@ -482,7 +391,6 @@ class RealtimeBridge(ClientEventHandler, UserNotifier, AbstractBlockLoader, HeyG
         self.chat_session.messages = messages
         self.logger.info(f"RealtimeBridge {self.chat_session.session_id}: Session messages updated")
         await self.flush_session()
-
 
     async def set_agent(self, agent_key: str) -> None:
         """Set the agent for the current session"""
@@ -590,28 +498,6 @@ class RealtimeBridge(ClientEventHandler, UserNotifier, AbstractBlockLoader, HeyG
     async def handle_runtime_event(self, event: BaseEvent):
         """Default handler for runtime events, forward to client"""
         await self.send_event(event)
-
-
-    @property
-    def avatar_think_message(self) -> str:
-        # Placeholder for avatar thinking message
-        return "Let me think about that..."
-
-    async def avatar_say(self, text: str, role: str = "assistant"):
-        if not self.avatar_session and not self.avatar_session_id:
-            self.logger.error(f"RealtimeBridge {self.ui_session_id}: No active avatar session to send message")
-            return
-        try:
-            await self.avatar_client.send_task(text)
-        except Exception as e:
-            self.logger.error(f"RealtimeBridge {self.ui_session_id}: Failed to send message to avatar: {e}")
-            await self.send_error(f"Failed to send message to avatar: {str(e)}")
-
-        await self.send_event(TextDeltaEvent(
-            content=text,
-            session_id=self.chat_session.session_id,
-            role=role
-        ))
 
     async def runtime_callback(self, event: BaseEvent):
         """Handle runtime events from the agent"""
@@ -737,61 +623,6 @@ class RealtimeBridge(ClientEventHandler, UserNotifier, AbstractBlockLoader, HeyG
             name=f"interact-{self.chat_session.session_id}"
         )
 
-    async def iter_interact(self, text: str, file_ids: Optional[List[str]] = None, max_buffer: int = 512) -> AsyncIterator[str]:
-        """
-        Wraps the interaction in an async generator to yield text chunks
-        as they are received from the agent so that they can be processed
-        by TTS system in real-time.
-
-        Usage:
-            async for chunk in iter_interact(agent, "Hello"):
-                yield chunk  # -> pipe to TTS
-
-        Backpressure policy: if producer is faster than consumer, we drop the oldest
-        item to keep latency low (tweak as you like).
-        """
-        queue: asyncio.Queue[Any] = asyncio.Queue(maxsize=max_buffer)
-        DONE = object()
-
-        def on_event(event: BaseEvent):
-            if event.type == "text_delta":
-                try:
-                    queue.put_nowait(event.content)
-                except asyncio.QueueFull:
-                    with suppress(Exception):
-                        queue.get_nowait()
-                    queue.put_nowait(event.content)
-
-            self.runtime_callback(event)
-
-        async def run_chat():
-            try:
-                await self.interact(text, file_ids, on_event)
-            except Exception as e:
-                # propagate runtime errors
-                await queue.put(e)
-            finally:
-                await queue.put(DONE)
-
-        # Run your chat in parallel while we consume the queue.
-        task = asyncio.create_task(run_chat())
-
-        try:
-            while True:
-                item = await queue.get()
-                if item is DONE:
-                    break
-                if isinstance(item, BaseException):
-                    raise item
-                yield item  # item is a str chunk
-        finally:
-            # If the consumer stops early (barge-in, stop button), cancel the chat.
-            if not task.done():
-                task.cancel()
-                with suppress(asyncio.CancelledError):
-                    await task
-
-
     async def send_to_all_user_sessions(self, event: BaseEvent):
         """Send an event to all sessions for the current user"""
         await self.ui_session_manager.send_to_all_user_sessions(self.chat_user.user_id, event)
@@ -800,7 +631,6 @@ class RealtimeBridge(ClientEventHandler, UserNotifier, AbstractBlockLoader, HeyG
         workspaces = self.ui_session_manager.user_workspaces[self.chat_user.user_id]
 
         await self.send_event(WorkspaceListEvent(workspaces=[ws.entry for ws in workspaces if ws.valid]))
-
 
     def get_cached_block(self, block_key: str, chat_session: 'ChatSession' = None) -> Optional[JinjaLikeTemplate]:
         if chat_session is None:
@@ -830,24 +660,7 @@ class RealtimeBridge(ClientEventHandler, UserNotifier, AbstractBlockLoader, HeyG
         try:
             await self.refresh_current_agent_config()
             await self.refresh_user_info()
-
-            agent_runtime = self.chat_user.runtime_cache.runtime_for_agent(self.chat_session.agent_config)
-            inputs = await self._build_interaction_inputs('preview_system_prompt', [])
-
-            context = InteractionContext(
-                inputs=inputs,
-                chat_session=self.chat_session,
-                chat_user=self.chat_user,
-                client_wants_cancel=self.client_wants_cancel,
-                runtime_callback=self.runtime_callback,
-                agent_runtime=agent_runtime,
-                block_loader=self,
-                notifier=self,
-                env_loader=self.chat_user)
-
-            await context.run_interaction()
-
-            sys_prompt = await agent_runtime.preview_system_prompt(context)
+            sys_prompt = await self.current_context.render_system_prompt()
         except Exception as e:
             error_type = type(e).__name__
             error_traceback = traceback.format_exc()
@@ -881,19 +694,18 @@ class RealtimeBridge(ClientEventHandler, UserNotifier, AbstractBlockLoader, HeyG
 
         return InteractionInputs(text=TextInput(content=user_message), images=image_inputs, audio=audio_inputs, files=document_inputs)
 
-    async def _build_interaction_context(self, user_message: str, file_ids: Optional[List[str]] = None, on_event: Optional[callable] = None) -> InteractionContext:
-        agent_runtime = self.chat_user.runtime_cache.runtime_for_agent(self.chat_session.agent_config)
-        inputs = await self._build_interaction_inputs(user_message, file_ids)
-        return InteractionContext(
+    @property
+    def current_context(self) -> InteractionContext:
+        if not self._current_context:
+            self._current_context = InteractionContext(
             chat_session=self.chat_session,
+            runtime_callback=self.runtime_callback,
             chat_user=self.chat_user,
-            inputs=inputs,
             client_wants_cancel=self.client_wants_cancel,
-            runtime_callback=on_event if on_event is not None else self.runtime_callback,
-            agent_runtime=agent_runtime,
             block_loader=self,
             notifier=self
         )
+        return self._current_context
 
     async def interact(self, user_message: str, file_ids: Optional[List[str]] = None, on_event: Optional[callable] = None) -> None:
         """
@@ -922,8 +734,6 @@ class RealtimeBridge(ClientEventHandler, UserNotifier, AbstractBlockLoader, HeyG
             await self.send_to_all_user_sessions(ChatSessionAddedEvent(chat_session=self.chat_session.as_index_entry()))
             await self.refresh_current_agent_config()
             await self.refresh_user_info()
-            context = await self._build_interaction_context(user_message, file_ids, on_event)
-
         except Exception as e:
             error_type = type(e).__name__
             error_traceback = traceback.format_exc()
@@ -933,7 +743,8 @@ class RealtimeBridge(ClientEventHandler, UserNotifier, AbstractBlockLoader, HeyG
             return
 
         try:
-            await context.agent_runtime.chat(context)
+            inputs = await self._build_interaction_inputs(user_message, file_ids)
+            await self.current_context.run_interaction(inputs)
         except Exception as e:
             error_type = type(e).__name__
             error_traceback = traceback.format_exc()
