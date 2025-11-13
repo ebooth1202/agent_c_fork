@@ -77,8 +77,8 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
             if parent_context is not None:
                 agent_runtime = parent_context.agent_runtime
             else:
-                if hasattr(chat_user, 'get_agent_runtime'):
-                    agent_runtime = chat_user.get_agent_runtime()
+                if hasattr(chat_user, 'runtime_factory'):
+                    agent_runtime = chat_user.r
 
 
 
