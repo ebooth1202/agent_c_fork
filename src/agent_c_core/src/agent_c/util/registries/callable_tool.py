@@ -3,6 +3,7 @@ import operator
 from typing import Dict, Optional, TYPE_CHECKING, List, Union, Any, Tuple, Mapping
 
 from agent_c.interfaces import ChatUserOrUserID, ensure_user_id, UserOrUserID
+from agent_c.interfaces.tool_provider import AbstractToolProvider
 from agent_c.util import to_snake_case
 from agent_c.util.registries.tool_defs import ToolDefRegistry
 from agent_c.util.registries.tool_source import ToolSourceRegistry
@@ -11,6 +12,7 @@ if TYPE_CHECKING:
     from agent_c.tools.callable_rool import CallableTool
     from agent_c.tools.tool_source import ToolSource
     from agent_c.tools.provider import ToolProvider
+    from agent_c.interfaces.tool_source import AbstractToolSource
 
 _XSD_TO_JSON_TYPES: Dict[str, str] = {
         # basic scalar mappings
@@ -155,20 +157,7 @@ class CallableToolRegistry:
             - When a source is instantiated, ALL of its tools become available in the registry
 
         Example:
-            >>> # Get a single tool by name
-            >>> weather_tool = CallableTool.get_or_instantiate('get_weather', 'user123')
-            >>>
-            >>> # Get multiple tools (mix of standalone and sourced)
-            >>> tools = CallableTool.get_or_instantiate(
-            ...     ['add_numbers', 'get_weather', 'query_database'],
-            ...     chat_user_or_user_id='user123',
-            ...     providers={'api': api_provider, 'db': db_provider}
-            ... )
-            >>>
-            >>> # Check what was retrieved
-            >>> if tools:
-            ...     for tool in tools:
-            ...         print(f"Tool: {tool.name}, Source: {tool.definition.tool_source or 'standalone'}")
+
         """
         user_registry = cls.registry(chat_user_or_user_id)
         from agent_c.tools.callable_rool import CallableTool
@@ -247,18 +236,7 @@ class CallableToolRegistry:
             - The returned CallableTool list aggregates tools from all successfully loaded sources
 
         Example:
-            >>> # Get tools from a single source (instantiates if needed)
-            >>> tools = CallableTool.get_or_instantiate_for_source('weather_api', 'user123')
-            >>>
-            >>> # Get tools from multiple sources
-            >>> tools = CallableTool.get_or_instantiate_for_source(
-            ...     ['calculator', 'weather_api', 'database_query'],
-            ...     chat_user_or_user_id='user123',
-            ...     providers=my_providers
-            ... )
-            >>> if tools:
-            ...     for tool in tools:
-            ...         print(f"Available tool: {tool.name}")
+
         """
         callable_tools: List['CallableTool'] = []
         user_id = ensure_user_id(chat_user_or_user_id)
@@ -478,10 +456,10 @@ class CallableToolRegistry:
     @classmethod
     def instantiate_source(cls, tool_source_or_sources: Union[str, List[str]],
                            chat_user_or_user_id: ChatUserOrUserID = 'global',
-                           providers: Dict[str, 'ToolProvider'] = None,
+                           providers: Mapping[str, 'AbstractToolProvider'] = None,
                            *args,
                            **kwargs
-                           ) -> Optional[Union[List['ToolSource'], 'ToolSource']]:
+                           ) -> Optional[Union[List['AbstractToolSource'], 'AbstractToolSource']]:
         """
         Instantiate one or more tool sources for a specific user, with automatic provider resolution.
 
@@ -517,17 +495,7 @@ class CallableToolRegistry:
             - Arguments are filtered per source based on each source's __init__ signature
 
         Example:
-            >>> # Instantiate a single source
-            >>> source = ToolSource.instantiate_source('weather_api', user_id='user123')
-            >>>
-            >>> # Instantiate multiple sources with providers
-            >>> providers = {'api': ApiProvider(), 'db': DatabaseProvider()}
-            >>> sources = ToolSource.instantiate_source(
-            ...     ['weather_api', 'calculator', 'database_query'],
-            ...     chat_user_or_user_id='user123',
-            ...     providers=providers,
-            ...     api_key='secret123'
-            ... )
+
         """
         sources = set(tool_source_or_sources) if isinstance(tool_source_or_sources, list) else {tool_source_or_sources}
 
