@@ -752,7 +752,7 @@ class CallableToolRegistry:
             *,
             service_name: Optional[str] = None,
             port_name: Optional[str] = None,
-            tool_name: Optional[str] = "soap",
+            tool_name: Optional[str] = None,
             block: Optional[str] = None
     ) -> List[CallableTool]:
         """
