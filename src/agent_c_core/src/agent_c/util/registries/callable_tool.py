@@ -1,14 +1,46 @@
 import inspect
+import operator
 from typing import Dict, Optional, TYPE_CHECKING, List, Union, Any, Tuple, Mapping
 
-from agent_c.interfaces import ChatUserOrUserID, ensure_user_id
+from agent_c.interfaces import ChatUserOrUserID, ensure_user_id, UserOrUserID
+from agent_c.util import to_snake_case
 from agent_c.util.registries.tool_defs import ToolDefRegistry
 from agent_c.util.registries.tool_source import ToolSourceRegistry
 
 if TYPE_CHECKING:
-    from agent_c.tools.tool import CallableTool
+    from agent_c.tools.callable_rool import CallableTool
     from agent_c.tools.tool_source import ToolSource
     from agent_c.tools.provider import ToolProvider
+
+_XSD_TO_JSON_TYPES: Dict[str, str] = {
+        # basic scalar mappings
+        "string": "string",
+        "normalizedString": "string",
+        "token": "string",
+        "language": "string",
+
+        "int": "integer",
+        "integer": "integer",
+        "long": "integer",
+        "short": "integer",
+        "byte": "integer",
+        "unsignedInt": "integer",
+        "unsignedShort": "integer",
+        "unsignedLong": "integer",
+        "unsignedByte": "integer",
+
+        "float": "number",
+        "double": "number",
+        "decimal": "number",
+
+        "boolean": "boolean",
+
+        # date-ish – model as strings, caller can layer formats if desired
+        "date": "string",
+        "dateTime": "string",
+        "time": "string",
+    }
+
 
 class CallableToolRegistry:
     _registry: Dict[str, Dict[str, 'CallableTool']] = {}
@@ -52,6 +84,11 @@ class CallableToolRegistry:
             return [user_registry.get(name) for name in name_or_names]
         else:
             return user_registry.get(name_or_names)
+
+    @classmethod
+    def get_all_with_prefix(cls, prefix: str, chat_user_or_user_id: ChatUserOrUserID = 'global') -> List['CallableTool']:
+        user_registry = cls.registry(chat_user_or_user_id)
+        return [tool for name, tool in user_registry.items() if name.startswith(prefix)]
 
     @classmethod
     def exists(cls, name: str, chat_user_or_user_id: ChatUserOrUserID = 'global') -> bool:
@@ -243,6 +280,200 @@ class CallableToolRegistry:
             return None
 
         return callable_tools
+
+    @classmethod
+    def from_swagger(cls, client: 'SwaggerClient', tool_name: str = 'swagger', user: UserOrUserID = 'global') -> Optional[List['CallableTool']]:
+        from agent_c.tools.tool import ToolDefinition
+        from agent_c.tools.callable_rool import CallableTool
+        new_tools: List[CallableTool] = []
+        for resource_name in dir(client):
+            if resource_name.startswith('_'):
+                continue
+
+            resource = getattr(client, resource_name)
+
+            for callable_name in dir(resource):
+                if callable_name.startswith('_'):
+                    continue
+
+                operation = getattr(resource, callable_name)
+
+                # Check if this is actually a Bravado operation
+                if not hasattr(operation, 'operation'):
+                    continue
+
+                # Extract operation details
+                op_spec = operation.operation
+
+                # Build tool name: resource_name + _ + callable_name
+                tool_full_name = f"{tool_name}.{to_snake_case(resource_name)}_{to_snake_case(callable_name)}"
+
+                # Build schemas from OpenAPI operation spec
+                schemas = cls._build_schemas_from_operation(tool_full_name, op_spec)
+
+                # Create wrapper that handles Bravado's Future result
+                wrapper_func = cls._create_operation_wrapper(operation, op_spec)
+
+                # Create ToolDefinition with extracted schema
+                tool_def = ToolDefinition(
+                    name=tool_full_name,
+                    func=wrapper_func,
+                    schemas=schemas,
+                    tool_source=None,
+                    description=op_spec.op_spec.get('summary') or op_spec.op_spec.get('description', ''),
+                    user_description=op_spec.op_spec.get('summary') or op_spec.op_spec.get('description', ''),
+                    is_async=False,  # Bravado operations are sync (they return futures)
+                    requires_context=False,
+                    requires_tool_call_id=False,
+                    register=False
+                )
+
+                # Create CallableTool
+                callable_tool = CallableTool(definition=tool_def, instance=None)
+                cls.register(callable_tool, user)
+                new_tools.append(callable_tool)
+
+        return new_tools if len(new_tools) > 0 else None
+
+    @staticmethod
+    def _create_operation_wrapper(operation, op_spec):
+        """Create a wrapper function that properly calls the Bravado operation"""
+
+        def wrapper(**kwargs):
+            # Bravado operations return a BravadoResponseFuture
+            # Call .result() to get the actual response
+            future = operation(**kwargs)
+            return future.result()
+
+        # Set function metadata for better introspection
+        wrapper.__name__ = operation.operation.operation_id or "swagger_operation"
+        wrapper.__doc__ = op_spec.op_spec.get('description', '')
+
+        return wrapper
+
+    @staticmethod
+    def _build_schemas_from_operation(tool_name: str, op_spec) -> Dict[str, Dict[str, Any]]:
+        """Convert Bravado/OpenAPI operation spec to Agent C tool schemas"""
+
+        description = op_spec.op_spec.get('summary') or op_spec.op_spec.get('description', f'{tool_name} operation')
+
+        # Build parameters from OpenAPI parameter definitions
+        properties = {}
+        required = []
+
+        # Access parameters from the operation spec directly
+        # op_spec.op_spec is the raw OpenAPI operation dict
+        params_list = op_spec.op_spec.get('parameters', [])
+
+        for param_spec in params_list:
+            param_name = param_spec.get('name')
+            param_location = param_spec.get('in')  # 'query', 'path', 'body', etc.
+            param_required = param_spec.get('required', False)
+            param_description = param_spec.get('description', '')
+
+            # Handle body parameters differently (they have a schema)
+            if param_location == 'body':
+                # Body parameters have a 'schema' field which might be a $ref
+                schema = param_spec.get('schema', {})
+
+                if '$ref' in schema:
+                    # Reference to a definition - need to resolve it
+                    # For now, we'll just note it's an object type
+                    # You could resolve the $ref using swagger_spec.definitions
+                    ref_path = schema['$ref']  # e.g., '#/definitions/Pet'
+                    definition_name = ref_path.split('/')[-1]
+
+                    # Try to resolve the definition
+                    if hasattr(op_spec, 'swagger_spec') and hasattr(op_spec.swagger_spec, 'definitions'):
+                        definition = op_spec.swagger_spec.definitions.get(definition_name)
+                        if definition and hasattr(definition, '_model_spec'):
+                            # Get the actual schema from the definition
+                            model_spec = definition._model_spec
+                            properties[param_name] = {
+                                'type': 'object',
+                                'description': param_description,
+                                # Could add the actual properties from model_spec here
+                            }
+                        else:
+                            properties[param_name] = {
+                                'type': 'object',
+                                'description': param_description or f'Object of type {definition_name}'
+                            }
+                    else:
+                        properties[param_name] = {
+                            'type': 'object',
+                            'description': param_description or f'Object reference: {definition_name}'
+                        }
+                else:
+                    # Inline schema
+                    param_type = schema.get('type', 'object')
+                    properties[param_name] = {
+                        'type': param_type,
+                        'description': param_description
+                    }
+            else:
+                # Query, path, header, etc. parameters
+                param_type = param_spec.get('type', 'string')
+
+                # Map OpenAPI types to JSON schema types
+                type_mapping = {
+                    'integer': 'integer',
+                    'number': 'number',
+                    'string': 'string',
+                    'boolean': 'boolean',
+                    'array': 'array',
+                    'object': 'object'
+                }
+
+                json_type = type_mapping.get(param_type, 'string')
+
+                properties[param_name] = {
+                    'type': json_type,
+                    'description': param_description
+                }
+
+                # Add additional constraints if present
+                if 'enum' in param_spec:
+                    properties[param_name]['enum'] = param_spec['enum']
+                if 'format' in param_spec:
+                    properties[param_name]['format'] = param_spec['format']
+
+            if param_required:
+                required.append(param_name)
+
+        # Build parameter schema
+        parameters = None
+        if properties:
+            parameters = {
+                'type': 'object',
+                'properties': properties
+            }
+            if required:
+                parameters['required'] = required
+
+        # Claude schema format
+        claude_schema = {
+            'name': tool_name,
+            'description': description,
+        }
+        if parameters:
+            claude_schema['input_schema'] = parameters
+
+        # OpenAI schema format
+        openai_schema = {
+            'type': 'function',
+            'function': {
+                'name': tool_name,
+                'description': description
+            }
+        }
+        if parameters:
+            openai_schema['function']['parameters'] = parameters
+
+        return {
+            'claude': claude_schema,
+            'openai': openai_schema
+        }
 
     @classmethod
     def instantiate_source(cls, tool_source_or_sources: Union[str, List[str]],
@@ -463,3 +694,181 @@ class CallableToolRegistry:
             filtered_kwargs = {k: v for k, v in kwargs.items() if k in param_names}
 
         return filtered_args, filtered_kwargs
+
+    # --- helpers ---------------------------------------------------------------
+
+
+
+    @staticmethod
+    def _xsd_type_to_json_type(xsd_type_name: Optional[str]) -> str:
+        """
+        Map a Zeep XSD built-in type name to a JSON Schema type.
+        Falls back to 'string' for unknown/complex types.
+        """
+        if not xsd_type_name:
+            return "string"
+        return _XSD_TO_JSON_TYPES.get(xsd_type_name, "string")
+
+    def _build_input_schema_for_operation(self, operation) -> Dict[str, Any]:
+        """
+        Build a minimal JSON-like schema from a Zeep operation.
+
+        We introspect:
+            operation.input.body.type.elements
+        which is a list of (name, Element) tuples. :contentReference[oaicite:5]{index=5}
+        """
+        properties: Dict[str, Any] = {}
+        required: List[str] = []
+
+        body = getattr(operation.input, "body", None)
+        if not body or not getattr(body, "type", None):
+            # No typed body – just allow a free-form dict
+            return {
+                "type": "object",
+                "description": "Free-form payload for SOAP body.",
+                "additionalProperties": True,
+            }
+
+        elements: List[Tuple[str, Any]] = getattr(body.type, "elements", [])  # type: ignore[assignment]
+
+        for _, element in elements:
+            # element is a zeep.xsd.Element
+            name = element.name
+            xsd_type_name = getattr(getattr(element, "type", None), "name", None)
+            json_type = self._xsd_type_to_json_type(xsd_type_name)
+
+            prop_schema: Dict[str, Any] = {
+                "type": json_type,
+                "description": f"SOAP parameter '{name}' (XSD type: {xsd_type_name})",
+            }
+
+            # Simple heuristic: flags non-optional params as required
+            if not getattr(element, "is_optional", False):
+                required.append(name)
+
+            properties[name] = prop_schema
+
+        schema: Dict[str, Any] = {
+            "type": "object",
+            "properties": properties,
+            "additionalProperties": False,
+        }
+        if required:
+            schema["required"] = required
+
+        return schema
+
+    @classmethod
+    def _make_operation_func(cls, client: 'Zeep.Client', service_name: str, port_name: str, operation_name: str):
+        """
+        Build a Python callable that delegates to the Zeep service operation.
+
+        We bind the service/port once and then call the operation by name. :contentReference[oaicite:6]{index=6}
+        """
+        # Binding once keeps things simple; if you want per-call binding, move this inside the inner func.
+        service_proxy = client.bind(service_name, port_name)
+
+        def _func(**kwargs):
+            # kwargs should match the operation's parameter names
+            zeep_op = getattr(service_proxy, operation_name)
+            return zeep_op(**kwargs)
+
+        _func.__name__ = f"soap_{service_name}_{port_name}_{operation_name}"
+        _func.__doc__ = f"Auto-generated SOAP wrapper for {service_name}.{port_name}.{operation_name}"
+        return _func
+
+
+    @classmethod
+    def from_wsdl(cls,
+            client: 'Zeep.Client',
+            *,
+            service_name: Optional[str] = None,
+            port_name: Optional[str] = None,
+            tool_name: Optional[str] = "soap",
+            block: Optional[str] = None
+    ) -> List[CallableTool]:
+        """
+        Introspect a WSDL with Zeep and auto-register callable tools
+        for each SOAP operation on the chosen service/port.
+
+        Returns the list of created CallableTool instances.
+        """
+        from agent_c.tools.tool import ToolDefinition
+        from agent_c.tools.callable_rool import CallableTool
+
+        # --- pick service/port -------------------------------------------------
+        # If not explicitly provided, use the first service + first port, which
+        # matches Zeep's own default behavior. :contentReference[oaicite:8]{index=8}
+        if service_name is None or port_name is None:
+            services = list(client.wsdl.services.values())
+            if not services:
+                raise RuntimeError(f"No services found in WSDL")
+
+            default_service = services[0]
+            service_name = service_name or default_service.name
+
+            ports = list(default_service.ports.values())
+            if not ports:
+                raise RuntimeError(f"No ports found in service {service_name} for WSDL")
+
+            default_port = ports[0]
+            port_name = port_name or default_port.name
+
+        service = client.wsdl.services[service_name]
+        port = service.ports[port_name]
+
+        # Get operations sorted for stability. :contentReference[oaicite:9]{index=9}
+        zeep_operations = sorted(
+            port.binding._operations.values(),
+            key=operator.attrgetter("name"),
+        )
+
+        tools: List[CallableTool] = []
+
+        for op in zeep_operations:
+            op_name: str = op.name
+
+            # Build a tool name; this is where you'd mirror your from_swagger naming
+            if tool_name:
+                tool_name = f"{tool_name}.{op_name}"
+            else:
+                tool_name = op_name
+
+            # Build the callable wrapper
+            func = cls._make_operation_func(client, service_name, port_name, op_name)
+
+            # Build a minimal schema entry that matches your ToolDefinition expectations. :contentReference[oaicite:10]{index=10}
+            input_schema = cls._build_input_schema_for_operation(op)
+
+            schemas: Dict[str, Dict[str, Any]] = {
+                # Enough for your _to_md() to work and for LLM callers to get structure.
+                "claude": {
+                    "input_schema": input_schema,
+                },
+                # If your from_swagger populates other providers (openai, etc.),
+                # you can mirror that here as well.
+            }
+
+            description = f"SOAP operation '{op_name}' on {service_name}/{port_name} from WSDL"
+
+            # Create the ToolDefinition; it will auto-register with ToolDefRegistry. :contentReference[oaicite:11]{index=11}
+            definition = ToolDefinition(
+                name=tool_name,
+                func=func,
+                schemas=schemas,
+                tool_source=None,
+                block=block,
+                user_description=description,
+                description=description,
+                is_async=False,
+                requires_context=False,
+                requires_tool_call_id=False,
+            )
+
+            # Wire it into a CallableTool and register that with CallableToolRegistry. :contentReference[oaicite:12]{index=12}
+            callable_tool = CallableTool(definition=definition, instance=None)
+            callable_tool.register()
+
+            tools.append(callable_tool)
+
+        return tools
