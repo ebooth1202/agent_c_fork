@@ -1,5 +1,5 @@
 import threading
-from typing import Optional, TYPE_CHECKING
+from typing import Optional, TYPE_CHECKING, Callable, Awaitable
 from agent_c.interfaces.tools import ToolProviderDict
 
 try:
@@ -21,6 +21,16 @@ if TYPE_CHECKING:
 
 class AbstractInteractionContext(AbstractUserNotifier):
     """Abstract base class for interaction context."""
+    @property
+    def runtime_callback(self) -> Optional[Callable[[BaseEvent], Awaitable[None]]]:
+        """Callback function to handle runtime events."""
+        if hasattr(self, '_runtime_callback'):
+            return self._runtime_callback
+        return None
+
+    @runtime_callback.setter
+    def runtime_callback(self, value: Callable[[BaseEvent], Awaitable[None]]) -> None:
+        self._runtime_callback = value
 
     @property
     def interaction_id(self) -> str:

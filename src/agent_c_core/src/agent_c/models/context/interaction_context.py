@@ -3,6 +3,8 @@ import threading
 from pydantic import Field, model_validator
 from typing import Optional, Dict, Any, Callable, Awaitable, TYPE_CHECKING, Union
 from agent_c.agent_runtimes.models.runtime_events import BaseEvent, RenderMediaEvent
+from agent_c.agent_runtimes.runtimes.runtime_factory import RuntimeFactoryUserAdapter, RuntimeFactory
+from agent_c.interfaces.agent_configuration import AbstractAgentConfiguration
 from agent_c.interfaces.agent_runtime import AbstractAgentRuntime
 from agent_c.interfaces.chat_session import AbstractChatSession
 from agent_c.interfaces.chat_session_manager import AbstractChatSessionManager
@@ -55,10 +57,11 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
     _has_tool_proxy: Optional[HasProxy] = None
 
     def __init__(self, chat_user: AbstractChatUser, chat_session: AbstractChatSession, client_wants_cancel: threading.Event,
-                    parent_context: Optional[AbstractInteractionContext] = None, agent_runtime: Optional[AbstractAgentRuntime] = None,
+                    parent_context: Optional[AbstractInteractionContext] = None,
                     tool_providers: Optional[ToolProviderDict] = None, block_loader: Optional[AbstractBlockLoader] = None,
                     notifier: Optional[AbstractUserNotifier] = None, env_provider: Optional[AbstractEnvProvider] = None,
-                    tool_cache: Optional[AbstractToolCache] = None, chat_session_manager: Optional[AbstractChatSessionManager]= None):
+                    tool_cache: Optional[AbstractToolCache] = None, chat_session_manager: Optional[AbstractChatSessionManager]= None,
+                    runtime_callback: Optional[Callable[[BaseEvent], Awaitable[None]]] = None, *args, **kwargs):
         self.chat_user = chat_user
         self.chat_session = chat_session
         self.client_wants_cancel = client_wants_cancel
@@ -73,20 +76,8 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
         self.env_provider = env_provider
         self.tool_cache = tool_cache
         self.chat_session_manager = chat_session_manager
-        if agent_runtime is None:
-            if parent_context is not None:
-                agent_runtime = parent_context.agent_runtime
-            else:
-                if hasattr(chat_user, 'runtime_factory'):
-                    agent_runtime = chat_user.r
-
-
-
-
-
-        super().__init__(chat_user=chat_user, *args, **kwargs)
-
-
+        self.runtime_callback = runtime_callback
+        super().__init__(*args, **kwargs)
 
     def populate_render_variables(self, context: 'InteractionContext', data: Dict[str, Any]):
         session_name = self.chat_session.session_name or "ALERT! This session has no name!  Use `bridge_set_session_name` to set a name once you know the topic of the session."
@@ -96,15 +87,19 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
         for source in self.tool_collection.tool_source_instance_list:
             source.populate_render_variables(context, data)
 
-    async def run_interaction(self, inputs: Optional[InteractionInputs] = None) -> None:
+    async def run_interaction(self, inputs: InteractionInputs, runtime_factory: Optional[Union[RuntimeFactoryUserAdapter, RuntimeFactory]] = None) -> None:
         """
         Runs the interaction by invoking the agent runtime's run_interaction method.
         """
-        if inputs:
-            self.inputs = inputs
-            self.interaction_id = f"{self.chat_session.session_id}:{MnemonicSlugs.generate_slug(2)}"
+        self.inputs = inputs
+        self.interaction_id = f"{self.chat_session.session_id}:{MnemonicSlugs.generate_slug(2)}"
+        if runtime_factory is None:
+            runtime_factory = self.chat_user.runtime_factory
+
+        self.agent_runtime = runtime_factory.runtime_for_agent(self.current_agent)
 
         await self.agent_runtime.chat(self)
+
         self.chat_session.agent_config.tool_source_names = [instance.name for instance in self.tool_collection.tool_source_instance_list]
         self.chat_session.agent_config.tool_names = [tool.name for tool in self.tool_collection.tool_list]
         self.chat_session.touch()
@@ -114,7 +109,7 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
         return platform_timestamp()
 
     @property
-    def current_agent(self) -> 'CurrentAgentConfiguration':
+    def current_agent(self) -> 'AbstractAgentConfiguration':
         return self.chat_session.agent_config
 
     @property
@@ -176,7 +171,6 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
             values['interaction_id'] = f"{values['chat_session'].session_id}:{MnemonicSlugs.generate_slug(2)}"
 
         return values
-
 
     async def render_media_markdown(self, markdown_text: str, sent_by_class: Optional[str] = None, sent_by_function: Optional[str] = None,
                                     file_name: Optional[str] = None, foreign_content: bool = False) -> None:
