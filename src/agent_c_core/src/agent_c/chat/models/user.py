@@ -4,15 +4,20 @@ from pydantic import Field, model_validator, BeforeValidator
 
 from agent_c.agent_runtimes.agent_memory_provider import AgentMemoryProvider
 from agent_c.interfaces.env_provider import AbstractEnvProvider
-from agent_c.interfaces.tool_provider import AbstractToolProvider
+from agent_c.interfaces.metadata_provider import MetadataProvider
+from agent_c.interfaces.tools import ToolProviderDict
+from agent_c.tools.mixins.tool_config_prodvider import ToolConfigProvider
+from agent_c.tools.mixins.tool_memcache_provider import ToolMemcacheProvider
+from agent_c.tools.mixins.workspace_provider import WorkspaceProviderMixin
 from agent_c.util import MnemonicSlugs
 from agent_c.models.base import UpdatableModel
 
 if TYPE_CHECKING:
-    from agent_c.agent_runtimes.models.user_runtime_cache_entry import UserRuntimeCacheEntry
+    from agent_c.agent_runtimes import RuntimeFactoryUserAdapter
 
 
-class ChatUser(UpdatableModel, AgentMemoryProvider, AbstractEnvProvider):
+class ChatUser(UpdatableModel, AgentMemoryProvider, AbstractEnvProvider, MetadataProvider,
+               AgentMemoryProvider, WorkspaceProviderMixin, ToolMemcacheProvider, ToolConfigProvider):
     version: int = Field(1, description="The version of the user model. This is used to track changes in the user model.")
     user_id: str = Field(
         default_factory=lambda: MnemonicSlugs.generate_slug(2),
@@ -28,23 +33,25 @@ class ChatUser(UpdatableModel, AgentMemoryProvider, AbstractEnvProvider):
     meta: Dict[str, Any] = Field(default_factory=dict, description="Arbitrary user metadata.")
     tool_configuration: Dict[str, Dict] = Field(default_factory=dict, description="User-specific tool configuration settings.")
 
-    _runtime_cache: 'UserRuntimeCacheEntry' = None
     __password_hash: Optional[str] = None  # Internal use only, not serialized
 
     _workspace_list: List = []
     _workspaces: Dict[str, Any] = {}
-    _tool_data_cache: Dict[str, Dict[str, Any]] = {}
+    _tool_memcache: Dict[str, Dict[str, Any]] = {}
     _tool_provider_cache: Dict[str, Any] = {}
 
     @property
-    def runtime_cache(self) ->  'UserRuntimeCacheEntry':
-        """Get the runtime cache for this user."""
-        return self._runtime_cache
+    def runtime_factory(self) -> Optional[RuntimeFactoryUserAdapter]:
+        """Get the runtime factory for this user."""
+        if not hasattr(self, '_runtime_factory'):
+            self._runtime_factory = None
 
-    @runtime_cache.setter
-    def runtime_cache(self, value: 'UserRuntimeCacheEntry') -> None:
+        return self._runtime_factory
+
+    @runtime_factory.setter
+    def runtime_factory(self, value: Optional[RuntimeFactoryUserAdapter]) -> None:
         """Set the runtime cache for this user."""
-        self._runtime_cache = value
+        self._runtime_factory = value
 
     @property
     def metadata(self) -> Dict[str, Any]:
@@ -54,8 +61,17 @@ class ChatUser(UpdatableModel, AgentMemoryProvider, AbstractEnvProvider):
         """
         return self.meta
 
+    @metadata.setter
+    def metadata(self, value: Dict[str, Any]) -> None:
+        """
+        Set the user metadata dictionary.
+        This is an alias for the `meta` field for compatibility with AbstractChatUser.
+        """
+        self.meta = value
+        self.touch()
+
     @property
-    def tool_providers(self) -> Dict[str, AbstractToolProvider]:
+    def tool_providers(self) -> ToolProviderDict:
         """
         Get the tool provider cache dictionary for the user.
         This allows caching of tool provider instances specific to the user.
@@ -63,45 +79,8 @@ class ChatUser(UpdatableModel, AgentMemoryProvider, AbstractEnvProvider):
         """
         return self._tool_provider_cache
 
-    def tool_cache(self, tool_name: Any) -> Dict:
-        """
-        Get or create a tool-specific cache dictionary for the given tool name.
-        This allows tools to store user-specific data persistently across interactions. Without maintaining state themselves
-        """
-        if isinstance(tool_name, str):
-            key = tool_name
-        elif hasattr(tool_name, 'name'):
-            key = tool_name.name
-        elif hasattr(tool_name, '__class__') and hasattr(tool_name.__class__, 'name'):
-            key = tool_name.__class__.name
-        else:
-            key = str(tool_name)
-
-        if key not in self._tool_data_cache:
-            self._tool_data_cache[key] = {}
-
-        return self._tool_data_cache[key]
-
-    @property
-    def workspace_list(self) -> List:
-        """Get the list of workspaces associated with the user."""
-        return self._workspace_list
-
-    @workspace_list.setter
-    def workspace_list(self, value: List) -> None:
-        """Set the list of workspaces associated with the user."""
-        self._workspace_list = value
-        self._workspaces = {ws.name: ws for ws in value}
-
-    @property
-    def workspaces(self) -> Dict[str, Any]:
-        """
-        Get the dictionary of workspaces associated with the user, keyed by workspace name.
-        These allow your tool to access local / remote files systems
-
-        Key is the workspace name.
-        """
-        return self._workspaces
+    def tool_config(self, tool_name: str) -> Dict[str, Any]:
+        return self.tool_configuration.setdefault(tool_name, {})
 
     @property
     def biographic_data(self) -> Dict[str, Any]:
