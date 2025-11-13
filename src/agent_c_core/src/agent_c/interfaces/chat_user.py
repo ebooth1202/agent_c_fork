@@ -3,26 +3,87 @@ from typing import Optional, List, Any, Dict, TYPE_CHECKING
 
 from agent_c.interfaces.env_provider import AbstractEnvProvider
 from agent_c.interfaces.metadata_provider import MetadataProvider
+from ..tools.mixins.tool_config_prodvider import ToolConfigProvider
+from ..tools.mixins.tool_memcache_provider import ToolMemcacheProvider
+from ..tools.mixins.workspace_provider import WorkspaceProviderMixin
 
 if TYPE_CHECKING:
+    from .runtime_factory import RuntimeFactoryUserAdapter
     from agent_c.interfaces.tool_provider import AbstractToolProvider
-    from agent_c.interfaces.agent_runtime import AbstractAgentRuntime
 
 
-class AbstractChatUser(MetadataProvider, AbstractEnvProvider):
+class AbstractChatUser(MetadataProvider, AbstractEnvProvider, WorkspaceProviderMixin,
+                       ToolMemcacheProvider, ToolConfigProvider):
     """Abstract base class for chat user information."""
+
+    def __init__(
+            self,
+            user_id: Optional[str] = None,
+            user_name: Optional[str] = None,
+            email: Optional[str] = None,
+            first_name: Optional[str] = None,
+            last_name: Optional[str] = None,
+            roles: Optional[List[str]] = None,
+            groups: Optional[List[str]] = None,
+            tool_providers: Optional[Mapping[str, 'AbstractToolProvider']] = None,
+            biographic_data: Optional[Dict[str, Any]] = None,
+            runtime_factory: Optional['RuntimeFactoryUserAdapter'] = None,
+    ) -> None:
+        """Initialize the chat user with optional properties.
+
+        Args:
+            user_id: The user's unique identifier
+            user_name: The user's display name
+            email: The user's email address
+            first_name: The user's first name
+            last_name: The user's last name
+            roles: List of roles assigned to the user
+            groups: List of groups the user belongs to
+            tool_providers: Mapping of tool provider names to provider instances
+            biographic_data: Additional biographical information about the user
+        """
+        if user_id is not None:
+            self.user_id = user_id
+
+        if user_name is not None:
+            self.user_name = user_name
+
+        if email is not None:
+            self.email = email
+
+        if first_name is not None:
+            self.first_name = first_name
+
+        if last_name is not None:
+            self.last_name = last_name
+
+        if roles is not None:
+            self.roles = roles
+
+        if groups is not None:
+            self.groups = groups
+
+        if tool_providers is not None:
+            self.tool_providers = tool_providers
+
+        if biographic_data is not None:
+            self.biographic_data = biographic_data
+
+        if runtime_factory is not None:
+            self.runtime_factory = runtime_factory
+
     @property
-    def runtime_cache(self) -> Dict[str, 'AbstractAgentRuntime']:
+    def runtime_factory(self) -> Optional['RuntimeFactoryUserAdapter']:
         """Get the runtime cache for this user."""
-        if not hasattr(self, '_runtime_cache'):
-            self._runtime_cache = {}
+        if not hasattr(self, '_runtime_factory'):
+            self._runtime_factory = None
 
-        return self._runtime_cache
+        return self._runtime_factory
 
-    @runtime_cache.setter
-    def runtime_cache(self, value: Dict[str, Any]) -> None:
+    @runtime_factory.setter
+    def runtime_factory(self, value: Optional['RuntimeFactoryUserAdapter']) -> None:
         """Set the runtime cache for this user."""
-        self._runtime_cache = value
+        self._runtime_factory = value
 
     @property
     def user_id(self) -> str:
@@ -48,13 +109,6 @@ class AbstractChatUser(MetadataProvider, AbstractEnvProvider):
     def user_name(self, value: str) -> None:
         """Set the user name."""
         self._user_name = value
-
-    @property
-    def tool_configuration(self) -> Mapping[str, Any]:
-        if not hasattr(self, '_tool_configuration'):
-            self._tool_configuration = {}
-
-        return self._tool_configuration
 
     @property
     def email(self) -> Optional[str]:
@@ -132,12 +186,6 @@ class AbstractChatUser(MetadataProvider, AbstractEnvProvider):
         """Set the tool providers available to this user."""
         self._tool_providers = value
 
-    def tool_cache(self, tool_name: Any) -> Dict:
-        if not hasattr(self, '_tool_cache'):
-            self._tool_cache = {}
-
-        return self._tool_cache.setdefault(tool_name, {})
-
     @property
     def workspace_list(self) -> List:
         return []
@@ -167,3 +215,18 @@ class AbstractChatUser(MetadataProvider, AbstractEnvProvider):
     @property
     def is_new_user(self) -> bool:
         return False
+
+from . import UserOrUserID
+_DUMMY_USER_OBJECTS: dict[str, AbstractChatUser] = {}
+
+def ensure_user_obj(user_or_id: Optional[UserOrUserID]) -> AbstractChatUser:
+    if user_or_id is None:
+        return _DUMMY_USER_OBJECTS.setdefault("global", AbstractChatUser(user_id="global"))
+
+    if isinstance(user_or_id, str):
+        return _DUMMY_USER_OBJECTS.setdefault(user_or_id, AbstractChatUser(user_id=user_or_id))
+
+    if hasattr(user_or_id, 'user_id'):
+        return user_or_id
+
+    return _DUMMY_USER_OBJECTS.setdefault(str(user_or_id), AbstractChatUser(user_id=str(user_or_id)))
