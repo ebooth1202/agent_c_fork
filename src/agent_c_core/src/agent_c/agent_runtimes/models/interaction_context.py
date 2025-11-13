@@ -60,7 +60,7 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
                     parent_context: Optional[AbstractInteractionContext] = None,
                     tool_providers: Optional[ToolProviderDict] = None, block_loader: Optional[AbstractBlockLoader] = None,
                     notifier: Optional[AbstractUserNotifier] = None, env_provider: Optional[AbstractEnvProvider] = None,
-                    tool_cache: Optional[AbstractToolCache] = None, chat_session_manager: Optional[AbstractChatSessionManager]= None,
+                    chat_session_manager: Optional[AbstractChatSessionManager]= None,
                     runtime_callback: Optional[Callable[[BaseEvent], Awaitable[None]]] = None, *args, **kwargs):
         self.chat_user = chat_user
         self.chat_session = chat_session
@@ -74,7 +74,6 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
                 env_provider = chat_user
 
         self.env_provider = env_provider
-        self.tool_cache = tool_cache
         self.chat_session_manager = chat_session_manager
         self.runtime_callback = runtime_callback
         super().__init__(*args, **kwargs)
@@ -230,3 +229,32 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
             event (BaseEvent): The event to be sent.
         """
         await self.streaming_callback(event)
+
+    def clone(self, as_child: bool = False, chat_user: Optional[ AbstractChatUser]=None,
+                    chat_session: Optional[AbstractChatSession] = None, client_wants_cancel: Optional[threading.Event] = None,
+                    parent_context: Optional[AbstractInteractionContext] = None,
+                    tool_providers: Optional[ToolProviderDict] = None, block_loader: Optional[AbstractBlockLoader] = None,
+                    notifier: Optional[AbstractUserNotifier] = None, env_provider: Optional[AbstractEnvProvider] = None,
+                    chat_session_manager: Optional[AbstractChatSessionManager]= None,
+                    runtime_callback: Optional[Callable[[BaseEvent], Awaitable[None]]] = None) -> 'InteractionContext':
+        """
+        Creates a clone of the current interaction context.
+        """
+        if parent_context is None:
+            parent_context = self if as_child else self.parent_context
+
+        if chat_user is None:
+            chat_user = self.chat_user
+
+        return InteractionContext(
+            chat_user=chat_user,
+            chat_session= chat_session or self.chat_session,
+            client_wants_cancel=client_wants_cancel or self.client_wants_cancel,
+            parent_context= parent_context,
+            tool_providers= tool_providers or self.tool_providers,
+            block_loader = block_loader or self.block_loader,
+            notifier = notifier or self.notifier,
+            env_provider = env_provider or chat_user,
+            chat_session_manager = chat_session_manager or self.chat_session_manager,
+            runtime_callback = runtime_callback or self.runtime_callback
+        )
