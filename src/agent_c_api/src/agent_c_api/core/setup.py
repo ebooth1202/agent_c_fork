@@ -4,6 +4,7 @@ import re
 
 from agent_c.util.logging_utils import LoggingManager
 
+
 logger = LoggingManager("agent_c_api").get_logger()
 
 from fastapi import FastAPI, APIRouter
@@ -58,6 +59,15 @@ def create_application(router: APIRouter, **kwargs) -> FastAPI:
         from agent_c.config.saved_chat import SavedChatLoader
         lifespan_app.state.chat_loader = SavedChatLoader()
         logger.info("✅  Saved chat loader initialized successfully")
+
+        from agent_c_tools.tools.workspace.workspace_loader import WorkspaceLoader
+        lifespan_app.state.workspace_loader = WorkspaceLoader(os.environ.get("WORKSPACES_FILE", '.local_workspaces.json'))
+        logger.info("✅  Workspace loader initialized successfully")
+
+        logger.info(f"🔧 Initializing Runtime Factory:")
+        from agent_c.agent_runtimes.runtimes.runtime_factory import RuntimeFactory
+        lifespan_app.state.runtime_factory = RuntimeFactory(model_configs=lifespan_app.state.model_configs)
+        logger.info("✅  Runtime Factory initialized successfully")
 
         logger.info("🔧 Initializing HeyGen client")
         try:
