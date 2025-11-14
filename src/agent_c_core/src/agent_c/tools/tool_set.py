@@ -17,7 +17,7 @@ if TYPE_CHECKING:
 T = TypeVar('T', bound='ToolSource')
 
 class Toolset(ToolSource):
-    tool_sep: str = "_"
+    tool_sep: str = "."
     tool_dependencies: Dict[str, List[str]] = {}
     client_tool_registry: List[ClientToolInfo] = None
     provider: str = "agent_c"
@@ -48,6 +48,7 @@ class Toolset(ToolSource):
         super().__init__(*args, **kwargs)
         self.logger = LoggingManager(self.__class__.__name__).get_logger()
         self.agent_c_config_path: str = locate_config_path()
+        self.valid = True
 
     def _safe_tool_memcache(self, context: Optional['InteractionContext'] = None) -> Dict[str, Any]:
         if context is not None and context.chat_user is not None and hasattr(context.chat_user, 'tool_memcache'):
