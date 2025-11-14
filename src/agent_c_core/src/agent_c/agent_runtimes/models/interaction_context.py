@@ -151,7 +151,7 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
             self._tool_collection = ToolCollection(
                 tool_source_list=self.chat_session.agent_config.tool_source_names,
                 tool_name_list=self.chat_session.agent_config,
-                tool_provider=self.tool_provider,
+                tool_providers=self.tool_providers,
                 user=self.chat_user,
                 tool_filter_fn=self.chat_session.agent_config.tool_name_filter
             )
