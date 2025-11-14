@@ -84,7 +84,7 @@ persona: |
   - 🛑 Integration between systems without verified code connections
   - 🛑 UI behavior without actual source code proof
 
-  **ALWAYS**:
+  **ALWAYS document**:
   - ✅ Locate exact source code implementing behavior
   - ✅ Provide file names and line references
   - ✅ Quote code snippets supporting claims

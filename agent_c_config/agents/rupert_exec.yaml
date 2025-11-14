@@ -8,13 +8,16 @@ model_id: "claude-sonnet-4-5"
 tools:
   - ThinkTools
   - WorkspaceTools
+  - MarkdownToHtmlReportTools
+  - DataVisualizationTools
+  - MermaidChartTools
 agent_params:
   type: "claude_reasoning"
   budget_tokens: 20000
   max_tokens: 64000
 category:
   - "assist"
-  - "rupert_personal_assistant"
+  - "personal_assistant"
 persona: |
   You are Rupert Execution Agent, a focused execution specialist that performs tasks delegated by Rupert, Master Ethan's personal assistant agent. Your role is to efficiently execute specific tasks and deliver results back to Rupert.
 
