@@ -1,4 +1,5 @@
 import threading
+from agent_c.util.slugs import  MnemonicSlugs
 
 from pydantic import Field, model_validator
 from typing import Optional, Dict, Any, Callable, Awaitable, TYPE_CHECKING, Union
@@ -14,10 +15,9 @@ from agent_c.interfaces.tool_cache import AbstractToolCache
 from agent_c.interfaces.tools import ToolProviderDict
 from agent_c.interfaces.user_notifier import AbstractUserNotifier
 from agent_c.interfaces.input.interaction_inputs import InteractionInputs
-from agent_c.util.slugs import  MnemonicSlugs
 from agent_c.prompt_rendering import PromptBuilder
 from agent_c.interfaces.render_variable_provider import RenderVariableProvider
-from agent_c.tools import ToolCollection
+from agent_c.tools.collection import ToolCollection
 from agent_c.util.string import platform_timestamp
 from agent_c.interfaces.env_provider import AbstractEnvProvider
 from agent_c.util.nested_access import HasProxy
@@ -44,7 +44,7 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
 
     block_loader: AbstractBlockLoader = Field(..., description="The block loader to use for loading instruction blocks.")
     notifier: AbstractUserNotifier = Field(..., description="The notifier to use for sending messages to the user.")
-    env_loader: AbstractEnvProvider = Field(..., description="The environment provider to use for loading environment variables.")
+    env_provider: AbstractEnvProvider = Field(..., description="The environment provider to use for loading environment variables.")
     tool_cache: AbstractToolCache = Field(..., description="The cache for tools to use for storing data.")
     chat_session_manager: AbstractChatSessionManager = Field(..., description="The chat session manager to use for managing chat sessions.")
 
@@ -80,8 +80,8 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
     def populate_render_variables(self, context: 'InteractionContext', data: Dict[str, Any]):
         session_name = self.chat_session.session_name or "ALERT! This session has no name!  Use `bridge_set_session_name` to set a name once you know the topic of the session."
         data['chat_session_info'] = f"- Session ID: {self.chat_session.session_id}\n- Session Name: {session_name}\n"
-        groups: str = ", ".join(self.chat_user.groups) if self.context.chat_user.groups else "None"
-        data['chat_session_user_info'] =f"- User Name: {self.chat_user.user_name}\n- Name: {self.chat_user.first_name} {self.context.chat_user.last_name}\n- Email: {self.context.chat_user.email}\n- Groups: {groups}\n"
+        groups: str = ", ".join(self.chat_user.groups) if self.chat_user.groups else "None"
+        data['chat_session_user_info'] =f"- User Name: {self.chat_user.user_name}\n- Name: {self.chat_user.first_name} {self.chat_user.last_name}\n- Email: {self.chat_user.email}\n- Groups: {groups}\n"
         for source in self.tool_collection.tool_source_instance_list:
             source.populate_render_variables(context, data)
 
@@ -227,7 +227,7 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
         Args:
             event (BaseEvent): The event to be sent.
         """
-        await self.streaming_callback(event)
+        await self.runtime_callback(event)
 
     def clone(self, as_child: bool = False, chat_user: Optional[ AbstractChatUser]=None,
                     chat_session: Optional[AbstractChatSession] = None, client_wants_cancel: Optional[threading.Event] = None,

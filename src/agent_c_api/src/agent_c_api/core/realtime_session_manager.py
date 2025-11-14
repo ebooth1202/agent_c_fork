@@ -1,28 +1,27 @@
 import asyncio
 import threading
-from pathlib import Path
 
-from typing import Dict, Optional, List, Union, TYPE_CHECKING
+from typing import Dict, Optional, List, TYPE_CHECKING
 
-from agent_c.agent_runtimes import RuntimeFactory
-from agent_c.chat.models.user import ChatUser
+from agent_c.agent_runtimes.runtimes.runtime_factory import RuntimeFactory, RuntimeFactoryUserAdapter
 from agent_c.agent_runtimes.models.runtime_events import SystemMessageEvent
-from agent_c.interfaces.runtime_factory import RuntimeFactoryUserAdapter
-from agent_c_api.api.rt.models.control_events import ErrorEvent, WorkspaceAddedEvent
+
+from agent_c_api.api.rt.models.control_events import ErrorEvent
+from agent_c_api.api.rt.models.control_events.workspace import WorkspaceAddedEvent
 from agent_c_api.core.realtime_bridge import RealtimeBridge
 from agent_c.util.logging_utils import LoggingManager
 from agent_c_api.models.realtime_session import RealtimeSession
-from agent_c.config import locate_config_path
 
 
 if TYPE_CHECKING:
-    from agent_c.tools.base_workspace import WorkspaceDataEntry
+    from agent_c.chat.models.user import ChatUser
+    from agent_c.agent_runtimes.models.workspace_defintion import WorkspaceDefinition
     from agent_c.chat.session_manager import ChatSessionManager
     from agent_c.agent_runtimes.agent_config_loader import AgentConfigLoader
-    from agent_c.config import ModelConfigurationLoader
+    from agent_c.agent_runtimes.model_config_loader import ModelConfigurationLoader
     from agent_c_tools.tools.workspace.workspace_loader import WorkspaceLoader
 
-from agent_c_tools.tools import *  # noqa
+#from agent_c_tools.tools import *  # noqa
 
 
 # Constants
@@ -66,21 +65,6 @@ class RealtimeSessionManager:
 
         return session
 
-    async def get_or_create_realtime_session(self, user: ChatUser, session_id: Optional[str] = None) -> RealtimeSession:
-        """
-        Retrieve an existing session or create a new one if it doesn't exist.
-
-        Args:
-            user: The chat user for the session
-            session_id: Optional existing session ID to retrieve
-        Returns:
-            RealtimeSession: The existing or newly created session
-        """
-        if session_id and session_id in self.ui_sessions:
-            return self.ui_sessions[session_id]
-
-        return await self.create_realtime_session(user)
-
     def _get_existing_session(self, ui_session_id: str, user_id: str) -> Optional[RealtimeSession]:
         if ui_session_id in self.ui_sessions:
             if self.ui_sessions[ui_session_id].user_id == user_id:
@@ -91,7 +75,27 @@ class RealtimeSessionManager:
 
         return None
 
-    async def create_realtime_session(self, user: ChatUser, session_id: Optional[str] = None,
+    def init_user_runtime_and_workspaces(self, user: 'ChatUser') -> None:
+        """
+        Configure the user's runtime factory and load their workspaces.
+
+        Args:
+            user: The chat user
+
+        """
+        # Adapt the runtime factory for the user if not already set
+        # this will create a per-user runtime cache, if not already present
+        self.runtime_factory.adapt_for_user(user)
+        if not user.runtime_factory:
+            user.runtime_factory = RuntimeFactoryUserAdapter(user=user, runtime_factory=self.runtime_factory)
+
+        if not user.workspace_list:
+            user.workspace_list = self.workspace_loader.load_user_workspaces(user.user_id)
+
+
+
+
+    async def create_realtime_session(self, user: 'ChatUser', session_id: Optional[str] = None,
                                       chat_session_id: Optional[str] = None,
                                       agent_key: Optional[str] = None) -> RealtimeSession:
         """
@@ -115,13 +119,9 @@ class RealtimeSessionManager:
         if existing_session:
             return existing_session
 
+        self.init_user_runtime_and_workspaces(user)
+
         self._locks[ui_session_id] = asyncio.Lock()
-
-        if not user.runtime_factory:
-            user.runtime_factory = RuntimeFactoryUserAdapter(user=user, runtime_factory=self.runtime_factory)
-
-        if not user.workspace_list:
-            user.workspace_list = self.workspace_loader.load_user_workspaces(user.user_id)
 
         async with self._locks[ui_session_id]:
             agent_bridge = RealtimeBridge(self, user, ui_session_id, self.chat_session_manager)
@@ -183,7 +183,7 @@ class RealtimeSessionManager:
         for session in sessions:
             await session.bridge.send_event(event)
 
-    async def add_user_workspace(self, user: 'ChatUser', entry: 'WorkspaceDataEntry') -> bool:
+    async def add_user_workspace(self, user: 'ChatUser', entry: 'WorkspaceDefinition') -> bool:
         message = f"Error adding workspace `{entry.path_or_bucket}` does the directory exist?"
         try:
             workspace = self.workspace_loader.workspace_from_entry(entry)

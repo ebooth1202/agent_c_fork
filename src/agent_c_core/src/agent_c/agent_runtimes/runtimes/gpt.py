@@ -2,19 +2,21 @@ import threading
 from collections import defaultdict
 from openai import AsyncOpenAI, AsyncAzureOpenAI, BadRequestError, APITimeoutError, InternalServerError
 from tiktoken import Encoding, encoding_for_model
-from typing import Any, Dict, List, Union, Optional, Tuple
+from typing import Any, Dict, List, Union, Optional, Tuple, TYPE_CHECKING
 
-from agent_c.chat.session_manager import ChatSessionManager
-from agent_c.interfaces.input import FileInput
-from agent_c.interfaces.input.audio_input import AudioInput
 from agent_c.agent_runtimes.models.runtime_events.chat import ReceivedAudioDeltaEvent, OpenAIUserMessageEvent
-from agent_c.interfaces.input.image_input import ImageInput
 from agent_c.agent_runtimes.util.token_counter import TokenCounter
 from agent_c.agent_runtimes.runtimes.base import BaseAgentRuntime
 from agent_c.util.logging_utils import LoggingManager
 from agent_c.interfaces.env_provider import AbstractEnvProvider
 from agent_c.util.os_env_provider import ensure_env_provider
 
+
+if TYPE_CHECKING:
+    from agent_c.chat.session_manager import ChatSessionManager
+    from agent_c.interfaces.input import FileInput
+    from agent_c.interfaces.input.audio_input import AudioInput
+    from agent_c.interfaces.input.image_input import ImageInput
 
 class TikTokenTokenCounter(TokenCounter):
     """
@@ -31,7 +33,7 @@ class TikTokenTokenCounter(TokenCounter):
 class GPTAgentRuntime(BaseAgentRuntime):
     REASONING_MODELS: List[str] = ["o1", 'o1-mini', 'o3', 'o3-mini']
 
-    def __init__(self, env_provider: AbstractEnvProvider, client: Union[AsyncAzureOpenAI, AsyncOpenAI],  **kwargs) -> None:
+    def __init__(self, env_provider: 'AbstractEnvProvider', client: Union['AsyncAzureOpenAI', 'AsyncOpenAI'],  **kwargs) -> None:
         """
         Initialize ChatAgent object.
 
@@ -70,8 +72,8 @@ class GPTAgentRuntime(BaseAgentRuntime):
         """
         return "openai"
 
-    def _generate_multi_modal_user_message(self, user_input: str, images: List[ImageInput],
-                                           audio_clips: List[AudioInput], files: List[FileInput] = None) -> Union[
+    def _generate_multi_modal_user_message(self, user_input: str, images: List['ImageInput'],
+                                           audio_clips: List['AudioInput'], files: List['FileInput'] = None) -> Union[
         List[dict[str, Any]], None]:
         """
         Generates a multimodal message containing text, images, audio, and file content.
@@ -185,7 +187,7 @@ class GPTAgentRuntime(BaseAgentRuntime):
             'tool_context': tool_context
         }
 
-    async def _save_audio_interaction_to_session(self, mgr: ChatSessionManager, audio_id, transcript: str):
+    async def _save_audio_interaction_to_session(self, mgr: 'ChatSessionManager', audio_id, transcript: str):
         """
         Save audio interaction to the session.
         """

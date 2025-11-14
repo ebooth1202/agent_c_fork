@@ -342,7 +342,7 @@ class ToolDebugger:
 
         from agent_c_tools.tools.workspace.local_storage import LocalStorageWorkspace
         from agent_c_tools.tools.workspace.local_project import LocalProjectWorkspace
-        from agent_c.tools.base_workspace import WorkspaceDataEntry
+        from agent_c.agent_runtimes.models.workspace_defintion import WorkspaceDefinition
 
         import agent_c_tools.tools.workspace.local_storage as local_storage_module
         local_storage_module.TokenCounter = MockTokenCounter
@@ -365,8 +365,8 @@ class ToolDebugger:
                 if 'workspace_path' in ws and 'path_or_bucket' not in ws:
                     ws['path_or_bucket'] = ws.pop('workspace_path')
 
-                # Create WorkspaceDataEntry object
-                entry = WorkspaceDataEntry(**ws)
+                # Create WorkspaceDefinition object
+                entry = WorkspaceDefinition(**ws)
 
                 # Create LocalStorageWorkspace with the entry
                 new_workspace = LocalStorageWorkspace(entry=entry)

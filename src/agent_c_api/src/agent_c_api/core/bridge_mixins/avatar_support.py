@@ -1,34 +1,36 @@
 from typing import Optional
 
-from agent_c.models.heygen import NewSessionRequest, HeygenAvatarSessionData
-from agent_c.util.heygen_streaming_avatar_client import HeyGenStreamingClient
-from agent_c_api.api.rt.models.control_events import AvatarConnectionChangedEvent, AgentVoiceChangedEvent, AvatarListEvent
+from agent_c_api.api.rt.models.control_events.avatars import AvatarConnectionChangedEvent, AvatarListEvent
 from agent_c_api.core.voice.models import heygen_avatar_voice_model
 
 
 class HeyGenAvatarSupportMixin:
     """Mixin providing HeyGen avatar support functionalities."""
     heygen_key: Optional[str] = None
-    _heygen_client: Optional[HeyGenStreamingClient] = None
-    _avatar_client: Optional[HeyGenStreamingClient] = None
-    avatar_session: Optional[HeygenAvatarSessionData] = None
+    _heygen_client: Optional['HeyGenStreamingClient'] = None
+    _avatar_client: Optional['HeyGenStreamingClient'] = None
+    avatar_session: Optional['HeygenAvatarSessionData'] = None
     avatar_session_id: Optional[str] = None
     avatar_session_token: Optional[str] = None
     _avatar_did_think = False
 
     @property
-    def heygen_client(self) -> Optional[HeyGenStreamingClient]:
+    def heygen_client(self) -> Optional['HeyGenStreamingClient']:
         if self._heygen_client is None and self.heygen_key is not None:
-            self._heygen_client = HeyGenStreamingClient(api_key=self.heygen_key)
-
+            try:
+                from agent_c.util.heygen_streaming_avatar_client import HeyGenStreamingClient
+                self._heygen_client = HeyGenStreamingClient(api_key=self.heygen_key)
+            except Exception as e:
+                self.logger.error(f"Failed to initialize HeyGen client: {e}")
+                self._heygen_client = None
         return self._heygen_client
 
     @heygen_client.setter
-    def heygen_client(self, client: HeyGenStreamingClient) -> None:
+    def heygen_client(self, client: 'HeyGenStreamingClient') -> None:
         self._heygen_client = client
 
     @property
-    def avatar_client(self) -> Optional[HeyGenStreamingClient]:
+    def avatar_client(self) -> Optional['HeyGenStreamingClient']:
         if self._avatar_client is None:
             return self.heygen_client
 
@@ -61,6 +63,7 @@ class HeyGenAvatarSupportMixin:
             await self.end_avatar_session()
 
         self.avatar_client = self.heygen_client
+        from agent_c.models.heygen import NewSessionRequest
         session_request = NewSessionRequest(avatar_id=avatar_id, quality=quality, video_encoding=video_encoding)
         self.avatar_session = await self.heygen_client.create_new_session(session_request)
         await self.send_event(AvatarConnectionChangedEvent(avatar_session=self.avatar_session,
@@ -71,8 +74,10 @@ class HeyGenAvatarSupportMixin:
         """Set the avatar session for the current session"""
         if self.avatar_session is not None:
             await self.end_avatar_session()
+        from agent_c_api.api.rt.models.control_events.voice import AgentVoiceChangedEvent
         self.avatar_session_id = avatar_session_id
         self.avatar_session_token = access_token
+        from agent_c.util.heygen_streaming_avatar_client import HeyGenStreamingClient
         self.avatar_client = HeyGenStreamingClient(api_key=access_token)
         self.avatar_client.session_id = avatar_session_id
         await self.send_event(AgentVoiceChangedEvent(voice=heygen_avatar_voice_model))
@@ -93,7 +98,7 @@ class HeyGenAvatarSupportMixin:
         except Exception as e:
             self.logger.error(f"RealtimeBridge {self.ui_session_id}: Failed to send message to avatar: {e}")
             await self.send_error(f"Failed to send message to avatar: {str(e)}")
-
+        from agent_c.agent_runtimes.models.runtime_events.chat import TextDeltaEvent
         await self.send_event(TextDeltaEvent(
             content=text,
             session_id=self.chat_session.session_id,

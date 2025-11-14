@@ -2,10 +2,13 @@ from functools import singledispatchmethod
 
 from agent_c.agent_runtimes.models.runtime_events import BaseEvent
 from agent_c.agent_runtimes.models.runtime_events.chat import AudioInputDeltaEvent
-from agent_c_api.api.rt.models.control_events import GetAgentsEvent, GetAvatarsEvent, TextInputEvent, SetAvatarEvent, SetAgentEvent, SetAvatarSessionEvent, ResumeChatSessionEvent, \
-    NewChatSessionEvent, SetAgentVoiceEvent, GetUserSessionsEvent, PingEvent, PongEvent, \
-    GetToolCatalogEvent, GetVoicesEvent, DeleteChatSessionEvent, ClientWantsCancelEvent, SetAgentToolsEvent
-from agent_c_api.api.rt.models.control_events import SetChatSessionNameEvent, SetSessionMessagesEvent, SetSessionMetadataEvent
+from agent_c_api.api.rt.models.control_events import PingEvent, PongEvent, ClientWantsCancelEvent
+from agent_c_api.api.rt.models.control_events.agent import GetAgentsEvent, SetAgentEvent, SetAgentToolsEvent
+from agent_c_api.api.rt.models.control_events.avatars import GetAvatarsEvent, SetAvatarEvent, SetAvatarSessionEvent
+from agent_c_api.api.rt.models.control_events.chat import TextInputEvent, ResumeChatSessionEvent, NewChatSessionEvent, GetUserSessionsEvent, DeleteChatSessionEvent
+from agent_c_api.api.rt.models.control_events.voice import GetVoicesEvent, SetAgentVoiceEvent
+from agent_c_api.api.rt.models.control_events.tools import GetToolCatalogEvent
+from agent_c_api.api.rt.models.control_events.chat import SetChatSessionNameEvent, SetSessionMessagesEvent, SetSessionMetadataEvent
 
 
 class ClientEventHandler:

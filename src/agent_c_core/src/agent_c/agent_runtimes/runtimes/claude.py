@@ -8,10 +8,7 @@ from enum import Enum, auto
 from typing import Any, List, Union, Dict, TYPE_CHECKING, Optional
 
 from anthropic import AsyncAnthropic, APITimeoutError, Anthropic, RateLimitError, AsyncAnthropicBedrock
-
-
 from agent_c.agent_runtimes.runtimes.base import BaseAgentRuntime
-
 from agent_c.agent_runtimes.models.runtime_events.chat import AnthropicUserMessageEvent
 from agent_c.interfaces.callable_tool import AbstractCallableTool
 from agent_c.util.logging_utils import LoggingManager

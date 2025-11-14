@@ -9,16 +9,16 @@ from azure.storage.blob.aio import BlobServiceClient as AsyncBlobServiceClient
 from azure.storage.blob.aio import BlobClient as AsyncBlobClient
 from azure.storage.blob.aio import ContainerClient as AsyncContainerClient
 from azure.core.exceptions import ResourceNotFoundError, ResourceExistsError, AzureError
-from agent_c.tools.base_workspace import BaseWorkspace, WorkspaceDataEntry
+from agent_c.tools.base_workspace import BaseWorkspace, WorkspaceDefinition
 
 
 class BlobStorageWorkspace(BaseWorkspace):
-    def __init__(self, entry: WorkspaceDataEntry, **kwargs):
+    def __init__(self, entry: WorkspaceDefinition, **kwargs):
         """
         Initialize an Azure Blob Storage workspace.
 
         Args:
-            entry (WorkspaceDataEntry): The workspace data entry containing configuration
+            entry (WorkspaceDefinition): The workspace data entry containing configuration
         """
         super().__init__(entry, **kwargs)
         self.container_name = entry.path_or_bucket

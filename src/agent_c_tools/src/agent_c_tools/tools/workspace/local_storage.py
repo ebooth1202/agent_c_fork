@@ -10,15 +10,10 @@ import glob
 
 from pathlib import Path
 from typing import Optional, Union, Tuple, Callable, TypeVar, List, Dict
-
 from agent_c.util.logging_utils import LoggingManager
 from agent_c.prompt_rendering.jinjalike_template import JinjaLikeTemplate
 from agent_c.agent_runtimes.util.token_counter import TokenCounter
-from agent_c.tools.base_workspace import BaseWorkspace, WorkspaceDataEntry
-from agent_c_tools.tools.workspace.util.trees.renderers.minimal import MinimalTreeRenderer
-from agent_c_tools.tools.workspace.util.trees.builders.local_file_system import LocalFileSystemTreeBuilder
-from .executors.local_storage.secure_command_executor import SecureCommandExecutor, CommandExecutionResult
-from .executors.local_storage.yaml_policy_provider import YamlPolicyProvider
+from agent_c.tools.base_workspace import BaseWorkspace
 
 # Type variable for function return types
 T = TypeVar('T')
@@ -48,7 +43,7 @@ class LocalStorageWorkspace(BaseWorkspace):
         return None
 
 
-    def __init__(self, entry: WorkspaceDataEntry, **kwargs):
+    def __init__(self, entry: 'WorkspaceDefinition', **kwargs):
         super().__init__(entry, **kwargs)
 
         self.workspace_root: Path = self._resolve_path(entry.path_or_bucket)
@@ -60,6 +55,8 @@ class LocalStorageWorkspace(BaseWorkspace):
         self.max_filename_length = 200
 
         # For OS level secure command execution
+        from .executors.local_storage.yaml_policy_provider import YamlPolicyProvider
+        from agent_c_tools.tools.workspace.executors.local_storage.secure_command_executor import SecureCommandExecutor
         policy_provider = YamlPolicyProvider()
         self.executor = SecureCommandExecutor(
             log_output=True,  # keep your logging
@@ -70,7 +67,7 @@ class LocalStorageWorkspace(BaseWorkspace):
 
     async def load_blocks(self):
         if self.block_folder.exists():
-            self._block_cache: Dict[str, JinjaLikeTemplate] = {}
+            self._block_cache: Dict[str, 'JinjaLikeTemplate'] = {}
             file_paths = glob.glob(os.path.join(self.block_folder, "**/*.md"), recursive=True)
 
             for file_path in file_paths:
@@ -191,13 +188,13 @@ class LocalStorageWorkspace(BaseWorkspace):
             return self._error_response(error_msg)
 
         ignore_patterns = self._find_nearest_ignore_file(full_path)
-
+        from agent_c_tools.tools.workspace.util.trees.builders.local_file_system import LocalFileSystemTreeBuilder
         builder = LocalFileSystemTreeBuilder(ignore_patterns=ignore_patterns)
         if relative_path is not None and relative_path != '' and relative_path != '/':
             root_name = f"//{self.name}/{relative_path}"
         else:
             root_name = f"//{self.name}"
-
+        from agent_c_tools.tools.workspace.util.trees.renderers.minimal import MinimalTreeRenderer
         tree = builder.build_tree(start_path=str(full_path),
                                   root_name=root_name)
         renderer = MinimalTreeRenderer()
@@ -627,11 +624,12 @@ class LocalStorageWorkspace(BaseWorkspace):
     async def run_command(self, command: str,
                           working_directory: Optional[str] = None,
                           timeout: Optional[int]=None,
-                          suppress_success_output: Optional[bool] = None) -> CommandExecutionResult:
+                          suppress_success_output: Optional[bool] = None) -> 'CommandExecutionResult':
         """Run a shell command in the workspace with secure execution."""
         if working_directory:
             valid, error_msg, full_path = self._validate_path(working_directory, "working directory")
             if not valid:
+                from .executors.local_storage.secure_command_executor import CommandExecutionResult
                 return CommandExecutionResult(
                     status="error",
                     command=command,
@@ -650,4 +648,3 @@ class LocalStorageWorkspace(BaseWorkspace):
         }
         
         return await self.executor.execute_command(command=command, working_directory=working_directory, override_env=override_env, timeout=timeout, suppress_success_output=suppress_success_output)
-from agent_c_tools.tools.workspace.local_project import LocalProjectWorkspace  # noqa

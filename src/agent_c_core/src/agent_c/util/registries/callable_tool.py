@@ -754,7 +754,7 @@ class CallableToolRegistry:
             port_name: Optional[str] = None,
             tool_name: Optional[str] = None,
             block: Optional[str] = None
-    ) -> List[CallableTool]:
+    ) -> List['CallableTool']:
         """
         Introspect a WSDL with Zeep and auto-register callable tools
         for each SOAP operation on the chosen service/port.

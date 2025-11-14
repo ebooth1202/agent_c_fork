@@ -13,11 +13,11 @@ from agent_c.util import MnemonicSlugs
 from agent_c.models.base import UpdatableModel
 
 if TYPE_CHECKING:
-    from agent_c.agent_runtimes import RuntimeFactoryUserAdapter
+    from agent_c.agent_runtimes.runtimes.runtime_factory  import RuntimeFactoryUserAdapter
 
 
 class ChatUser(UpdatableModel, AgentMemoryProvider, AbstractEnvProvider, MetadataProvider,
-               AgentMemoryProvider, WorkspaceProviderMixin, ToolMemcacheProvider, ToolConfigProvider):
+               WorkspaceProviderMixin, ToolMemcacheProvider, ToolConfigProvider):
     version: int = Field(1, description="The version of the user model. This is used to track changes in the user model.")
     user_id: str = Field(
         default_factory=lambda: MnemonicSlugs.generate_slug(2),
@@ -41,7 +41,7 @@ class ChatUser(UpdatableModel, AgentMemoryProvider, AbstractEnvProvider, Metadat
     _tool_provider_cache: Dict[str, Any] = {}
 
     @property
-    def runtime_factory(self) -> Optional[RuntimeFactoryUserAdapter]:
+    def runtime_factory(self) -> Optional['RuntimeFactoryUserAdapter']:
         """Get the runtime factory for this user."""
         if not hasattr(self, '_runtime_factory'):
             self._runtime_factory = None
@@ -49,7 +49,7 @@ class ChatUser(UpdatableModel, AgentMemoryProvider, AbstractEnvProvider, Metadat
         return self._runtime_factory
 
     @runtime_factory.setter
-    def runtime_factory(self, value: Optional[RuntimeFactoryUserAdapter]) -> None:
+    def runtime_factory(self, value: Optional['RuntimeFactoryUserAdapter']) -> None:
         """Set the runtime cache for this user."""
         self._runtime_factory = value
 

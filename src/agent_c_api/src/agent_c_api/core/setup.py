@@ -51,7 +51,7 @@ def create_application(router: APIRouter, **kwargs) -> FastAPI:
         lifespan_app.state.agent_config_loader = AgentConfigLoader()
         logger.info("✅  Agent config loader initialized successfully")
 
-        from agent_c.config import ModelConfigurationLoader
+        from agent_c.agent_runtimes.model_config_loader import ModelConfigurationLoader
         lifespan_app.state.model_config_loader = ModelConfigurationLoader()
         lifespan_app.state.model_configs = lifespan_app.state.model_config_loader.flattened_config()
         logger.info("✅  Model config loader initialized successfully")
@@ -114,7 +114,7 @@ def create_application(router: APIRouter, **kwargs) -> FastAPI:
 
         logger.info(f"🔧 Pre-creating runtime cache entries...")
         user = lifespan_app.state.user_loader.load_user_id("admin")
-        lifespan_app.state.realtime_manager.create_user_runtime_cache_entry(user)  # Pre-create cache for admin user
+        lifespan_app.state.realtime_manager.init_user_runtime_and_workspaces(user)  # Pre-create cache for admin user
         logger.info("✅  Client Session Manager initialized successfully")
 
         # Log startup completion

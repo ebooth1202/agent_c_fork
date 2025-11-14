@@ -1,32 +1,31 @@
 from pathlib import Path
-from typing import Dict, Any, Optional, Union
+from typing import Dict, Any, Optional, Union, Type
 from agent_c.interfaces.runtime_factory import AbstractRuntimeFactoryUserAdapter
 from agent_c.interfaces import UserOrUserID, ensure_user_id
 from agent_c.interfaces.env_provider import AbstractEnvProvider
 from agent_c.interfaces.runtime_factory import AbstractRuntimeFactory
-from .base import BaseAgentRuntime
-from .gpt import AzureGPTAgentRuntime, GPTAgentRuntime
-from .gemini import GeminiAgentRuntime
-from .claude import ClaudeAgentRuntime, ClaudeBedrockAgentRuntime
 from agent_c.util.os_env_provider import OSEnvProvider
-from ...config import locate_config_path
-from ...tools import ToolCache
+from agent_c.config import locate_config_path
+
+from agent_c.tools.tool_cache import ToolCache
+
+class RuntimeFactoryUserAdapter(AbstractRuntimeFactoryUserAdapter):
+    def __init__(self, user: UserOrUserID, runtime_factory: 'RuntimeFactory'):
+        super().__init__(user, runtime_factory)
+        user_id: str = ensure_user_id(user)
+        self.tool_cache_path = runtime_factory.tool_cache_path.joinpath(f"/{user_id}")
+        self.tool_cache: ToolCache = ToolCache(cache_path=self.tool_cache_path)
 
 
 class RuntimeFactory(AbstractRuntimeFactory):
-    __vendor_agent_map = {
-        "azure_openai": AzureGPTAgentRuntime,
-        "openai": GPTAgentRuntime,
-        "claude": ClaudeAgentRuntime,
-        "bedrock": ClaudeBedrockAgentRuntime,
-        "gemini": GeminiAgentRuntime,
-    }
 
     def __init__(self, model_configs: Dict[str, Any], default_vendor: str = "claude",
+                 extra_runtimes: Optional[Dict[str, Type['BaseAgentRuntime']]] = None,
                  tool_cache_dir: Optional[Union[str, Path]] = None) -> None:
         super().__init__()
+        self._vendor_agent_map = self.build_vendor_map(extra=extra_runtimes)
         self.model_configs: Dict[str, Any] = model_configs
-        self.runtime_cache:Dict[str, Dict[str, BaseAgentRuntime]] = {}
+        self.runtime_cache: Dict[str, Dict[str, 'BaseAgentRuntime']] = {}
         self.default_vendor = default_vendor
         if tool_cache_dir:
             if isinstance(tool_cache_dir, Path):
@@ -37,6 +36,24 @@ class RuntimeFactory(AbstractRuntimeFactory):
             self.tool_cache_path: Path = Path(locate_config_path()).joinpath(".tool_cache")
 
         self.tool_cache: ToolCache = ToolCache(cache_path=self.tool_cache_path)
+
+    def build_vendor_map(self, extra: Optional[Dict[str, Type['BaseAgentRuntime']]]) -> Dict[str, Type['BaseAgentRuntime']]:
+        from .gpt import AzureGPTAgentRuntime, GPTAgentRuntime
+        from .gemini import GeminiAgentRuntime
+        from .claude import ClaudeAgentRuntime, ClaudeBedrockAgentRuntime
+
+        vendor_agent_map = {
+            "azure_openai": AzureGPTAgentRuntime,
+            "openai": GPTAgentRuntime,
+            "claude": ClaudeAgentRuntime,
+            "bedrock": ClaudeBedrockAgentRuntime,
+            "gemini": GeminiAgentRuntime,
+        }
+
+        self._vendor_agent_map = vendor_agent_map
+        if extra:
+            self._vendor_agent_map.update(extra)
+        return self._vendor_agent_map
 
     def _vendor_for_agent_config(self, agent_config: 'AbstractAgentConfiguration', default: Optional[str] = None) -> str:
         default = default or self.default_vendor
@@ -62,7 +79,7 @@ class RuntimeFactory(AbstractRuntimeFactory):
     def get_vendor_runtime_for_user(self, vendor: str, user_or_user_id: Optional[UserOrUserID] = "global"):
         """Get or create a vendor-specific runtime instance for the given user."""
         user_id: str = ensure_user_id(user_or_user_id)
-        runtime_cls = self.__vendor_agent_map[vendor]
+        runtime_cls = self._vendor_agent_map[vendor]
 
         if hasattr(user_or_user_id, 'get_env'):
             env_provider: AbstractEnvProvider = user_or_user_id
@@ -89,9 +106,15 @@ class RuntimeFactory(AbstractRuntimeFactory):
         """Clear all runtimes managed by this factory."""
         self.runtime_cache = {}
 
-class RuntimeFactoryUserAdapter(AbstractRuntimeFactoryUserAdapter):
-    def __init__(self, user: UserOrUserID, runtime_factory: RuntimeFactory):
-        super().__init__(user, runtime_factory)
-        self.tool_cache_path = runtime_factory.tool_cache_path.joinpath(f"/{user.user_id}")
+    def adapt_for_user(self, user_or_user_id: UserOrUserID) -> RuntimeFactoryUserAdapter:
+        """Create a user-specific adapter for this runtime factory."""
+        if hasattr(user_or_user_id, 'runtime_factory') and user_or_user_id.runtime_factory is not None:
+            return user_or_user_id.runtime_factory
 
-        self.tool_cache: ToolCache = ToolCache(cache_path=self.tool_cache_path)
+        user_id = ensure_user_id(user_or_user_id)
+        adapter = RuntimeFactoryUserAdapter(user=user_id, runtime_factory=self)
+
+        if hasattr(user_or_user_id, 'runtime_factory'):
+            user_or_user_id.runtime_factory = adapter
+
+        return adapter

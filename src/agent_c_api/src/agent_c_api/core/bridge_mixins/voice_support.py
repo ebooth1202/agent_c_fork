@@ -2,8 +2,8 @@ import asyncio
 from contextlib import suppress
 from typing import Optional, List, AsyncIterator, Any
 
-from agent_c_api.api.rt.models.control_events import VoiceListEvent, AgentVoiceChangedEvent
-from agent_c_api.core.voice.models import open_ai_voice_models, AvailableVoiceModel, heygen_avatar_voice_model, no_voice_model
+from agent_c_api.api.rt.models.control_events.voice import VoiceListEvent, AgentVoiceChangedEvent
+from agent_c_api.core.voice.models import open_ai_voice_models, heygen_avatar_voice_model, no_voice_model
 from agent_c.agent_runtimes.models.runtime_events import BaseEvent
 
 

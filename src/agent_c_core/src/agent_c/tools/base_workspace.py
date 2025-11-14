@@ -1,37 +1,13 @@
 import yaml
 import asyncio
 
-from typing import Optional, List, Any, Tuple, Literal, Dict
-from pydantic import Field, model_validator
+from typing import Optional, List, Any, Tuple, Dict, TYPE_CHECKING
 from yaml import FullLoader
-from agent_c.models import BaseModel
 from agent_c.util.logging_utils import LoggingManager
-from agent_c.prompt_rendering.jinjalike_template import JinjaLikeTemplate
 
-
-class WorkspaceDataEntry(BaseModel):
-    name: Optional[str] = Field(None, description="The name of the workspace to add.")
-    path_or_bucket: str = Field(..., description="The path (for local), bucket name (for s3), or blob container (azure)  of the workspace to add.")
-    description: Optional[str] = Field(None, description="The description of the workspace to add.")
-    type: Literal["local", "azure", "s3"] = Field("local", description="The type of the workspace to add.")
-    read_only: bool = Field(False, description="Whether the workspace should be added as read-only.")
-    prefix: Optional[str] = Field('', description="The prefix to prepend to all Azure / S3 paths.")
-
-    @model_validator(mode="after")
-    def validate_name(self) -> "WorkspaceDataEntry":
-        if self.name is None:
-            if self.type != "local":
-                self.name = self.path_or_bucket
-            else:
-                self.name = self.path_or_bucket.replace("\\", "/").rstrip("/").split("/")[-1]
-
-        self.name = self.name.lower()
-
-        if self.description is None:
-            self.description = f"{self.type} workspace mapped to {self.path_or_bucket}"
-
-        return self
-
+if TYPE_CHECKING:
+    from agent_c.prompt_rendering.jinjalike_template import JinjaLikeTemplate
+    from agent_c.agent_runtimes.models.workspace_defintion import WorkspaceDefinition
 
 class BaseWorkspace:
     """
@@ -49,7 +25,7 @@ class BaseWorkspace:
 
     supports_run_command: bool = False
 
-    def __init__(self, entry: WorkspaceDataEntry, **kwargs):
+    def __init__(self, entry: 'WorkspaceDefinition', **kwargs):
         """
         The initializer for the BaseWorkspace class.
 
@@ -60,7 +36,7 @@ class BaseWorkspace:
                       - 'description' (str): The description of the workspace.
                       - 'read_only' (bool): If the workspace should be read-only.
         """
-        self._block_cache: Dict[str, JinjaLikeTemplate] = {}
+        self._block_cache: Dict[str, 'JinjaLikeTemplate'] = {}
         self.entry = entry
         self.name: str = self.entry.name
         self.meta_file_path: str = kwargs.get('meta_file_path', '.agent_c.meta.yaml')
@@ -268,12 +244,12 @@ class BaseWorkspace:
         """
         raise NotImplementedError
 
-    def get_cached_block(self, block_key: str) -> Optional[JinjaLikeTemplate]:
+    def get_cached_block(self, block_key: str) -> Optional['JinjaLikeTemplate']:
         """Retrieve a block by name from the cache without loading."""
         norm_key = block_key.replace("block_", "blocks_")
         return self._block_cache.get(norm_key, None)
 
-    async def get_block(self, block_key: str) -> Optional[JinjaLikeTemplate]:
+    async def get_block(self, block_key: str) -> Optional['JinjaLikeTemplate']:
         norm_key = block_key.replace("block_", "blocks_")
         block = self._block_cache.get(norm_key, None)
         try:

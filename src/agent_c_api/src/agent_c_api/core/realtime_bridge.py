@@ -4,38 +4,37 @@ import traceback
 from contextlib import suppress
 from functools import singledispatchmethod
 from typing import List, Optional, Any, Dict, Union, TYPE_CHECKING
+from fastapi import WebSocket, WebSocketDisconnect
+from starlette.websockets import WebSocketState
+from agent_c.util.markdown_utils import as_markdown
 
-from agent_c.agent_runtimes.agent_config_loader import AgentConfigLoader
 from agent_c.interfaces.user_notifier import AbstractUserNotifier
-from agent_c.agent_runtimes.models.interaction_context import InteractionContext
 from agent_c.interfaces.input.interaction_inputs import InteractionInputs
+from agent_c.agent_runtimes.models.interaction_context import InteractionContext
 from agent_c.interfaces.block_loader import AbstractBlockLoader
 from agent_c.prompt_rendering.jinjalike_template import JinjaLikeTemplate
 from agent_c.tools.callable_rool import CallableTool
-from agent_c.util.markdown_utils import as_markdown
 from agent_c.util.registries.callable_tool import CallableToolRegistry
+from agent_c.util.registries.tool_source import ToolSourceRegistry
 from agent_c.util.user_notifier import UserNotifier
 from agent_c_api.core.bridge_mixins import HeyGenAvatarSupportMixin
 from agent_c_api.core.bridge_mixins.voice_support import VoiceSupportMixin
 from agent_c_api.core.bridge_mixins.websocket_support import WebsocketSupportMixin
 from agent_c_api.core.commands.handler import ChatCommandHandler
-from fastapi import WebSocket, WebSocketDisconnect
-from starlette.websockets import WebSocketState
-from agent_c.config.user_loader import UserLoader
-from agent_c.chat import ChatSessionManager
 
-from agent_c.chat.models import ChatSession, ChatUser
+from agent_c.config.user_loader import UserLoader
 from agent_c.agent_runtimes.models.runtime_events import BaseEvent, RenderMediaEvent, SystemMessageEvent
 from agent_c.interfaces.input import AudioInput, TextInput, FileInput, ImageInput
 
-from agent_c.tools import Toolset
 from agent_c.util import MnemonicSlugs
 from agent_c.util.logging_utils import LoggingManager
 from agent_c.util.registries.event import EventRegistry
-from agent_c_api.api.rt.models.control_events import ChatSessionNameChangedEvent, SessionMetadataChangedEvent, \
-    UISessionIDChangedEvent, WorkspaceListEvent
-from agent_c_api.api.rt.models.control_events import ErrorEvent, AgentListEvent, AgentConfigurationChangedEvent, ChatSessionChangedEvent, UserTurnStartEvent, UserTurnEndEvent, GetUserSessionsResponseEvent, ToolCatalogEvent, ChatUserDataEvent, \
-     ChatSessionAddedEvent, DeleteChatSessionEvent, CancelledEvent
+from agent_c_api.api.rt.models.control_events import UISessionIDChangedEvent, ErrorEvent, CancelledEvent, UserTurnStartEvent, UserTurnEndEvent
+from agent_c_api.api.rt.models.control_events.chat import ChatSessionNameChangedEvent, SessionMetadataChangedEvent, ChatSessionChangedEvent
+from agent_c_api.api.rt.models.control_events.chat import ChatUserDataEvent, GetUserSessionsResponseEvent, ChatSessionAddedEvent, DeleteChatSessionEvent
+from agent_c_api.api.rt.models.control_events.workspace import WorkspaceListEvent
+from agent_c_api.api.rt.models.control_events.tools import ToolCatalogEvent
+from agent_c_api.api.rt.models.control_events.agent import AgentListEvent, AgentConfigurationChangedEvent
 
 from agent_c_api.core.event_handlers.client_event_handlers import ClientEventHandler
 from agent_c_api.core.file_handler import RTFileHandler, FileMetadata
@@ -44,38 +43,32 @@ from agent_c_api.core.voice.voice_io_manager import VoiceIOManager
 
 
 if TYPE_CHECKING:
+    from agent_c.agent_runtimes.agent_config_loader import AgentConfigLoader
     from agent_c.chat import ChatSessionManager
+    from agent_c.chat.models.user import ChatUser
+    from agent_c.chat.models.chat_session import ChatSession
     from agent_c_api.core.realtime_session_manager import RealtimeSessionManager
-
-
-# Constants
-DEFAULT_BACKEND = 'claude'
-DEFAULT_MODEL_NAME = 'claude-sonnet-4-20250514'
-DEFAULT_OUTPUT_FORMAT = 'raw'
-LOCAL_WORKSPACES_FILE = '.local_workspaces.json'
-DEFAULT_ENV_NAME = 'development'
-
-
 
 class RealtimeBridge(ClientEventHandler, UserNotifier, AbstractBlockLoader, HeyGenAvatarSupportMixin,
                      VoiceSupportMixin, AbstractUserNotifier, WebsocketSupportMixin):
 
     def __init__(self,
                  ui_session_manager: 'RealtimeSessionManager',
-                 chat_user: ChatUser,
+                 chat_user: 'ChatUser',
                  ui_session_id: str,
-                 session_manager: ChatSessionManager):
+                 session_manager: 'ChatSessionManager'):
         super().__init__()
         self.ui_session_manager = ui_session_manager
         self._current_context: Optional[InteractionContext] = None
         self._websocket: Optional[WebSocket] = None
         self._websocket_lock = asyncio.Lock()
-
+        self.chat_session['ChatSession'] = None
         self.is_running = False
         self.is_connected = False
         self._is_new_bridge = True
-        self.chat_session_manager: ChatSessionManager = session_manager
-        self.chat_user: ChatUser = chat_user
+        self.chat_session: Optional['ChatSession'] = None
+        self.chat_session_manager: 'ChatSessionManager' = session_manager
+        self.chat_user: 'ChatUser' = chat_user
         self.ui_session_id: str = ui_session_id
         self.logger = LoggingManager(__name__).get_logger()
         self.agent_sections: List = []
@@ -98,14 +91,14 @@ class RealtimeBridge(ClientEventHandler, UserNotifier, AbstractBlockLoader, HeyG
 
 
     @property
-    def agent_config_loader(self) -> AgentConfigLoader:
+    def agent_config_loader(self) -> 'AgentConfigLoader':
         return self.ui_session_manager.agent_config_loader
 
     @property
     def model_config_loader(self):
         return self.ui_session_manager.model_config_loader
 
-    async def flush_session(self, touch: bool = True, chat_session: Optional[ChatSession] = None) -> None:
+    async def flush_session(self, touch: bool = True, chat_session: Optional['ChatSession'] = None) -> None:
         """Flush the current chat session to persistent storage"""
         chat_session = chat_session or self.chat_session
         try:
@@ -342,7 +335,7 @@ class RealtimeBridge(ClientEventHandler, UserNotifier, AbstractBlockLoader, HeyG
         new_session_id = f"{self.chat_session.user_id}-{MnemonicSlugs.generate_slug(2)}"
 
         if session_id != self.chat_session.session_id:
-            old_session: ChatSession = await self.chat_session_manager.get_session(session_id, self.chat_user.user_id)
+            old_session: 'ChatSession' = await self.chat_session_manager.get_session(session_id, self.chat_user.user_id)
             if not old_session or old_session.user_id != self.chat_user.user_id:
                 await self.send_error(f"Session '{session_id}' not found", source="fork_session")
                 return
@@ -356,7 +349,7 @@ class RealtimeBridge(ClientEventHandler, UserNotifier, AbstractBlockLoader, HeyG
         session_data['session_name'] = f"{name} (fork)"
 
         try:
-            new_session = ChatSession.model_validate(session_data)
+            new_session = self.chat_session_manager.from_data(session_data)
             await self.chat_session_manager.flush_session(new_session, True)
             await self.send_to_all_user_sessions(ChatSessionAddedEvent(chat_session=new_session.as_index_entry()))
             await self.resume_chat_session(new_session.session_id)
@@ -368,7 +361,7 @@ class RealtimeBridge(ClientEventHandler, UserNotifier, AbstractBlockLoader, HeyG
             return
 
     async def send_tool_catalog(self) -> None:
-        event = ToolCatalogEvent(tools=Toolset.get_client_registry())
+        event = ToolCatalogEvent(tools=ToolSourceRegistry.get_client_registry())
         await self.send_event(event)
 
     async def send_user_info(self) -> None:
@@ -487,7 +480,7 @@ class RealtimeBridge(ClientEventHandler, UserNotifier, AbstractBlockLoader, HeyG
         if self.chat_session:
             await self.send_event(SessionMetadataChangedEvent(meta=self.chat_session.metadata))
 
-    async def send_chat_session_name(self, session: Optional[ChatSession] = None):
+    async def send_chat_session_name(self, session: Optional['ChatSession'] = None):
         """Send the current chat session name to the client"""
         chat_session = session or self.chat_session
         if chat_session:
@@ -628,7 +621,7 @@ class RealtimeBridge(ClientEventHandler, UserNotifier, AbstractBlockLoader, HeyG
         await self.ui_session_manager.send_to_all_user_sessions(self.chat_user.user_id, event)
 
     async def send_workspace_list(self):
-        workspaces = self.ui_session_manager.user_workspaces[self.chat_user.user_id]
+        workspaces = self.chat_user.workspace_list
 
         await self.send_event(WorkspaceListEvent(workspaces=[ws.entry for ws in workspaces if ws.valid]))
 
@@ -750,7 +743,7 @@ class RealtimeBridge(ClientEventHandler, UserNotifier, AbstractBlockLoader, HeyG
     async def add_user_workspace(self, entry):
         await self.ui_session_manager.add_user_workspace(self.chat_user.user_id, entry)
 
-    async def _get_or_create_chat_session(self, session_id: Optional[str] = None, user_id: Optional[str] = None, agent_key: str = 'default_realtime') -> ChatSession:
+    async def _get_or_create_chat_session(self, session_id: Optional[str] = None, user_id: Optional[str] = None, agent_key: str = 'default') -> 'ChatSession':
         session_id = session_id or f"{self.chat_user.user_id}-{MnemonicSlugs.generate_slug(2)}"
         user_id = user_id or self.chat_user.user_id
         chat_session = await self.chat_session_manager.get_session(session_id, user_id)
@@ -758,7 +751,7 @@ class RealtimeBridge(ClientEventHandler, UserNotifier, AbstractBlockLoader, HeyG
         if chat_session is None:
             agent_config = self.ui_session_manager.agent_config_loader.duplicate(agent_key)
             user_id = user_id or self.chat_user.user_id
-            chat_session = ChatSession(session_id=session_id, agent_config=agent_config, user_id=user_id)
+            chat_session = self.chat_session_manager.stub_session(session_id=session_id, agent_config=agent_config, user_id=user_id)
         else:
             chat_session.agent_config = self.ui_session_manager.agent_config_loader.duplicate(agent_key)
 

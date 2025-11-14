@@ -65,20 +65,20 @@ class DynamicsCrmTools(Toolset):
         """Create Dynamics API client instance."""
         from agent_c_tools.tools.dynamics_crm.util.dynamics_api import DynamicsAPI
 
-        if not context.env_loader.validate_keys(self.needed_keys):
+        if not context.env_provider.validate_keys(self.needed_keys):
             self.valid = False
             self.logger.error("Missing required Dynamics CRM environment keys.")
             context.notifier.send_tool_error(self.name, f"Missing required Dynamics CRM environment keys!\n{as_markdown(self.needed_keys)}")
             return None
 
-        self.base_url: str = context.env_loader.get_env('DYNAMICS_ENDPOINT')
-        self.client_id: str = context.env_loader.get_env('DYNAMICS_CLIENT_ID')
-        self.dynamics_scope: str = context.env_loader.get_env('DYNAMICS_SCOPE')
-        self.redirect_uri: str = context.env_loader.get_env('DYNAMICS_REDIRECT_URI')
-        self.token_endpoint: str = context.env_loader.get_env('DYNAMICS_TOKEN_ENDPOINT')
-        self.access_token: str = context.env_loader.get_env('DYNAMICS_ACCESS_TOKEN', '')
-        self.user_id: str = context.env_loader.get_env('DYNAMICS_USER_ID')
-        self.user_pw: str = context.env_loader.get_env('DYNAMICS_PASSWORD')
+        self.base_url: str = context.env_provider.get_env('DYNAMICS_ENDPOINT')
+        self.client_id: str = context.env_provider.get_env('DYNAMICS_CLIENT_ID')
+        self.dynamics_scope: str = context.env_provider.get_env('DYNAMICS_SCOPE')
+        self.redirect_uri: str = context.env_provider.get_env('DYNAMICS_REDIRECT_URI')
+        self.token_endpoint: str = context.env_provider.get_env('DYNAMICS_TOKEN_ENDPOINT')
+        self.access_token: str = context.env_provider.get_env('DYNAMICS_ACCESS_TOKEN', '')
+        self.user_id: str = context.env_provider.get_env('DYNAMICS_USER_ID')
+        self.user_pw: str = context.env_provider.get_env('DYNAMICS_PASSWORD')
 
 
         # Workspace tool is accessed directly via tool_chest when needed

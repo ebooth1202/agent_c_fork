@@ -4,10 +4,8 @@ import yaml
 from datetime import datetime
 from pathlib import Path
 from typing import Dict, Any, Optional, List, TypeVar
-
-from agent_c.agent_runtimes.models.model_config import ModelConfigurationFile
-from agent_c.config import ModelConfigurationLoader
 from agent_c.config.config_loader import ConfigLoader
+
 from agent_c.util import SingletonCacheMeta, shared_cache_registry, CacheNames, to_snake_case
 from agent_c.agent_runtimes.models.agent_config import (
     AgentConfigurationV1,
@@ -34,7 +32,7 @@ class AgentConfigLoader(ConfigLoader, metaclass=SingletonCacheMeta):
     def __init__(
             self,
             default_model: str = 'claude-sonnet-4-20250514',
-            model_configs: Optional[ModelConfigurationFile] = None,
+            model_configs: Optional['ModelConfigurationFile'] = None,
             config_path: Optional[str] = None
     ):
         """
@@ -51,8 +49,8 @@ class AgentConfigLoader(ConfigLoader, metaclass=SingletonCacheMeta):
 
         # Get model configs from singleton if not provided
         if model_configs is None:
-            model_config_loader = ModelConfigurationLoader(self.config_path)
-            model_configs = model_config_loader.get_cached_config()
+            from agent_c.agent_runtimes.model_config_loader import ModelConfigurationLoader
+            model_configs = ModelConfigurationLoader.instance().get_cached_config()
 
         self.model_configs = model_configs
         self.agent_config_folder = Path(self.config_path).joinpath("agents")

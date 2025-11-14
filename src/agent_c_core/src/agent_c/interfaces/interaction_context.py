@@ -7,8 +7,9 @@ try:
 except ImportError:
     from pydantic import BaseModel as BaseEvent
 
+from agent_c.interfaces.user_notifier import AbstractUserNotifier
+
 if TYPE_CHECKING:
-    from agent_c.interfaces.user_notifier import AbstractUserNotifier
     from agent_c.interfaces.agent_runtime import AbstractAgentRuntime
     from agent_c.interfaces.block_loader import AbstractBlockLoader
     from agent_c.interfaces.chat_session_manager import AbstractChatSessionManager
@@ -176,14 +177,14 @@ class AbstractInteractionContext(AbstractUserNotifier):
         self._tool_cache = value
 
     @property
-    def chat_session_manager(self) -> Optional[AbstractChatSessionManager]:
+    def chat_session_manager(self) -> Optional['AbstractChatSessionManager']:
         """The chat session manager to use for managing chat sessions."""
         if hasattr(self, '_chat_session_manager'):
             return self._chat_session_manager
         return None
 
     @chat_session_manager.setter
-    def chat_session_manager(self, value: AbstractChatSessionManager) -> None:
+    def chat_session_manager(self, value: 'AbstractChatSessionManager') -> None:
         self._chat_session_manager = value
 
     def __init__(

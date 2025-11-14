@@ -2,7 +2,7 @@ import os
 from pathlib import Path
 
 from agent_c.util.logging_utils import LoggingManager
-from agent_c.tools.base_workspace import WorkspaceDataEntry
+from agent_c.agent_runtimes.models.workspace_defintion import WorkspaceDefinition
 from agent_c_tools.tools.workspace.local_storage import LocalStorageWorkspace
 
 
@@ -17,7 +17,7 @@ class LocalProjectWorkspace(LocalStorageWorkspace):
     """
     def __init__(self):
         self.logger = LoggingManager(__name__).get_logger()
-        entry = WorkspaceDataEntry(type="local", name="project", path_or_bucket=self._determine_workspace_path(),
+        entry = WorkspaceDefinition(type="local", name="project", path_or_bucket=self._determine_workspace_path(),
                                    description="Mapped to the root for the Agent C project git repo.")
         super().__init__(entry)
 

@@ -8,7 +8,7 @@ from ..tools.mixins.tool_memcache_provider import ToolMemcacheProvider
 from ..tools.mixins.workspace_provider import WorkspaceProviderMixin
 
 if TYPE_CHECKING:
-    from .runtime_factory import RuntimeFactoryUserAdapter
+    from .runtime_factory import AbstractRuntimeFactoryUserAdapter
     from agent_c.interfaces.tool_provider import AbstractToolProvider
 
 
@@ -27,7 +27,7 @@ class AbstractChatUser(MetadataProvider, AbstractEnvProvider, WorkspaceProviderM
             groups: Optional[List[str]] = None,
             tool_providers: Optional[Mapping[str, 'AbstractToolProvider']] = None,
             biographic_data: Optional[Dict[str, Any]] = None,
-            runtime_factory: Optional['RuntimeFactoryUserAdapter'] = None,
+            runtime_factory: Optional['AbstractRuntimeFactoryUserAdapter'] = None,
     ) -> None:
         """Initialize the chat user with optional properties.
 
@@ -73,7 +73,7 @@ class AbstractChatUser(MetadataProvider, AbstractEnvProvider, WorkspaceProviderM
             self.runtime_factory = runtime_factory
 
     @property
-    def runtime_factory(self) -> Optional['RuntimeFactoryUserAdapter']:
+    def runtime_factory(self) -> Optional['AbstractRuntimeFactoryUserAdapter']:
         """Get the runtime cache for this user."""
         if not hasattr(self, '_runtime_factory'):
             self._runtime_factory = None
@@ -81,7 +81,7 @@ class AbstractChatUser(MetadataProvider, AbstractEnvProvider, WorkspaceProviderM
         return self._runtime_factory
 
     @runtime_factory.setter
-    def runtime_factory(self, value: Optional['RuntimeFactoryUserAdapter']) -> None:
+    def runtime_factory(self, value: Optional['AbstractRuntimeFactoryUserAdapter']) -> None:
         """Set the runtime cache for this user."""
         self._runtime_factory = value
 

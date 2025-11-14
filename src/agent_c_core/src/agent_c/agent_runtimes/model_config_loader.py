@@ -8,11 +8,14 @@ and shared caching for optimal performance.
 import json
 import threading
 from pathlib import Path
+
 from typing import Union, Dict, Any, Optional
+from agent_c.config import locate_config_path
 from agent_c.config.config_loader import ConfigLoader
 from agent_c.agent_runtimes.models.model_config.model_config_file import ModelConfigurationFile
 from agent_c.util import SingletonCacheMeta, shared_cache_registry, CacheNames
 
+_singleton_instance = None
 
 class ModelConfigurationLoader(ConfigLoader, metaclass=SingletonCacheMeta):
     """
@@ -24,6 +27,12 @@ class ModelConfigurationLoader(ConfigLoader, metaclass=SingletonCacheMeta):
     
     def __init__(self, config_path: Optional[str] = None):
         super().__init__(config_path)
+        global _singleton_instance
+        if _singleton_instance is None:
+            _singleton_instance = self
+
+        if config_path is None:
+            self.config_path = locate_config_path()
 
         self.config_file_path = Path(self.config_path).joinpath("model_configs.json")
         self._cached_config: Optional[ModelConfigurationFile] = None
@@ -31,6 +40,13 @@ class ModelConfigurationLoader(ConfigLoader, metaclass=SingletonCacheMeta):
         
         # Load configuration using enhanced caching
         self.load_from_json()
+
+    @classmethod
+    def instance(cls) -> 'ModelConfigurationLoader':
+        global _singleton_instance
+        if _singleton_instance is None:
+            _singleton_instance = cls()
+        return _singleton_instance
 
     def flattened_config(self) -> Dict[str, Any]:
         """

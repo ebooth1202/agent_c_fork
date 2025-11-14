@@ -1,6 +1,3 @@
-import mimetypes
-import shutil
-
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Dict, List, Optional, Union, Literal, TYPE_CHECKING
@@ -8,7 +5,7 @@ from typing import Dict, List, Optional, Union, Literal, TYPE_CHECKING
 from fastapi import UploadFile, HTTPException
 from pydantic import BaseModel
 
-from markitdown import MarkItDown
+
 
 # Import existing models from agent_c
 from agent_c.interfaces.input.file_input import FileInput
@@ -22,26 +19,26 @@ if TYPE_CHECKING:
 
 
 # Optional document processing libraries
-try:
-    import docx2txt
+# try:
+#     import docx2txt
+#
+#     DOCX_AVAILABLE = True
+# except ImportError:
+#     DOCX_AVAILABLE = False
 
-    DOCX_AVAILABLE = True
-except ImportError:
-    DOCX_AVAILABLE = False
+# try:
+#     import pandas as pd
+#
+#     PANDAS_AVAILABLE = True
+# except ImportError:
+#     PANDAS_AVAILABLE = False
 
-try:
-    import pandas as pd
-
-    PANDAS_AVAILABLE = True
-except ImportError:
-    PANDAS_AVAILABLE = False
-
-try:
-    from pptx import Presentation
-
-    PPTX_AVAILABLE = True
-except ImportError:
-    PPTX_AVAILABLE = False
+# try:
+#     from pptx import Presentation
+#
+#     PPTX_AVAILABLE = True
+# except ImportError:
+#     PPTX_AVAILABLE = False
 
 
 class FileMetadata(BaseModel):
@@ -114,6 +111,7 @@ class FileHandler:
                 f.write(content)
 
             # Determine MIME type
+            import mimetypes
             mime_type, _ = mimetypes.guess_type(original_filename)
             mime_type = mime_type or "application/octet-stream"
 
@@ -181,6 +179,7 @@ class FileHandler:
             # Use MarkItDown for office documents
             if metadata.mime_type in office_doc_types:
                 try:
+                    from markitdown import MarkItDown
                     md = MarkItDown()
                     result = md.convert(metadata.filename)
                     metadata.extracted_text = result.text_content
@@ -326,6 +325,7 @@ class FileHandler:
         Returns:
             int: Number of files deleted
         """
+        import shutil
         if session_id not in self.session_files:
             return 0
 

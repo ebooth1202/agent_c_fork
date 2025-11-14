@@ -51,14 +51,14 @@ class DallETools(ToolSource):
 
         from openai import AsyncOpenAI
         from openai.types import ImagesResponse
-        from agent_c.agents import GPTChatAgent
+        from agent_c.agent_runtimes.runtimes.gpt import GPTAgentRuntime
 
         response_format = "b64_json"
 
         await context.render_media_markdown(f"### Generating image from prompt:\n> {prompt}\n\n","DALL-E-3 Image Generation")
 
         cache = context.chat_user.tool_cache(self)
-        client: AsyncOpenAI = cache.get("client", GPTChatAgent.client(context.env_loader))
+        client: AsyncOpenAI = cache.get("client", GPTChatAgent.client(context.env_provider))
         cache["client"] = client
 
         try:

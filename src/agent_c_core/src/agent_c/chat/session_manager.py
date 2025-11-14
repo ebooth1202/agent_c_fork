@@ -110,6 +110,30 @@ class ChatSessionManager(AbstractChatSessionManager):
 
         return None
 
+    def from_data(self, session_data: dict) -> ChatSession:
+        """
+        Creates a ChatSession instance from raw data.
+
+        Args:
+            session_data (dict): The raw session data.
+        Returns:
+            ChatSession: The created ChatSession instance.
+        """
+        return ChatSession.model_validate(session_data)
+
+
+    def stub_session(self, session_id: str, user_id: str, agent_config) -> ChatSession:
+        """
+        Creates a stub ChatSession instance with minimal data.
+
+        Args:
+            session_id (str): The ID of the session.
+            user_id (str): The user ID who owns the session.
+        Returns:
+            ChatSession: The created stub ChatSession instance.
+        """
+        return ChatSession(user_id=user_id, agent_config=agent_config, session_id=session_id)
+
     async def get_session(self, session_id: str, user_id: str) -> Optional[ChatSession]:
         """
         Retrieves a chat session by its ID.
