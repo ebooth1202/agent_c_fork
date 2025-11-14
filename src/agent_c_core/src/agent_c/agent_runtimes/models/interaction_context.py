@@ -131,7 +131,7 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
         return self._prompt_builder
 
     async def render_system_prompt(self):
-        return await self.prompt_builder.render(self)
+        return await self.prompt_builder.render_system_prompt(self)
 
     async def update_session_system_message(self, role: str = "system"):
         prompt = await self.render_system_prompt()
