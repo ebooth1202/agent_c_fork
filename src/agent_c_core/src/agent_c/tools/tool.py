@@ -2,6 +2,7 @@ from typing import Dict, Any, Optional, Callable, List
 
 from agent_c.interfaces.tool_def import AbstractToolDefinition
 from agent_c.util.registries.tool_defs import ToolDefRegistry
+from .dependacy_spec import DependencySpec
 
 class ToolDefinition(AbstractToolDefinition):
     name: str
@@ -15,7 +16,8 @@ class ToolDefinition(AbstractToolDefinition):
     requires_context = False  # Set during schema building, if the tool function has a context parameter
     is_async = False  # Set during initialization, if the tool function is async
     requires_tool_call_id = False  # Set during schema building, if the tool function has a tool_call_id parameter
-    # MCP support filds
+    dependencies: List[DependencySpec] = None
+    # MCP support fields
     title: Optional[str] = None  # An optional title for the tool
     icons: Optional[List['Icon']] = None
     meta: Optional[Dict[str, Any]] = None
@@ -29,6 +31,7 @@ class ToolDefinition(AbstractToolDefinition):
                  meta: Optional[Dict[str, Any]] = None, structured_output: Optional[bool] = None,
                  annotations: Optional['ToolAnnotations'] = None, register: bool = True,
                  is_async: Optional[bool] = None, requires_context: Optional[bool] = None,
+                 dependencies: List[DependencySpec] = None,
                  requires_tool_call_id: Optional[bool] = None):
         if name is not None:
             self.name = name
@@ -52,6 +55,9 @@ class ToolDefinition(AbstractToolDefinition):
             self.requires_context = requires_context
         if requires_tool_call_id is not None:
             self.requires_tool_call_id = requires_tool_call_id
+
+        self.dependencies = dependencies or []
+
         self.title = title
         self.icons = icons
         self.meta = meta

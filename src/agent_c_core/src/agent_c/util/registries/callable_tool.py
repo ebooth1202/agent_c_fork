@@ -525,7 +525,7 @@ class CallableToolRegistry:
             # Always filter based on the tool source class's __init__
             filtered_args, filtered_kwargs = cls._filter_args_kwargs(tool_source_class.__init__, args, kwargs)
 
-            if tool_source_class.provider is None or not has_required_params:
+            if tool_source_class.provider in [None, 'agent_c'] or not has_required_params:
                 # Direct instantiation
                 instance = tool_source_class(*filtered_args, **filtered_kwargs)
             else:
