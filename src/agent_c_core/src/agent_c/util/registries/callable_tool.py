@@ -545,8 +545,11 @@ class CallableToolRegistry:
                 # Pass the filtered args/kwargs to the provider
                 instance = provider.instantiate_source_for_user(chat_user_or_user_id, tool_source_class, *filtered_args,**filtered_kwargs)
 
-            if instance is None or not instance.valid:
+            if instance is None:
                 continue  # Invalid source instance
+
+            if hasattr(instance, 'valid') and not instance.valid:
+                continue
 
             instantiated_sources.append(instance)
             for tool_def in instance.tool_defs:
