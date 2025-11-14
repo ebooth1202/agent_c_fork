@@ -104,7 +104,7 @@ class PromptBuilder:
         """
 
         data: Dict[str, Any] = {'context': context, "timestamp": platform_timestamp()}
-        context.populate_render_variables(data)
+        context.populate_render_variables(context, data)
 
         try:
             agent_instruction_prompt, used_blocks = await self.render_template(context.current_agent.template , data)
