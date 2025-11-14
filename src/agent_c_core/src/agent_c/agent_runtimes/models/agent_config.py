@@ -82,7 +82,10 @@ class AgentConfigurationV2(AgentConfigurationBase, RenderVariableProvider):
         if template is None:
             return None
 
-        return template.template
+        if hasattr(template, 'template'):
+            return template.template
+
+        return str(template)
 
     @field_validator('template', 'persona', mode='before')
     @classmethod

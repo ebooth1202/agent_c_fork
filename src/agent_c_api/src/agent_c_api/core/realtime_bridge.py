@@ -47,32 +47,27 @@ if TYPE_CHECKING:
     from agent_c.chat import ChatSessionManager
     from agent_c.chat.models.user import ChatUser
     from agent_c.chat.models.chat_session import ChatSession
-    from agent_c_api.core.realtime_session_manager import RealtimeSessionManager
+    from agent_c_api.models.realtime_session import RealtimeSession
 
 class RealtimeBridge(ClientEventHandler, UserNotifier, AbstractBlockLoader, HeyGenAvatarSupportMixin,
                      VoiceSupportMixin, AbstractUserNotifier, WebsocketSupportMixin):
 
-    def __init__(self,
-                 ui_session_manager: 'RealtimeSessionManager',
-                 chat_user: 'ChatUser',
-                 ui_session_id: str,
-                 session_manager: 'ChatSessionManager'):
+    def __init__(self, ui_session: 'RealtimeSession', chat_session_manager: 'ChatSessionManager'):
         super().__init__()
-        self.ui_session_manager = ui_session_manager
+        self.ui_session_manager = ui_session.ui_session_manager
         self._current_context: Optional[InteractionContext] = None
         self._websocket: Optional[WebSocket] = None
         self._websocket_lock = asyncio.Lock()
-        self.chat_session['ChatSession'] = None
         self.is_running = False
         self.is_connected = False
         self._is_new_bridge = True
         self.chat_session: Optional['ChatSession'] = None
-        self.chat_session_manager: 'ChatSessionManager' = session_manager
-        self.chat_user: 'ChatUser' = chat_user
-        self.ui_session_id: str = ui_session_id
+        self.chat_session_manager: 'ChatSessionManager' = chat_session_manager
+        self.chat_user: 'ChatUser' = ui_session.chat_user
+        self.ui_session_id: str = ui_session.session_id
         self.logger = LoggingManager(__name__).get_logger()
         self.agent_sections: List = []
-        self.heygen_key = chat_user.get_env_key("HEYGEN_API_KEY")
+        self.heygen_key = self.chat_user.get_env("HEYGEN_API_KEY")
 
         self.client_wants_cancel = asyncio.Event()
         self._active_interact_task: Optional[asyncio.Task] = None
@@ -83,7 +78,7 @@ class RealtimeBridge(ClientEventHandler, UserNotifier, AbstractBlockLoader, HeyG
         self.voice_io_manager = VoiceIOManager(self)
         self._voices = open_ai_voice_models
         self._voice: AvailableVoiceModel = no_voice_model
-        self.file_handler: RTFileHandler = RTFileHandler(self, chat_user.user_id)
+        self.file_handler: RTFileHandler = RTFileHandler(self, self.chat_user.user_id)
         self.image_inputs: List[ImageInput] = []
         self.audio_inputs: List[AudioInput] = []
 
@@ -361,8 +356,11 @@ class RealtimeBridge(ClientEventHandler, UserNotifier, AbstractBlockLoader, HeyG
             return
 
     async def send_tool_catalog(self) -> None:
-        event = ToolCatalogEvent(tools=ToolSourceRegistry.get_client_registry())
-        await self.send_event(event)
+        try:
+            event = ToolCatalogEvent(tools=ToolSourceRegistry.get_client_registry())
+            await self.send_event(event)
+        except Exception as e:
+            self.logger.error(f"Failed to send tool catalog: {e}\n{traceback.format_exc()}")
 
     async def send_user_info(self) -> None:
         await self.send_event(ChatUserDataEvent(user=self.chat_user))
@@ -439,6 +437,10 @@ class RealtimeBridge(ClientEventHandler, UserNotifier, AbstractBlockLoader, HeyG
             event: Event to send to client
         """
         if self.websocket is None or self.websocket.client_state != WebSocketState.CONNECTED:
+            return
+
+        if event.type is None:
+            self.logger.warning("Attempted to send event with no type, skipping.")
             return
 
         model_dump = event.model_dump(mode="json")
@@ -755,6 +757,7 @@ class RealtimeBridge(ClientEventHandler, UserNotifier, AbstractBlockLoader, HeyG
         else:
             chat_session.agent_config = self.ui_session_manager.agent_config_loader.duplicate(agent_key)
 
+        self.chat_session = chat_session
         chat_session.chat_user = self.chat_user
 
         workspace = chat_session.active_workspace

@@ -16,17 +16,23 @@ class UserNotifier:
 
     async def send_tool_error(self, tool_name: str, error: str, role: Optional[str] = None) -> None:
         """Report a tool error to the client"""
+        if role is None:
+            role = "system"
         await self.send_event(SystemMessageEvent(content=f"# Error using tool '{tool_name}':\n\n```{error}```",
                                                  session_id=self.chat_session.session_id,
                                                  severity="error", role=role))
 
     async def send_tool_warning(self, tool_name: str, error: str, role: Optional[str] = None) -> None:
         """Report a tool error to the client"""
+        if role is None:
+            role = "system"
         await self.send_event(SystemMessageEvent(content=f"# Error using tool '{tool_name}':\n\n```{error}```",
                                                  session_id=self.chat_session.session_id, severity="error", role=role))
 
     async def send_system_message(self, content: str, severity: str = "info", role: Optional[str] = None) -> None:
         """Send a system message to the client"""
+        if role is None:
+            role = "system"
         await self.send_event(SystemMessageEvent(content=content, session_id=self.chat_session.session_id, severity=severity, role=role))
 
 

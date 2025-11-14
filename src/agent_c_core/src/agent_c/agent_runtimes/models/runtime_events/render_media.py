@@ -2,7 +2,7 @@ from typing import Optional
 
 from pydantic import ConfigDict, Field
 
-from agent_c.agent_runtimes.models.runtime_events.session_event import SessionEvent
+from .session_event import SessionEvent
 
 class RenderMediaEvent(SessionEvent):
     """
@@ -20,9 +20,6 @@ class RenderMediaEvent(SessionEvent):
       - If `foreign_content` is False, the content can be treated as trusted and not heavily sanitized.
         - The API expects the client to faithfully render the content as provided for internal content.
     """
-    def __init__(self, **data):
-        super().__init__(type = "render_media", **data)
-
     model_config = ConfigDict(populate_by_name=True)
 
     content_type: str = Field(..., alias="content-type", description="The MIME type of the media content, e.g., 'image/png', 'video/mp4', 'audio/mpeg', etc.")

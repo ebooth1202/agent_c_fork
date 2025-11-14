@@ -9,12 +9,10 @@ class AbstractEnvProvider:
         """Returns the environment as a dictionary."""
         return {}
 
-    @abstractmethod
     def get_env(self, key_name: str, default: str = None) -> Optional[str]:
         """Retrieves an environment variable."""
         pass
 
-    @abstractmethod
     def set_env(self, key_name: str, key_value: str) -> None:
         """Sets an environment variable."""
         pass

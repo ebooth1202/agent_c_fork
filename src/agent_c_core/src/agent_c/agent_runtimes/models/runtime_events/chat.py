@@ -1,4 +1,4 @@
-from pydantic import Field
+from pydantic import Field, field_validator
 from typing import Optional, List, Dict, Any, Literal
 
 from agent_c.agent_runtimes.models.runtime_events import BaseEvent
@@ -10,9 +10,6 @@ class SystemPromptEvent(SessionEvent):
         - This is used for quality purposes and is captured in the session logs.
         - Most clients can ignore this event.
     """
-    def __init__(self, **data):
-        super().__init__(type = "system_prompt", **data)
-
     content: str = Field(..., description="The content of the system prompt")
     format: str = Field("markdown", description="The format of the content, default is markdown")
 
@@ -44,9 +41,6 @@ class InteractionEvent(SessionEvent):
     - When `started` is False, the interaction has been completed.
 
     """
-    def __init__(self, **data):
-        super().__init__(type = "interaction", **data)
-
     started: bool = Field(..., description="If False, the interaction has been completed.")
     id: str = Field(..., description="The ID of the interaction in slug format")
 
@@ -59,9 +53,6 @@ class CompletionEvent(SessionEvent):
         - The `input_tokens` and `output_tokens` indicate the number of tokens used in the input and output, if available.
     - The `completion_options` contains the options used for the completion call, in vendor format.  These can be ignored by most clients
     """
-    def __init__(self, **data):
-        super().__init__(type = "completion", **data)
-
     running: bool = Field(..., description="If True, the completion will run immediately after the event goes out.")
     completion_options: dict = Field(..., description="The completion options used, in vendor format")
     stop_reason: Optional[str] = Field(None, description="The reason the completion was stopped")
@@ -72,9 +63,6 @@ class MessageEvent(SessionEvent):
     """
     Sent to notify the UI to display an entire text based message, in the chat
     """
-    def __init__(self, **data):
-        super().__init__(type = "message", **data)
-
     content: str = Field(..., description="The content of the message")
     format: str = Field("markdown", description="The format of the content, default is markdown")
 
@@ -84,9 +72,6 @@ class SystemMessageEvent(SessionEvent):
     - This is NOT a part of the chat history, but a one-time message to be displayed to the user.
         - It is typically used for error messages, warnings, or informational messages the user needs to be aware of.
     """
-    def __init__(self, **data):
-        super().__init__(type = "system_message", **data)
-
     role: str = Field("system", description="The role that triggered this event event")
     content: str = Field(..., description="The content of the message")
     format: str = Field("markdown", description="The format of the content, default is markdown")
@@ -100,12 +85,6 @@ class TextDeltaEvent(SessionEvent):
     - If there isn't a message for the role in the current interaction,
       a new message should be created.
     """
-    def __init__(self, **data):
-        if data.get('type', None) == None:
-            data['type'] = "text_delta"
-
-        super().__init__( **data)
-
     content: str = Field(..., description="A chunk of content text.")
     format: str = Field("markdown", description="The format of the content, default is markdown")
 
@@ -114,17 +93,19 @@ class ThoughtDeltaEvent(TextDeltaEvent):
     Sent when a token of a thought is received.
         - Clients should handle this event by appending the content to the current thought message,
     """
-    def __init__(self, **data):
-        super().__init__(type = "thought_delta", **data)
-        self.role = self.role + " (thought)"
+    @field_validator("role", mode="before")
+    @classmethod
+    def fix_role(cls, value: str) -> str:
+        return f"{value} (thought)"
 
 class CompleteThoughtEvent(TextDeltaEvent):
     """
     Sends the final thought content when a thought is completed ffor clients that don't track deltas
     """
-    def __init__(self, **data):
-        super().__init__(type = "complete_thought", **data)
-        self.role = self.role + " (thought)"
+    @field_validator("role", mode="before")
+    @classmethod
+    def fix_role(cls, value: str) -> str:
+        return f"{value} (thought)"
 
 class AudioInputDeltaEvent(BaseEvent):
     """
@@ -142,8 +123,6 @@ class ReceivedAudioDeltaEvent(SessionEvent):
     - If there isn't a message for the role in the current interaction,
       a new message should be created.
     """
-    def __init__(self, **data):
-        super().__init__(type = "audio_delta", **data)
     id: Optional[str] = Field(None, description="The audio ID the audio delta is part of")
     content: str = Field(..., description="A base64s encoded chunk of audio data")
     content_type: str = Field("audio/L16", description="The type of audio data")
@@ -154,9 +133,6 @@ class HistoryEvent(SessionEvent):
     It will contain the ENTIRE history of messages in vendor format
     Most clients should ignore this event, as they will maintain their own history by assembling deltas.
     """
-    def __init__(self, **data):
-        super().__init__(type = "history", **data)
-
     vendor: str = Field(..., description="The vendor of the model being used for the user request, e.g., 'openai', 'anthropic', etc.")
     messages: List[dict] = Field(..., description="The list of messages in the current chat history")
 
@@ -165,9 +141,6 @@ class HistoryDeltaEvent(SessionEvent):
     Sent to notify the UI that messages have been added to the history.
     It will contain only the messages that have been added to the history in vendor format
     """
-    def __init__(self, **data):
-        super().__init__(type = "history_delta", **data)
-
     vendor: str = Field(..., description="The vendor of the model being used for the user request, e.g., 'openai', 'anthropic', etc.")
     messages: List[dict] = Field(..., description="The list of messages that have been added to the history")
 

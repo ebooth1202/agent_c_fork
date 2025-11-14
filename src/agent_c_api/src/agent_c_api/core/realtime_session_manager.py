@@ -124,9 +124,10 @@ class RealtimeSessionManager:
         self._locks[ui_session_id] = asyncio.Lock()
 
         async with self._locks[ui_session_id]:
-            agent_bridge = RealtimeBridge(self, user, ui_session_id, self.chat_session_manager)
-            await agent_bridge.initialize(chat_session_id, agent_key)
-            self.ui_sessions[ui_session_id] = RealtimeSession(session_id=ui_session_id, user_id=user.user_id, bridge=agent_bridge)
+            self.ui_sessions[ui_session_id] = RealtimeSession(session_id=ui_session_id, chat_user=user, session_manager=self,
+                                                              chat_session_manager=self.chat_session_manager)
+
+            await self.ui_sessions[ui_session_id].bridge.initialize(chat_session_id, agent_key)
 
             self.logger.info(f"Session {ui_session_id} created")
             return self.ui_sessions[ui_session_id]
