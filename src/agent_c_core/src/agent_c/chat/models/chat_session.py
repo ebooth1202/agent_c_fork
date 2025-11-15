@@ -1,7 +1,7 @@
 from copy import copy
 from datetime import datetime
 from pydantic import Field, computed_field, field_serializer, field_validator, ConfigDict
-from typing import Optional, Dict, Any, List, TYPE_CHECKING
+from typing import Optional, Dict, Any, List, TYPE_CHECKING, Union
 
 from agent_c.interfaces.chat_session import AbstractChatSession
 from agent_c.interfaces.sub_session_mixin import SubsessionMixin
@@ -179,17 +179,6 @@ class ChatSession(UpdatableModel, SubsessionMixin):
     def chat_user(self, user: 'ChatUser') -> None:
         self.__chat_user = user
 
-    @property
-    def active_agent_runtime(self):
-        """
-        Returns the active agent runtime for the session, if any.
-        """
-        if self.agent_config is None:
-            return None
-
-        runtime = self.chat_user.runtime_cache
-
-
     @field_serializer('deleted_at')
     def serialize_datetime(self, dt: datetime) -> Optional[str]:
         if dt is None:
@@ -222,7 +211,7 @@ class ChatSession(UpdatableModel, SubsessionMixin):
             agent_name=self.agent_config.name if self.agent_config else None
         )
 
-    @computed_field
+
     @property
     def vendor(self) -> str:
         """
@@ -254,5 +243,21 @@ class ChatSession(UpdatableModel, SubsessionMixin):
         """
         Returns the active workspace for the session, if any.
         """
-        return self.chat_user.workspaces.get(self.metadata.get("active_workspace"),self.metadata.get("default_workspace", self.chat_user.workspace_list[0]))
+        if not hasattr(self, '_active_workspace'):
+            self._active_workspace = self.chat_user.workspaces.get(self.metadata.get("active_workspace"),self.metadata.get("default_workspace", self.chat_user.workspace_list[0]))
+
+        return self._active_workspace
+
+    @active_workspace.setter
+    def active_workspace(self, workspace: Union['BaseWorkspace', str]) -> None:
+        """
+        Sets the active workspace for the session.
+        """
+        if isinstance(workspace, str):
+            workspace = self.chat_user.workspaces.get(workspace, self.chat_user.workspace_list[0])
+
+        self._active_workspace = workspace
+        self.metadata["active_workspace"] = workspace.name
+
+
 

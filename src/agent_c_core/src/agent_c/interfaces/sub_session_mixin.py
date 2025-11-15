@@ -1,5 +1,7 @@
 from typing import Optional, List, TYPE_CHECKING
 
+from ..prompt_rendering.render_variable import render_variable
+
 if TYPE_CHECKING:
     from .chat_session import AbstractChatSession
     from .chat_session_manager import AbstractChatSessionManager
@@ -21,7 +23,7 @@ class SubsessionMixin:
     def parent_session_id(self) -> Optional[str]:
         return self.metadata.get("parent_session_id")
 
-    @property
+    @render_variable(yes="{name}", no="is_main_session")
     def is_subsession(self) -> bool:
         return self.parent_session_id is not None
 
@@ -37,9 +39,17 @@ class SubsessionMixin:
     def sub_session_ids(self) -> List[str]:
         return self.metadata.get("sub_session_ids", [])
 
+    @render_variable(yes="{name}", no="no_subsessions")
+    def has_subsessions(self) -> bool:
+        return len(self.sub_session_ids) > 0
+
     @property
     def delegation_type(self) -> Optional[str]:
         return self.metadata.get("delegation_type", "prime")
+
+    @render_variable(yes="{name}", no="is_main_session")
+    def is_clone_session(self) -> bool:
+        return self.metadata.get("clone_session", False)
 
     def remove_sub_session_id(self, session_id: str) -> None:
         ids = self.sub_session_ids

@@ -3,6 +3,7 @@ from typing import Dict, Any, Set, TYPE_CHECKING, Tuple, Optional
 
 from agent_c.interfaces import StringOrTemplate
 from agent_c.models.instruction_block import BaseInstructionBlock
+from agent_c.prompt_rendering import template_utils
 from agent_c.util.logging_utils import LoggingManager
 from agent_c.util.markdown_utils import as_markdown
 from agent_c.util.string import platform_timestamp
@@ -51,6 +52,14 @@ class PromptBuilder:
                 for block in skip_blocks:
                     data[block] = ""
 
+                env = {
+                    "context": context,
+                    "tpl": template_utils,
+                    **{k: v for k, v in template_utils.__dict__.items()
+                       if not k.startswith("_")},
+                    **data,
+                }
+
                 block_vars = template.block_expressions
                 used_blocks = used_blocks.union(block_vars)
                 if len(block_vars):
@@ -61,7 +70,7 @@ class PromptBuilder:
                     if expr.startswith('blocks/'):
                         continue
                     try:
-                        result = eval(expr, {'__builtins__': {}}, {'context': context, **data})
+                        result = eval(expr, {'__builtins__': {}}, env)
                         data[expr] = as_markdown(result)
                     except Exception as e:
                         self.logger.exception(f"Could not evaluate expression '{expr}': {e}")
@@ -70,7 +79,7 @@ class PromptBuilder:
                 callables = template.get_callable_identifiers()
                 for func_name in callables:
                     try:
-                        func = eval(func_name, {}, {'context': context, **data})
+                        func = eval(func_name, {'__builtins__': {}}, env)
                         if callable(func):
                             data[func_name] = as_markdown(func())
                         else:
@@ -82,7 +91,7 @@ class PromptBuilder:
                 async_callables = template.get_async_callable_identifiers()
                 for func_name in async_callables:
                     try:
-                        func = eval(func_name, {}, {'context': context, **data})
+                        func = eval(func_name, {'__builtins__': {}}, env)
                         if callable(func):
                             data[func_name] = as_markdown(await func())
                         else:
