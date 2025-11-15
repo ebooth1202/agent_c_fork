@@ -94,14 +94,17 @@ class JinjaLikeTemplate(Template):
                     self.pattern)
         return ids
 
-
+    @property
+    def skip_block_expressions(self) -> set[str]:
+        identifiers = self.get_identifiers()
+        return set([ident.removeprefix('skip/') for ident in identifiers if ident.startswith("skip/blocks/")])
 
     @property
     def block_expressions(self) -> set[str]:
         identifiers = self.get_identifiers()
-        return set([ident for ident in identifiers if ident.startswith(("blocks/", "block/"))])
+        return set([ident for ident in identifiers if ident.startswith("blocks/")])
 
     @property
     def nonblock_expressions(self) -> set[str]:
         identifiers = self.get_identifiers()
-        return set([ident for ident in identifiers if not ident.startswith(("blocks/", "block/"))])
+        return set([ident for ident in identifiers if not ident.startswith(("blocks/", "skip/"))])

@@ -20,7 +20,7 @@ class PromptBuilder:
         self.logger = LoggingManager(self.__class__.__name__).get_logger()
 
 
-    async def render_template(self, template: JinjaLikeTemplate, context: 'InteractionContext', data: Dict[str, Any]) -> Tuple[str, set]:
+    async def render_template(self, template: JinjaLikeTemplate, context: 'InteractionContext', data: Dict[str, Any], already_used_blocks: Optional[Set[str]] = None ) -> Tuple[str, set]:
         """
         Render a single prompt section with the provided data.
 
@@ -36,11 +36,21 @@ class PromptBuilder:
             Exception: If an unexpected error occurs during rendering.
         """
         try:
-            used_blocks: set = set()
+            if already_used_blocks is None:
+                used_blocks: set = set()
+            else:
+                used_blocks: set = already_used_blocks.copy()
+
+
             rendered_section: str = template.template
             template_vars = template.get_identifiers()
 
             while len(template_vars):
+                skip_blocks: set = template.skip_block_expressions
+                used_blocks = used_blocks.union(skip_blocks)
+                for block in skip_blocks:
+                    data[block] = ""
+
                 block_vars = template.block_expressions
                 used_blocks = used_blocks.union(block_vars)
                 if len(block_vars):
@@ -112,9 +122,21 @@ class PromptBuilder:
 
         data.update({'context': context, "timestamp": platform_timestamp()})
         context.populate_render_variables(context, data)
+        used_blocks: set = set()
 
         try:
-            agent_instruction_prompt, used_blocks = await self.render_template(starting_template, context, data)
+            if hasattr(context, 'current_agent') and context.current_agent is not None:
+                agent_instruction_prompt, new_used_blocks = await self.render_template(starting_template, context, data)
+                used_blocks = used_blocks.union(new_used_blocks)
+                data['rendered_agent_instructions'] = agent_instruction_prompt
+        except Exception as e:
+            self.logger.exception(f"Error rendering current agent instructions: {e}")
+            await self.notifier.send_system_message(f"Error rendering current agent instructions: {e}", "warning")
+            raise
+
+        try:
+            agent_instruction_prompt, new_used_blocks = await self.render_template(starting_template, context, data, used_blocks)
+            used_blocks = used_blocks.union(new_used_blocks)
         except Exception as e:
             self.logger.exception(f"Error rendering agent instructions: {e}")
             await self.notifier.send_system_message(f"Error rendering agent instructions: {e}", "warning")
@@ -134,7 +156,7 @@ class PromptBuilder:
 
         try:
             tool_template = JinjaLikeTemplate("\n\n".join(tool_block_expressions + agent_instructions))
-            rendered_tools, _ = await self.render_template(tool_template, context, data)
+            rendered_tools, _ = await self.render_template(tool_template, context, data, used_blocks)
         except Exception as e:
             self.logger.exception(f"Error rendering tool instructions: {e}")
             await self.notifier.send_system_message(f"Error rendering tool instructions: {e}", "warning")
