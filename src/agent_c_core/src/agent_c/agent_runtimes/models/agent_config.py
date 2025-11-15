@@ -1,11 +1,12 @@
 from fnmatch import fnmatch
 from typing import Optional, List, Any, Union, Literal, Dict, TYPE_CHECKING, Mapping
-from pydantic import Field, computed_field, field_serializer, field_validator, ConfigDict
+from pydantic import Field, computed_field, field_serializer, field_validator, ConfigDict, model_validator
 
 from agent_c.interfaces.render_variable_provider import RenderVariableProvider
 from agent_c.models.base import BaseModel, PersistedModel
 from agent_c.agent_runtimes.models.completion import CompletionParams
 from agent_c.prompt_rendering.jinjalike_template import JinjaLikeTemplate
+from agent_c.util.has_proxy import HasProxy
 
 if TYPE_CHECKING:
     from agent_c.tools.tool import CallableTool
@@ -69,6 +70,32 @@ class AgentConfigurationV2(AgentConfigurationBase, RenderVariableProvider):
     category: List[str] = Field(default_factory=list, description="A list of categories this agent belongs to from most to least general" )
     tool_names: List[str] = Field(default_factory=list,  description="List of enabled tool names the agent can use")
 
+    _has_proxy_tool_names: Optional[HasProxy] = None
+    _has_proxy_tool_source_names: Optional[HasProxy] = None
+    _has_proxy_category: Optional[HasProxy] = None
+
+    @property
+    def has_tool(self) -> HasProxy:
+        if self._has_proxy_tool_names is None:
+            self._has_proxy_tool_names = HasProxy(self.tool_names, yes='has_tool_{name}', no='no_tool_{name}')
+
+        return self._has_proxy_tool_names
+
+    @property
+    def has_tool_source(self) -> HasProxy:
+        if self._has_proxy_tool_source_names is None:
+            self._has_proxy_tool_source_names = HasProxy(self.tools, yes='has_tool_source_{name}', no='no_tool_source_{name}')
+
+        return self._has_proxy_tool_source_names
+
+    @property
+    def in_category(self) -> HasProxy:
+        if self._has_proxy_category is None:
+            self._has_proxy_category = HasProxy(self.category, yes='in_cat_{name}', no='not_in_cat_{name}')
+
+        return self._has_proxy_category
+
+
     @property
     def tool_source_names(self) -> List[str]:
         return self.tools
@@ -95,6 +122,14 @@ class AgentConfigurationV2(AgentConfigurationBase, RenderVariableProvider):
 
         return value
 
+    @model_validator(mode='before')
+    @classmethod
+    def ensure_key(cls, data: Mapping[str, Any]) -> Mapping[str, Any]:
+        if 'key' not in data and 'name' in data:
+            data = dict(data)
+            data['key'] = data['name']
+        return data
+
     @property
     def agent_instructions(self) -> JinjaLikeTemplate:
         return self.persona
@@ -119,14 +154,6 @@ class AgentConfigurationV2(AgentConfigurationBase, RenderVariableProvider):
             category=self.category,
             toolsets=self.tools
         )
-
-    def __init__(self, **data) -> None:
-        # Ensure the key is set if not provided
-        if 'key' not in data:
-            data['key'] = data['name']
-
-        super().__init__(**data)
-
 
     def populate_render_variables(self, _, data: Mapping[str, Any]):
         data["agent_long_name"] = self.name

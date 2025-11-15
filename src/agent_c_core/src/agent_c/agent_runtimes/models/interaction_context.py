@@ -22,7 +22,7 @@ from agent_c.interfaces.render_variable_provider import RenderVariableProvider
 from agent_c.tools.collection import ToolCollection
 from agent_c.util.string import platform_timestamp
 from agent_c.interfaces.env_provider import AbstractEnvProvider
-from agent_c.util.nested_access import HasProxy
+from agent_c.util.has_proxy import HasProxy
 from agent_c.interfaces.block_loader import AbstractBlockLoader
 
 if TYPE_CHECKING:
