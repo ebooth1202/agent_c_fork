@@ -79,3 +79,17 @@ class AbstractAgentConfiguration(MetadataProvider, RenderVariableProvider):
 
     def tool_name_filter(self, tool_name: str) -> bool:
         return True
+
+    def tool_source_name_filter(self, tool_source_name: str) -> bool:
+        return True
+
+    @property
+    def template(self) -> StringOrTemplate:
+        if hasattr(self, '_template'):
+            return self._template
+        return self.agent_instructions
+
+    @template.setter
+    def template(self, value: StringOrTemplate) -> None:
+        self._template = value
+

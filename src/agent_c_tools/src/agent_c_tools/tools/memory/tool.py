@@ -12,15 +12,6 @@ class MemoryTools(Toolset):
     and maintain continuity between different conversations and tasks.
     """
 
-    def __init__(self, **kwargs: Any):
-        """Initialize MemoryTools with a MemorySection instance.
-
-        Args:
-            **kwargs (Any): Keyword arguments including those for ZepDependentToolset.
-        """
-        super().__init__(**kwargs, name='memory')
-        self.section = kwargs.get('section', MemorySection())
-
     @json_schema(
         (
             'This tool allows you to store memory information in the metadata for the current user/session. '

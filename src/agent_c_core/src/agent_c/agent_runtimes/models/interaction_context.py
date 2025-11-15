@@ -1,4 +1,6 @@
 import threading
+
+from agent_c.interfaces import StringOrTemplate
 from agent_c.util.slugs import  MnemonicSlugs
 
 from pydantic import Field, model_validator
@@ -130,8 +132,11 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
 
         return self._prompt_builder
 
-    async def render_system_prompt(self):
-        return await self.prompt_builder.render_system_prompt(self)
+    async def render_system_prompt(self, starting_template: Optional[StringOrTemplate] = None, data: Optional[Dict[str, Any]] = None) -> str:
+        if starting_template is None:
+            starting_template = self.current_agent.template
+
+        return await self.prompt_builder.render_system_prompt(starting_template, self, data)
 
     async def update_session_system_message(self, role: str = "system"):
         prompt = await self.render_system_prompt()
@@ -150,7 +155,7 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
         if self._tool_collection is None:
             self._tool_collection = ToolCollection(
                 tool_source_list=self.chat_session.agent_config.tool_source_names,
-                tool_name_list=self.chat_session.agent_config,
+                tool_name_list=self.chat_session.agent_config.tool_names,
                 tool_providers=self.tool_providers,
                 user=self.chat_user,
                 tool_filter_fn=self.chat_session.agent_config.tool_name_filter

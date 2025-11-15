@@ -11,8 +11,17 @@ class ToolDefRegistry:
     @classmethod
     def register(cls, tool_def: 'ToolDefinition'):
         cls._registry[tool_def.name] = tool_def
+        from agent_c.tools.tool_source import ToolSource
         if tool_def.tool_source:
-            cls._by_source.setdefault(tool_def.tool_source.name, []).append(tool_def)
+            if not hasattr(tool_def.tool_source, '_is_tool_source'):
+                is_tool_source = ToolSource.ensure_tool_source(tool_def.tool_source)
+            else:
+                is_tool_source = tool_def.tool_source._is_tool_source
+
+            if is_tool_source:
+                cls._by_source.setdefault(tool_def.tool_source.name, []).append(tool_def)
+            else:
+                cls._by_source.setdefault('global', []).append(tool_def)
 
     @classmethod
     def get(cls, name_or_names: Union[str, List[str]]) -> Optional[Union['ToolDefinition', List['ToolDefinition']]]:

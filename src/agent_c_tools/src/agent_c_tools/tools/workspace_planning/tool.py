@@ -20,18 +20,7 @@ class WorkspacePlanningTools(Toolset):
     track progress, and learn from experiences. Your agent can organize work hierarchically, set priorities,
     manage deadlines, and generate comprehensive reports to keep projects on track.
     """
-
-    def __init__(self, **kwargs: Any):
-        super().__init__(name='wsp', **kwargs)
-        self.section = WorkspacePlanningSection()
-        self.workspace_tool: Optional[WorkspaceTools] = None
-
-    async def post_init(self):
-        """Post-initialization to set up required tools.
-          This method is called by the toolchest after the main init is finished
-          to allow for async calls in tools that need them.
-        """
-        self.workspace_tool = cast(WorkspaceTools, self.tool_chest.available_tools.get('WorkspaceTools'))
+    name: str = 'wsp'
 
     @staticmethod
     def _format_response(success: bool, **additional_data) -> str:

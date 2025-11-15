@@ -9,6 +9,7 @@ from typing import Optional, Tuple, TYPE_CHECKING
 from datetime import datetime
 
 from agent_c.tools import Toolset, json_schema
+from agent_c.util.uncish_path import UNCishPath
 from agent_c_tools.helpers.token_helper import is_content_too_large
 from agent_c_tools.helpers.validate_kwargs import validate_required_fields
 from agent_c_tools.tools.workspace.tool import WorkspaceTools
@@ -42,22 +43,16 @@ class AceProtoTools(Toolset):
             **kwargs: Keyword arguments passed to parent Toolset class.
         """
         super().__init__(**kwargs)
-        self.workspace_tools: Optional[WorkspaceTools] = None
-        
+
         # Verify ACE Proto is available
         if ace_proto is None:
             self.valid = False
             self.logger.error("ACE Proto (ts_tool) is not installed. This toolset will not function.")
 
-    async def post_init(self):
-        """Initialize after all toolsets are loaded."""
-        self.workspace_tools = self.tool_chest.available_tools.get("WorkspaceTools")
-        if not self.workspace_tools:
-            raise RuntimeError("WorkspaceTools required but not available")
 
     # ===== Helper Methods =====
 
-    def _validate_and_parse_path(self, unc_path: str) -> Tuple[Optional[str], Optional[str], Optional[str]]:
+    def _validate_and_parse_path(self, path: str, context: 'InteractionContext') -> Tuple[Optional[str], Optional[str], Optional[str]]:
         """Validate UNC path and extract workspace name and relative path.
         
         Args:
@@ -68,15 +63,11 @@ class AceProtoTools(Toolset):
             If error_message is not None, other values should be ignored
         """
         # Use WorkspaceTools validation method
-        error, workspace_obj, relative_path = self.workspace_tools.validate_and_get_workspace_path(unc_path)
-        
-        if error:
-            return error, None, None
-        
-        # Extract workspace name from the workspace object
-        workspace_name = workspace_obj.name if workspace_obj else None
-        
-        return None, workspace_name, relative_path
+        unc_path = UNCishPath(path)
+        if unc_path.source not in context.chat_user.workspaces:
+            return f"Workspace '{unc_path.source}' is not accessible.", None, None
+
+        return None, unc_path.source, unc_path.path
 
     @staticmethod
     def _sanitize_filename(path: str) -> str:
@@ -356,7 +347,7 @@ class AceProtoTools(Toolset):
             if should_save:
             # Generate save location if not provided
                 if not save_location:
-                    error, workspace_name, _ = self._validate_and_parse_path(file_path)
+                    error, workspace_name, _ = self._validate_and_parse_path(file_path, context)
                     if error:
                         return f"ERROR: Invalid file path: {error}"
                     filename_base = self._generate_filename(file_path, f"explore_{'compact' if compact else 'standard'}")
@@ -440,7 +431,7 @@ class AceProtoTools(Toolset):
             should_save = save_location or is_content_too_large(result, context)
             if should_save:
                 if not save_location:
-                    error, workspace_name, _ = self._validate_and_parse_path(file_path)
+                    error, workspace_name, _ = self._validate_and_parse_path(file_path, context)
                     if error:
                         return f"ERROR: Invalid file path: {error}"
                     filename_base = self._generate_filename(file_path, "public_interface")
@@ -542,7 +533,7 @@ class AceProtoTools(Toolset):
             if should_save:
                 # Generate save location if not provided
                 if not save_location:
-                    error, workspace_name, _ = self._validate_and_parse_path(file_path)
+                    error, workspace_name, _ = self._validate_and_parse_path(file_path, context)
                     if error:
                         return f"ERROR: Invalid file path: {error}"
                     filename_base = self._generate_filename(file_path, "entity", entity_name=entity_name)
@@ -711,7 +702,7 @@ class AceProtoTools(Toolset):
             if should_save:
                 # Generate save location if not provided
                 if not save_location:
-                    error, workspace_name, _ = self._validate_and_parse_path(file_path)
+                    error, workspace_name, _ = self._validate_and_parse_path(file_path, context)
                     if error:
                         return f"ERROR: Invalid file path: {error}"
                     filename_base = self._generate_filename(

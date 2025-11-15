@@ -16,11 +16,11 @@ class ToolSource(AbstractToolSource):
     """
     Interface for a source of tools that can be called by an agent.
     """
-    dependencies: List[DependencySpec] = None
-    provider: Optional[str] = None
-    agent_instructions: Optional[str] = None,
-    user_instructions: Optional[str] = None,
-    tool_class_name: Optional[str] = None,
+    dependencies: List[DependencySpec] = []
+    provider: Optional[str] = "agent_c"
+    agent_instructions: Optional[str] = None
+    user_instructions: Optional[str] = None
+    tool_class_name: Optional[str] = None
 
     def __init__(self, name: Optional[str] = None,
                  env_provider: Optional[AbstractEnvProvider] = None,
@@ -29,11 +29,12 @@ class ToolSource(AbstractToolSource):
                  provider: Optional[str] = None,
                  register: bool = False,
                  tool_class_name: Optional[str] = None,
+                 dependencies: Optional[List[DependencySpec]] = None,
                  **kwargs):
 
         self.name = name
         if self.name is None:
-            self.name = to_snake_case(self.__class__.__name__, remove_suffixes=["tools", "toolset", "source", "tool"])
+            self.name = self.__class__.name
 
         self.env_provider = env_provider
         if self.env_provider is None:
@@ -44,13 +45,20 @@ class ToolSource(AbstractToolSource):
                 pass
 
         self.provider = provider
+        if self.provider is None:
+            self.provider = self.__class__.provider
+
         self.agent_instructions = agent_instructions
         if self.agent_instructions is None:
-            self.agent_instructions = f"blocks/tools/{self.provider}/{self.name}_agent_instructions"
+            self.agent_instructions = self.__class__.agent_instructions
+
+        self.dependencies = dependencies
+        if self.dependencies is None:
+            self.dependencies = self.__class__.dependencies
 
         self.user_instructions = user_instructions
         if self.user_instructions is None:
-            self.user_instructions = dedent(self.__class__.__doc__ or "")
+            self.user_instructions = self.__class__.user_instructions
 
         if register:
             tool_class_name = tool_class_name or self.name
@@ -91,28 +99,50 @@ class ToolSource(AbstractToolSource):
 
         return cls._tool_defs_cache
 
+
+    @classmethod
+    def ensure_tool_source(cls, target=None) -> True:
+        if target is None:
+            target = cls
+
+        if 'name' not in target.__dict__:
+            if 'tool_class_name' in target.__dict__:
+                name = target.tool_class_name
+            else:
+                name = to_snake_case(target.__name__, remove_suffixes=["tools", "toolset", "source", "tool"])
+        else:
+            name = target.name
+
+        if name.startswith("base_") or name == '':
+            return False
+
+        target.name = name
+
+        if 'provider' not in target.__dict__:
+            target.provider = "agent_c"
+
+        if 'user_instructions' not in target.__dict__:
+            if target.__doc__:
+                target.user_instructions = dedent(target.__doc__)
+            else:
+                target.user_instructions = f"blocks/tools/{target.provider}/{target.name}/agent_instructions"
+
+        if 'dependencies' not in target.__dict__:
+            target.dependencies = [DependencySpec(package="agent_c_tools")]
+
+        if 'agent_instructions' not in target.__dict__:
+            target.agent_instructions = f"blocks/tools/{target.provider}/{target.name}/agent_instructions"
+
+        target._is_tool_source = True
+
+        return True
+
     def __init_subclass__(cls, **kwargs):
         """Auto-register tool sources when they're defined"""
         super().__init_subclass__(**kwargs)
-        if 'name' not in cls.__dict__:
-            if 'tool_class_name' in cls.__dict__:
-                cls.name = cls.__dict__['tool_class_name']
-            else:
-                cls.name = to_snake_case(cls.__name__, remove_suffixes=["tools", "toolset", "source", "tool"])
 
-        if cls.name.startswith("base_"):
-            return  # Don't register base classes
-
-        if 'provider' not in cls.__dict__:
-            cls.provider = "agent_c"
-
-        if 'user_instructions' not in cls.__dict__:
-            cls.user_instructions = dedent(cls.__doc__ or f"blocks/tools/{cls.provider}/{cls.name}_agent_instructions")
-
-        if 'agent_instructions' not in cls.__dict__:
-            cls.agent_instructions = f"blocks/tools/{cls.provider}/{cls.name}_agent_instructions"
-
-        ToolSourceRegistry.register(cls)
+        if cls.ensure_tool_source():
+            ToolSourceRegistry.register(cls)
 
     def __format__(self, format_spec):
         if format_spec == "md":

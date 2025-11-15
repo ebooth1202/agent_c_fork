@@ -2,52 +2,27 @@ from pathlib import Path
 from typing import TypeVar, Optional, List, Type
 
 import yaml
-
+import glob
+from agent_c.prompt_rendering.jinjalike_template import JinjaLikeTemplate
 from agent_c.util.logging_utils import LoggingManager
 from agent_c.util import SingletonCacheMeta
 from agent_c.config.config_loader import ConfigLoader
 from agent_c.models.instruction_block import BaseInstructionBlock
+from agent_c.util.markdown_utils import extract_single_code_block
 from agent_c.util.registries.block import BlockRegistry
 
 T = TypeVar('T', bound=BaseInstructionBlock)
 
-_singleton_instance = None
 
 class InstructionBlockLoader(ConfigLoader, metaclass=SingletonCacheMeta):
 
-    def __init__(self, config_path: Optional[str] = None):
+    def __init__(self, config_path: Optional[str] = None, key_prefix: Optional[str] = None):
         super().__init__(config_path)
-        global _singleton_instance
-        if _singleton_instance is None:
-            _singleton_instance = self
-
         logging_manager = LoggingManager(__name__)
         self.logger = logging_manager.get_logger()
         self.blocks_folder = Path(self.config_path).joinpath("blocks")
         self.registry: Type[BlockRegistry] = BlockRegistry
-
-    @classmethod
-    def mock(cls, mock_instance):
-        """
-        Mock the AgentConfigLoader instance for testing purposes.
-
-        Args:
-            mock_instance: The mock instance to use for testing
-        """
-        global _singleton_instance
-        _singleton_instance = mock_instance
-
-    @classmethod
-    def instance(cls) -> 'InstructionBlockLoader':
-        """
-        Get the singleton instance of InstructionBlockLoader.
-
-        If it doesn't exist, create a new one with default parameters.
-        """
-        global _singleton_instance
-        if _singleton_instance is None:
-            _singleton_instance = cls()
-        return _singleton_instance
+        self.key_prefix = key_prefix if key_prefix else ""
 
     def _discover_blocks(self) -> List[str]:
         """
@@ -58,17 +33,27 @@ class InstructionBlockLoader(ConfigLoader, metaclass=SingletonCacheMeta):
             self.logger.warning(f"blocks folder {self.blocks_folder} does not exist.")
             raise RuntimeError(f"blocks folder {self.blocks_folder} does not exist.")
 
-        # TODO: Check for markdown files as well, build and empty block model with just the prompt
-        block_files = []
+        block_files: List[str] = []
         for ext in ['.yaml', '.yml', '.md']:
-            block_files.extend(list(self.blocks_folder.glob(f"**/*.{ext}")))
+            files = glob.glob(str(self.blocks_folder.joinpath(f"**/*{ext}")), recursive=True)
+            block_files.extend(list(files))
+
         if not block_files:
             self.logger.warning("No block files found in the blocks folder.")
             return []
+        prefix = str(self.blocks_folder)
 
-        relative_paths = [str(file.relative_to(self.blocks_folder)) for file in block_files]
-        self.logger.info(f"Discovered {len(relative_paths)} block files")
-        return relative_paths
+
+        self.logger.info(f"Discovered {len(block_files)} block files")
+        return block_files
+
+    def to_block_key(self, block_path: str, file_path: str) -> str:
+        key = file_path.removeprefix(block_path).removesuffix(".yaml").removesuffix(".yml").removesuffix(".md").replace("\\", "/").lstrip("/")
+
+        if self.key_prefix:
+            key = f"{self.key_prefix}/blocks/{key}"
+
+        return f"blocks/{key}"
 
     def load_blocks(self):
         """
@@ -78,7 +63,7 @@ class InstructionBlockLoader(ConfigLoader, metaclass=SingletonCacheMeta):
         block_files = self._discover_blocks()
         if not block_files:
             self.logger.warning("No blocks to load.")
-            return []
+            return
 
         for file_path in block_files:
             full_path = self.blocks_folder.joinpath(file_path)
@@ -100,25 +85,33 @@ class InstructionBlockLoader(ConfigLoader, metaclass=SingletonCacheMeta):
             raise FileNotFoundError(f"block file {file_path} does not exist.")
 
         try:
-
+            blocks_path = str(self.blocks_folder)
+            key = self.to_block_key(blocks_path, str(file_path))
             if file_path.suffix in ['.yml', '.yaml']:
-                key = ("/".join(file_path.parts)).removesuffix(".yaml").removesuffix(".yml")
                 with file_path.open('r', encoding='utf-8') as f:
                     block_data = yaml.load(f, Loader=yaml.FullLoader)
+
+                if 'key' not in block_data:
+                    block_data['key'] = key
+
+                block_data['path_on_disk'] = str(file_path)
             else:
-                key = ("/".join(file_path.parts)).removesuffix(".md")
                 with file_path.open('r', encoding='utf-8') as f:
                     template = f.read()
 
+                template, description = extract_single_code_block(template, 'description')
+
+                if description is None or description.strip() == "":
+                    description = f"Block loaded from {file_path.name}"
+
                 block_data = {
-                    'block_type': key,
-                    'block_description': f"This is a block loaded from {file_path}",
+                    'key': key,
+                    'block_description': description,
                     'template': template,
-                    'is_include': True,
                 }
 
             block_data['path_on_disk'] = str(file_path)
-            block_instance = self.registry.register_block_dict(key, block_data)
+            block_instance = self.registry.register_block_dict(block_data, key)
 
             self.logger.info(f"Loaded block {key} from {file_path}")
 
@@ -126,6 +119,41 @@ class InstructionBlockLoader(ConfigLoader, metaclass=SingletonCacheMeta):
         except Exception as e:
             self.logger.error(f"Error loading block from {file_path}: {e}")
             return None
+
+    @classmethod
+    def update_block_from_disk(cls, block: BaseInstructionBlock):
+        file_path = Path(block.path_on_disk) if block.path_on_disk else None
+        if file_path is None:
+            return
+
+        if not file_path.exists():
+            raise FileNotFoundError(f"block file {file_path} does not exist.")
+
+        try:
+
+            if file_path.suffix in ['.yml', '.yaml']:
+
+                with file_path.open('r', encoding='utf-8') as f:
+                    block_data = yaml.load(f, Loader=yaml.FullLoader)
+
+                block.description = block_data['description']
+                block.template = JinjaLikeTemplate(block_data['template'])
+            else:
+                with file_path.open('r', encoding='utf-8') as f:
+                    template = f.read()
+
+                template, description = extract_single_code_block(template, 'description')
+
+                if description is None or description.strip() == "":
+                    description = f"Block loaded from {file_path.name}"
+
+                block.description = description
+                block.template = JinjaLikeTemplate(template)
+
+                return
+        except Exception as e:
+            LoggingManager(cls.__name__).get_logger().error(f"Error updating block from {file_path}: {e}")
+            return
 
     def save_block_from_registry(self, block_type: str, file_path: Optional[Path] = None) -> bool:
         """

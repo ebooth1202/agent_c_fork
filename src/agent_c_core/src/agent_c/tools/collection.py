@@ -24,6 +24,8 @@ class ToolCollection:
                  user: Optional[UserOrUserID] = 'global',
                  tool_providers: Optional[ToolProviderDict] = None,
                  tool_filter_fn: Optional[ToolNameFilterFn] = None, *args, **kwargs):
+
+
         self.tool_source_list = tool_source_list if tool_source_list else []
         self.tool_name_list = tool_name_list if tool_name_list else []
         if tool_providers:
@@ -57,12 +59,19 @@ class ToolCollection:
         for instance in tool_source_instances:
             self.tool_source_instances[instance.name] = instance
             source_tools = CallableToolRegistry.get_source_tools(instance.name, self.user)
-            self.tool_list.extend(source_tools)
+            try:
+                self.tool_list.extend(source_tools)
+            except Exception:
+                source_tools = CallableToolRegistry.get_source_tools(instance.name, self.user)
+                continue
             for tool in source_tools:
                 self.tools[tool.name] = tool
 
         for tool_name in self.tool_name_list:
-            if tool_name in self.tools:
+            try:
+                if tool_name in self.tools:
+                    continue
+            except Exception:
                 continue
 
             tool_instance = CallableToolRegistry.get_or_instantiate(tool_name, self.user)

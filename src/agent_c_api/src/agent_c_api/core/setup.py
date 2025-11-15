@@ -64,6 +64,11 @@ def create_application(router: APIRouter, **kwargs) -> FastAPI:
         lifespan_app.state.workspace_loader = WorkspaceLoader(os.environ.get("WORKSPACES_FILE", '.local_workspaces.json'))
         logger.info("✅  Workspace loader initialized successfully")
 
+        logger.info(f"🔧 Discovering instruction blocks:")
+        from agent_c.prompt_rendering.instruction_block_loader import InstructionBlockLoader
+        lifespan_app.state.block_loader = InstructionBlockLoader()
+        lifespan_app.state.block_loader.load_blocks()
+
         logger.info(f"🔧 Initializing Runtime Factory:")
         from agent_c.agent_runtimes.runtimes.runtime_factory import RuntimeFactory
         lifespan_app.state.runtime_factory = RuntimeFactory(model_configs=lifespan_app.state.model_configs)

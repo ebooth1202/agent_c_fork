@@ -1,6 +1,7 @@
 import os
 from typing import Optional
 
+from agent_c.config import locate_config_path
 from agent_c.util.logging_utils import LoggingManager
 from agent_c.util import SingletonCacheMeta, shared_cache_registry, CacheNames
 
@@ -19,13 +20,7 @@ class ConfigLoader(metaclass=SingletonCacheMeta):
         if config_path is not None:
             self.config_path = config_path
         else:
-            # Check environment variable first
-            env_path = os.environ.get("AGENT_C_CONFIG_PATH", None)
-            if env_path is not None:
-                self.config_path = env_path
-            else:
-                # Use cached path resolution
-                self.config_path = self._get_cached_config_path()
+           self.config_path = locate_config_path()
 
     def _get_cached_config_path(self) -> str:
         """

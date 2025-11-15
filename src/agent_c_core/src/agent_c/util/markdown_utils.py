@@ -1,5 +1,6 @@
+import re
 import yaml
-from typing import List, Dict, Any
+from typing import List, Dict, Any, Tuple
 from pydantic import BaseModel
 
 
@@ -31,37 +32,74 @@ def as_markdown(v: Any) -> str:
         except ValueError:
             return str(v)
 
-class Example:
-    example_str: str = "This is an example string."
-    example_list: List[str] = [ 'apple', 'banana', 'cherry' ]
-    example_key_value: Dict[str, Any] = { 'name': 'example', 'value': 42  }
-    example_nested: Dict[str, Any] = { 'level1': { 'level2': { 'level3': 'deep value' } } }
 
-    def __format__(self, format_spec):
-        if format_spec == "md":
-            res = f"""
-***Example Data Class**
+def extract_code_blocks(
+        markdown_text: str,
+        block_types: List[str]
+) -> Tuple[str, Dict[str, List[str]]]:
+    """
+    Extract and remove specific code block types from markdown text.
 
-**string**: {self.example_str}
+    Args:
+        markdown_text: The markdown string to process
+        block_types: List of code block types to extract (e.g., ['description', 'python'])
 
-**list**: {as_markdown(self.example_list)}
+    Returns:
+        Tuple of (modified_text, extracted_blocks)
+        - modified_text: The markdown with specified blocks removed
+        - extracted_blocks: Dict mapping block type to list of extracted content
 
-**key value**: {as_markdown(self.example_key_value)}
+    Example:
+        text = '''
+        ---
+        do the thing.
 
-**nested**: {as_markdown(self.example_nested)}
-                    """
-            return res
+        ```description
+        this tells them to do the thing
+        ```
+        '''
 
-        return super().__format__(format_spec)
+        modified, blocks = extract_code_blocks(text, ['description'])
+        # blocks = {'description': ['this tells them to do the thing']}
+    """
+    extracted = {block_type: [] for block_type in block_types}
+    modified_text = markdown_text
+
+    for block_type in block_types:
+        # Pattern to match code blocks of the specified type
+        # Captures content between ```block_type and ```
+        pattern = rf'```{re.escape(block_type)}\s*\n(.*?)```'
+
+        # Find all matches
+        matches = re.finditer(pattern, modified_text, re.DOTALL)
+
+        # Extract content and store
+        for match in matches:
+            content = match.group(1).rstrip('\n')
+            extracted[block_type].append(content)
+
+        # Remove the blocks from the text
+        modified_text = re.sub(pattern, '', modified_text, flags=re.DOTALL)
+
+    # Clean up any extra blank lines that might result from removal
+    modified_text = re.sub(r'\n{3,}', '\n\n', modified_text)
+
+    return modified_text.strip(), extracted
 
 
+def extract_single_code_block(
+        markdown_text: str,
+        block_type: str
+) -> Tuple[str, str]:
+    """
+    Convenience function to extract a single code block type.
 
-async def main():
-    example = Example()
-    print(f"{example:md}")
+    Returns:
+        Tuple of (modified_text, extracted_content)
+        If multiple blocks of the same type exist, only the first is returned.
+    """
+    modified, extracted = extract_code_blocks(markdown_text, [block_type])
+    content = extracted[block_type][0] if extracted[block_type] else ""
+    return modified, content
 
-
-if __name__ == "__main__":
-    import asyncio
-    asyncio.run(main())
 

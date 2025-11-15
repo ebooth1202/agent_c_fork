@@ -1,3 +1,5 @@
+from textwrap import dedent
+
 import yaml
 from typing import List, Dict, Any, Optional, TYPE_CHECKING, TypeVar, Type
 
@@ -49,6 +51,11 @@ class Toolset(ToolSource):
         self.logger = LoggingManager(self.__class__.__name__).get_logger()
         self.agent_c_config_path: str = locate_config_path()
         self.valid = True
+        self.name = self.name or self.__class__.name
+        self.provider = self.provider or self.__class__.provider
+        self.agent_instructions = self.agent_instructions or self.__class__.agent_instructions
+        self.user_instructions = self.user_instructions or self.__class__.agent_instructions
+        self.needed_keys = self.needed_keys or self.__class__.needed_keys
 
     def _safe_tool_memcache(self, context: Optional['InteractionContext'] = None) -> Dict[str, Any]:
         if context is not None and context.chat_user is not None and hasattr(context.chat_user, 'tool_memcache'):

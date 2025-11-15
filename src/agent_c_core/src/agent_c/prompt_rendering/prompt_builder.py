@@ -1,11 +1,13 @@
 import re
-from typing import Dict, Any, Set, TYPE_CHECKING, Tuple
+from typing import Dict, Any, Set, TYPE_CHECKING, Tuple, Optional
 
+from agent_c.interfaces import StringOrTemplate
+from agent_c.models.instruction_block import BaseInstructionBlock
 from agent_c.util.logging_utils import LoggingManager
 from agent_c.util.markdown_utils import as_markdown
 from agent_c.util.string import platform_timestamp
 from agent_c.prompt_rendering.jinjalike_template import JinjaLikeTemplate
-
+from agent_c.util.registries.block import BlockRegistry
 if TYPE_CHECKING:
     from agent_c.agent_runtimes.models.interaction_context import InteractionContext
 
@@ -42,15 +44,18 @@ class PromptBuilder:
                 block_vars = template.block_expressions
                 used_blocks = used_blocks.union(block_vars)
                 if len(block_vars):
-                    data = self.load_blocks_for_template(block_vars, context, data)
+                    data.update(self.load_blocks_for_template(block_vars, context, data))
 
                 expressions = template.get_expression_identifiers()
                 for expr in expressions:
+                    if expr.startswith('blocks/'):
+                        continue
                     try:
-                        data[expr] = as_markdown(eval(expr, {}, {'context': context, **data}))
+                        result = eval(expr, {'__builtins__': {}}, {'context': context, **data})
+                        data[expr] = as_markdown(result)
                     except Exception as e:
                         self.logger.exception(f"Could not evaluate expression '{expr}': {e}")
-                        data[expr] = '~@@ MISSING: var @@~'
+                        data[expr] = f"~@@ MISSING: '{expr}' {e}  @@~"
 
                 callables = template.get_callable_identifiers()
                 for func_name in callables:
@@ -89,7 +94,7 @@ class PromptBuilder:
             data[missing_key] = missing_key
             return await self.render_template(template, context, data)
 
-    async def render_system_prompt(self, context: 'InteractionContext') -> str:
+    async def render_system_prompt(self, starting_template: StringOrTemplate,  context: 'InteractionContext', data: Optional[Dict[str, Any]] = None) -> str:
         """
         Render the prompt sections with the provided data.
 
@@ -102,25 +107,33 @@ class PromptBuilder:
             KeyError: If a required key is missing from the data dictionary.
             Exception: If an unexpected error occurs during rendering.
         """
+        if data is None:
+            data = {}
 
-        data: Dict[str, Any] = {'context': context, "timestamp": platform_timestamp()}
+        data.update({'context': context, "timestamp": platform_timestamp()})
         context.populate_render_variables(context, data)
 
         try:
-            agent_instruction_prompt, used_blocks = await self.render_template(context.current_agent.template , data)
+            agent_instruction_prompt, used_blocks = await self.render_template(starting_template, context, data)
         except Exception as e:
             self.logger.exception(f"Error rendering agent instructions: {e}")
             await self.notifier.send_system_message(f"Error rendering agent instructions: {e}", "warning")
             raise
 
-        agent_instruction_blocks = [source.agent_instructions for source in context.tool_collection.tool_source_instance_list if source.agent_instructions is not None and source.agent_instructions.startswith("block")]
+        agent_instruction_blocks =[]
+        agent_instructions = []
+        for source in context.tool_collection.tool_source_instance_list:
+            if source.agent_instructions is not None:
+                if str(source.agent_instructions).startswith("blocks/"):
+                    agent_instruction_blocks.append(str(source.agent_instructions))
+                elif len(str(source.agent_instructions).strip()) > 0:
+                    agent_instructions.append(source.agent_instructions)
+
         tool_block_expressions = ["{{ " + block + " }}" for block in agent_instruction_blocks if block not in used_blocks]
 
-        agent_instructions = [source.agent_instructions for source in context.tool_collection.tool_source_instance_list if
-                                    source.agent_instructions is not None and not source.agent_instructions.startswith("block")]
 
-        tool_template = JinjaLikeTemplate("\n\n".join(tool_block_expressions + agent_instructions))
         try:
+            tool_template = JinjaLikeTemplate("\n\n".join(tool_block_expressions + agent_instructions))
             rendered_tools, _ = await self.render_template(tool_template, context, data)
         except Exception as e:
             self.logger.exception(f"Error rendering tool instructions: {e}")
@@ -130,6 +143,14 @@ class PromptBuilder:
         full_prompt = agent_instruction_prompt + rendered_tools
         re.sub(r'\n{4,}', '\n\n\n', full_prompt)
         return full_prompt
+
+    @staticmethod
+    def _try_get_block(key: str) -> Optional[BaseInstructionBlock]:
+        try:
+            block = BlockRegistry.create(key=key)
+            return block
+        except Exception:
+            return None
 
     def load_blocks_for_template(self, block_vars: Set[str], context: 'InteractionContext',   data: Dict[str, Any]) -> Dict[str, Any]:
         """
@@ -142,15 +163,16 @@ class PromptBuilder:
             Dict[str, Any]: The updated data dictionary with loaded blocks.
         """
         for var in block_vars:
-            if var.startswith("block_") or var.startswith("blocks_") and var not in data:
-                val = self.block_loader.get_block(var, context.chat_session)
-                if val is not None:
-                    if hasattr(val, 'template'):
-                        val = val.template
-
-                    data[var] = val
+            if var.startswith("block/") or var.startswith("blocks/") and var not in data:
+                key = var.replace("block/", "blocks/")
+                block = self._try_get_block(context.chat_session.active_workspace.name + "/" + key)
+                if block is None:
+                    block = self._try_get_block(key)
+                if block is not None:
+                    data[var] = block.template.template
                 else:
                     data[var] = f"MISSING INSTRUCTION BLOCK `{var}`"
+                    self.logger.warning(f"Warning! The block '{var}' could not be found.")
                     # await self.notifier.send_system_message(f"Warning! The block '{var}' could not be found.", "warning")
 
         return data

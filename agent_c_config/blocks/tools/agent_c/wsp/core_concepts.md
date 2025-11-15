@@ -17,4 +17,4 @@
 - It should be a summary of the task's purpose and objectives
 - It must allow the reader to understand what's being done, why, and how that fits into the larger plan
 
-{{blocks_tools_wsp_context_field_rules}}
+{{blocks/tools/agent_c/wsp/context_field_rules}}

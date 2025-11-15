@@ -17,7 +17,7 @@ class JinjaLikeTemplate(Template):
 
 
     # Drop IGNORECASE so we just get VERBOSE from base class
-    flags = 0
+    #flags = 0
     #idpattern = Template.idpattern  # reuse same identifier rules
     idpattern = r'(?a:[_a-z][\.\/_a-z0-9]*)'
 
@@ -66,15 +66,15 @@ class JinjaLikeTemplate(Template):
         return ids.union(self.get_callable_identifiers()).union(self.get_async_callable_identifiers())
 
     def get_expression_identifiers(self) -> Set[str]:
-        pattern = re.compile(self.pattern, self.flags | re.VERBOSE)
+        pattern = re.compile(self.pattern) # self.flags | re.VERBOSE)
         return set(self._get_identifiers(pattern))
 
     def get_callable_identifiers(self) -> Set[str]:
-        pattern = re.compile(self.callable_pattern, self.flags | re.VERBOSE)
+        pattern = re.compile(self.callable_pattern) #, self.flags | re.VERBOSE)
         return set(self._get_identifiers(pattern))
 
     def get_async_callable_identifiers(self) -> Set[str]:
-        pattern = re.compile(self.async_callable_pattern, self.flags | re.VERBOSE)
+        pattern = re.compile(self.async_callable_pattern) #, self.flags | re.VERBOSE)
         return set(self._get_identifiers(pattern))
 
 

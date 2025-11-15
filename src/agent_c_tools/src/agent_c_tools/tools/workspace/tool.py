@@ -33,8 +33,6 @@ class WorkspaceTools(Toolset):
 
     def __init__(self, **kwargs: Any) -> None:
         super().__init__(**kwargs)
-        self.workspaces: List[BaseWorkspace] = kwargs.get('workspaces', [])
-        self.agent_instructions = WorkspaceSection(tool=self)
         self.replace_helper = ReplaceStringsHelper()
 
     @classmethod
@@ -44,46 +42,10 @@ class WorkspaceTools(Toolset):
 
     def add_workspace(self, workspace: BaseWorkspace) -> None:
         """Add a workspace to the list of workspaces."""
-        self.workspaces.append(workspace)
+        #self.workspaces.append(workspace)
+        pass
 
-    def find_workspace_by_name(self, name):
-        """Find a workspace by its name."""
-        try:
-            norm_name = name.lower()
-            return next(workspace for workspace in self.workspaces if workspace.name == norm_name)
-        except StopIteration:
-            # Handle the case where no workspace with the given name is found
-            self.logger.warning(f"No workspace found with the name: {name}")
-            return None
 
-    def _parse_unc_path(self, path: str) -> Tuple[Optional[str], Optional[BaseWorkspace], Optional[str]]:
-        """
-        Parse a UNC path (//WORKSPACE/path) into workspace name and relative path.
-
-        Args:
-            path (str): The UNC path to parse
-
-        Returns:
-            Tuple[Optional[str], Optional[str], Optional[str]]:
-                - Error message (if any)
-                - Workspace name (if no error)
-                - Relative path (if no error)
-        """
-        if not path:
-            return "Path cannot be empty", None, None
-
-        match = re.match(self.UNC_PATH_PATTERN, path)
-        if not match:
-            return f"Invalid UNC path format: {path}. Expected format: //WORKSPACE/path", None, None
-
-        workspace_name = match.group(1)
-        relative_path = match.group(2) or ''
-
-        workspace = self.find_workspace_by_name(workspace_name)
-        if workspace is None:
-            return f"No workspace found with the name: {workspace_name}", None, None
-
-        return None, workspace, relative_path
 
     async def _run_cp_or_mv(self, operation: Callable[[object, str, str], Awaitable[str]], *, src_path: str,
                             dest_path: str) -> str:
@@ -109,7 +71,7 @@ class WorkspaceTools(Toolset):
         # Do the copy or move
         return await operation(src_workspace, src_relative_path, dest_relative_path)
 
-    def validate_and_get_workspace_path(self, unc_path: str) -> Tuple[
+    def validate_and_get_workspace_path(self, unc_path: str, context: 'InteractionContext') -> Tuple[
         Optional[str], Optional[BaseWorkspace], Optional[str]]:
         """
         Validate a UNC path and return the workspace object and relative path.
@@ -751,7 +713,7 @@ class WorkspaceTools(Toolset):
     )
     async def set_active(self, context: 'InteractionContext', **kwargs: Any) -> str:
         workspace_name = kwargs.get("workspace_name")
-        if self.find_workspace_by_name(workspace_name):
+        if workspace_name in context.chat_user.workspaces:
             context.chat_session.metadata['active_workspace'] = workspace_name
             await context.n ['bridge'].send_system_message(f"Active workspace set to {workspace_name}", severity="info")
             return f"Workspace '{workspace_name}' is now the active workspace for this chat session."
