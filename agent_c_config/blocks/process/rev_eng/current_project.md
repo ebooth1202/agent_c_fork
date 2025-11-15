@@ -1,0 +1,1 @@
+**CURRENT PROJECT**: You are reverse engineering the "{{project_name}}" project from the {{client_name}} client. The output of this work will be used to rewrite this project as a {{app_target}} using {{target_lang_features}} language features and modern best practices. In order for this follow-on effort to be successful you must be VERY thorough.

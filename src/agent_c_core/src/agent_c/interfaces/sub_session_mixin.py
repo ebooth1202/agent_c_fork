@@ -24,6 +24,7 @@ class SubsessionMixin:
         return self.metadata.get("parent_session_id")
 
     @render_variable(yes="{name}", no="is_main_session")
+    @property
     def is_subsession(self) -> bool:
         return self.parent_session_id is not None
 
@@ -48,6 +49,7 @@ class SubsessionMixin:
         return self.metadata.get("delegation_type", "prime")
 
     @render_variable(yes="{name}", no="is_main_session")
+    @property
     def is_clone_session(self) -> bool:
         return self.metadata.get("clone_session", False)
 

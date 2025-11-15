@@ -1,5 +1,6 @@
 import threading
 
+
 from agent_c.interfaces import StringOrTemplate
 from agent_c.util.slugs import  MnemonicSlugs
 
@@ -26,7 +27,7 @@ from agent_c.util.has_proxy import HasProxy
 from agent_c.interfaces.block_loader import AbstractBlockLoader
 
 if TYPE_CHECKING:
-    from agent_c.agent_runtimes.models.agent_config import CurrentAgentConfiguration
+    from agent_c.chat.models import ChatSession
 
 
 class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
@@ -34,7 +35,7 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
     Represents the context of an interaction with an agent.
     """
     interaction_id: str                 # The ID of the interaction, used to identify the interaction in the system. Will be generated if not provided
-    chat_session: AbstractChatSession   # The chat session that this interaction is part of. This is used to group interactions together.
+    chat_session: 'ChatSession'   # The chat session that this interaction is part of. This is used to group interactions together.
     chat_user: AbstractChatUser         # The user associated with the interaction.
     inputs: InteractionInputs           # The inputs for the interaction.
     agent_runtime: AbstractAgentRuntime # The agent runtime to use for the interaction
@@ -233,6 +234,33 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
             event (BaseEvent): The event to be sent.
         """
         await self.runtime_callback(event)
+
+    def if_clone_block(self, block_path: str) -> str:
+        """
+        Conditionally include a block. if this is a clone sesion
+
+        Returns a new template placeholder like '{{ blocks/... }}'
+        so your render loop will pick it up on the next pass.
+        """
+        return self.if_block(self.chat_session.is_clone_session, block_path)
+
+    def if_prime_block(self, block_path: str) -> str:
+        """
+        Conditionally include a block. if this is a clone sesion
+
+        Returns a new template placeholder like '{{ blocks/... }}'
+        so your render loop will pick it up on the next pass.
+        """
+        return self.unless_block(self.chat_session.is_clone_session, block_path)
+
+    def clone_prime_block(self, prefix: str) -> str:
+        """
+        Returns a block path based on whether this is a clone or prime session.
+        """
+        if self.chat_session.is_clone_session:
+            return f"{prefix}_clone"
+        else:
+            return f"{prefix}_prime"
 
     def clone(self, as_child: bool = False, chat_user: Optional[ AbstractChatUser]=None,
                     chat_session: Optional[AbstractChatSession] = None, client_wants_cancel: Optional[threading.Event] = None,
