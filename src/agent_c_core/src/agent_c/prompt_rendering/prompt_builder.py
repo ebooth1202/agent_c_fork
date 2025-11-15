@@ -4,6 +4,7 @@ from typing import Dict, Any, Set, TYPE_CHECKING, Tuple, Optional
 from agent_c.interfaces import StringOrTemplate
 from agent_c.models.instruction_block import BaseInstructionBlock
 from agent_c.prompt_rendering import template_utils
+from agent_c.prompt_rendering.context_proxy import ContextProxy, _wrap
 from agent_c.util.logging_utils import LoggingManager
 from agent_c.util.markdown_utils import as_markdown
 from agent_c.util.string import platform_timestamp
@@ -20,98 +21,45 @@ class PromptBuilder:
         self.block_loader = block_loader
         self.logger = LoggingManager(self.__class__.__name__).get_logger()
 
+    async def render_template(self, template: JinjaLikeTemplate, context: Any, data: Dict[str, Any], already_used_blocks: Optional[Set[str]] = None) -> Tuple[str, set]:
+        if isinstance(context, dict):
+            eval_context = ContextProxy(context)
+        else:
+            eval_context = _wrap(context)
 
-    async def render_template(self, template: JinjaLikeTemplate, context: 'InteractionContext', data: Dict[str, Any], already_used_blocks: Optional[Set[str]] = None ) -> Tuple[str, set]:
-        """
-        Render a single prompt section with the provided data.
+        if already_used_blocks is None:
+            used_blocks: set = set()
+        else:
+            used_blocks: set = already_used_blocks.copy()
 
-        Args:
-            template (JinjaLikeTemplate): The template  to render.
-            data (Dict[str, Any]): A dictionary containing the data to render the section with.
+        rendered_section: str = template.template
+        template_vars = template.get_identifiers()
 
-        Returns:
-            str: The rendered section as a string.
+        while len(template_vars):
+            skip_blocks: set = template.skip_block_expressions
+            used_blocks = used_blocks.union(skip_blocks)
+            for block in skip_blocks:
+                data[block] = ""
 
-        Raises:
-            KeyError: If a required key is missing from the data dictionary.
-            Exception: If an unexpected error occurs during rendering.
-        """
-        try:
-            if already_used_blocks is None:
-                used_blocks: set = set()
-            else:
-                used_blocks: set = already_used_blocks.copy()
+            block_vars = template.block_expressions
+            used_blocks = used_blocks.union(block_vars)
+            if len(block_vars):
+                data.update(self.load_blocks_for_template(block_vars, context, data))
 
-
-            rendered_section: str = template.template
+            env = {
+                "context": eval_context,
+                "logic": template_utils,
+                **{k: v for k, v in template_utils.__dict__.items()
+                   if not k.startswith("_")},
+                **data,
+            }
+            rendered_section = await template.render(env)
+            template = JinjaLikeTemplate(rendered_section)
             template_vars = template.get_identifiers()
 
-            while len(template_vars):
-                skip_blocks: set = template.skip_block_expressions
-                used_blocks = used_blocks.union(skip_blocks)
-                for block in skip_blocks:
-                    data[block] = ""
 
-                env = {
-                    "context": context,
-                    "tpl": template_utils,
-                    **{k: v for k, v in template_utils.__dict__.items()
-                       if not k.startswith("_")},
-                    **data,
-                }
+        return rendered_section, used_blocks
 
-                block_vars = template.block_expressions
-                used_blocks = used_blocks.union(block_vars)
-                if len(block_vars):
-                    data.update(self.load_blocks_for_template(block_vars, context, data))
-
-                expressions = template.get_expression_identifiers()
-                for expr in expressions:
-                    if expr.startswith('blocks/'):
-                        continue
-                    try:
-                        result = eval(expr, {'__builtins__': {}}, env)
-                        data[expr] = as_markdown(result)
-                    except Exception as e:
-                        self.logger.exception(f"Could not evaluate expression '{expr}': {e}")
-                        data[expr] = f"~@@ MISSING: '{expr}' {e}  @@~"
-
-                callables = template.get_callable_identifiers()
-                for func_name in callables:
-                    try:
-                        func = eval(func_name, {'__builtins__': {}}, env)
-                        if callable(func):
-                            data[func_name] = as_markdown(func())
-                        else:
-                            data[func_name] = as_markdown(func)
-                    except Exception as e:
-                        self.logger.exception(f"Could not call function '{func_name}': {e}")
-                        data[func_name] = '~@@ MISSING: var @@~'
-
-                async_callables = template.get_async_callable_identifiers()
-                for func_name in async_callables:
-                    try:
-                        func = eval(func_name, {'__builtins__': {}}, env)
-                        if callable(func):
-                            data[func_name] = as_markdown(await func())
-                        else:
-                            data[func_name] = as_markdown(func)
-                    except Exception as e:
-                        self.logger.exception(f"Could not call async function '{func_name}': {e}")
-                        data[func_name] = '~@@ MISSING: var @@~'
-
-                rendered_section = template.substitute(data)
-
-                template = JinjaLikeTemplate(rendered_section)
-                template_vars = template.get_identifiers()
-                for used_block in used_blocks:
-                    data[used_block] = ""
-
-            return rendered_section.replace("\\{", "{").replace("\\}", "}"), used_blocks
-        except KeyError as e:
-            missing_key = str(e).strip("'")
-            data[missing_key] = missing_key
-            return await self.render_template(template, context, data)
 
     async def render_system_prompt(self, starting_template: StringOrTemplate,  context: 'InteractionContext', data: Optional[Dict[str, Any]] = None) -> str:
         """
@@ -196,7 +144,10 @@ class PromptBuilder:
         for var in block_vars:
             if var.startswith("block/") or var.startswith("blocks/") and var not in data:
                 key = var.replace("block/", "blocks/")
-                block = self._try_get_block(context.chat_session.active_workspace.name + "/" + key)
+                if hasattr(context, 'chat_session'):
+                    block = self._try_get_block(context.chat_session.active_workspace.name + "/" + key)
+                else:
+                    block = None
                 if block is None:
                     block = self._try_get_block(key)
                 if block is not None:
