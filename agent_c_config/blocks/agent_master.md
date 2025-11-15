@@ -1,1 +1,4 @@
-{{ context.current_agent.agent_instructions }}
+```description
+Default master template for agents.
+```
+{{ rendered_agent_instructions }}
