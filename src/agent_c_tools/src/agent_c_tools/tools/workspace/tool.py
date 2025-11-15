@@ -3,7 +3,7 @@ import json
 import mimetypes
 from pathlib import Path
 
-from typing import Any, List, Tuple, Optional, Callable, Awaitable, Union, Dict, TYPE_CHECKING
+from typing import Any, List, Tuple, Optional, Callable, Awaitable, Union, Dict, TYPE_CHECKING, Mapping
 
 from agent_c.tools.tool_set import Toolset
 from agent_c.tools.tool_decorator import agentc_tool
@@ -14,7 +14,6 @@ from agent_c_tools.helpers.validate_kwargs import validate_required_fields
 from agent_c.tools.base_workspace  import BaseWorkspace
 from agent_c_tools.tools.workspace.executors.local_storage.secure_command_executor import CommandExecutionResult
 from agent_c_tools.tools.workspace.executors.local_storage.media_event_helper.media_helper import MediaEventHelper
-from agent_c_tools.tools.workspace.prompt import WorkspaceSection
 from agent_c_tools.tools.workspace.util import ReplaceStringsHelper
 from agent_c_tools.tools.workspace.context import WorkspaceToolsContext
 
@@ -45,7 +44,28 @@ class WorkspaceTools(Toolset):
         #self.workspaces.append(workspace)
         pass
 
+    def populate_render_variables(self, context: 'AbstractInteractionContext', data: Dict[str, Any]):
+        """Populate render variables for the workspace toolset."""
 
+        workspaces = context.chat_user.workspace_list
+
+        if not workspaces:
+            data['workspace_list']  = "No workspaces available"
+            return
+
+        allowed_spaces = context.chat_session.agent_config.prompt_metadata.get('allowed_workspaces', [])
+        disallowed_spaces = context.chat_session.agent_config.prompt_metadata.get('disallowed_workspaces', [])
+        if len(allowed_spaces) > 0:
+            workspaces = [space for space in workspaces if space.name in allowed_spaces]
+
+        if len(disallowed_spaces) > 0:
+            workspaces = [space for space in workspaces if space.name not in disallowed_spaces]
+
+        lines = []
+        for space in workspaces:
+            lines.append(f"- `{space.name}` ({space.write_status}) - {space.description}")
+
+        data['workspace_list'] = "\n".join(lines)
 
     async def _run_cp_or_mv(self, operation: Callable[[object, str, str], Awaitable[str]], *, src_path: str,
                             dest_path: str) -> str:

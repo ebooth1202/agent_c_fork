@@ -1,4 +1,5 @@
-from agent_c.tools import Toolset, json_schema
+from agent_c.tools import Toolset,  agentc_tool
+
 
 class ThinkTools(Toolset):
     """
@@ -6,24 +7,10 @@ class ThinkTools(Toolset):
     to work through difficult problems step-by-step, organize its thoughts, and maintain context for
     multi-step tasks without cluttering the main conversation.
     """
-    def __init__(self, **kwargs):
-        super().__init__(**kwargs, name='think', use_prefix=False)
 
-
-    @json_schema(
-        description='Use the tool to think about something. It will not obtain new '
-                    'information or change the database, but just append the thought to the log. '
-                    'Use it when complex reasoning or some cache memory is needed.',
-        params={
-            'thought': {
-                'type': 'string',
-                'description': 'A thought to think about.',
-                'required': True
-            }
-        }
-    )
-    async def think(self, **kwargs) -> str:
+    @agentc_tool(use_prefix=False)
+    async def think(self, thought: str) -> str:
+        """
+        Use this tool to think about something. It will not obtain new information or change the database, Use it when complex reasoning or some cache memory is needed.
+        """
         return ''
-
-
-Toolset.register(ThinkTools)
