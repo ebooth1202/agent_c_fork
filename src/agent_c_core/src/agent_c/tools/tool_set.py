@@ -110,17 +110,21 @@ class Toolset(ToolSource):
 
         return context.agent_runtime.count_tokens(text)
 
-    def _yaml_dump(self, data: Any) -> str:
+    def _serialize(self, data: Any) -> str:
         """
-        Dumps data to a YAML formatted string.
+        Serializes data to a sting.
 
         Args:
-            data (Any): The data to be dumped.
-
+            data (Any): The data to be serialized.
         Returns:
-            str: The YAML formatted string.
+            str: The serialized data as a string.
         """
-        return yaml.dump(data, allow_unicode=True, sort_keys=False)
+        # For simple types, convert directly to string
+        if isinstance(data, (str, int, float, bool, type(None))):
+            return str(data)
+
+        # For complex objects (dict, list, custom objects, etc.), use YAML
+        return yaml.dump(data, allow_unicode=True, sort_keys=False, indent=2)
 
     async def _render_media_markdown(self, context: AbstractInteractionContext, markdown_text: str, sent_by: str) -> None:
         await self._raise_render_media(context=context, sent_by_function=sent_by, content_type="text/markdown", content=markdown_text)

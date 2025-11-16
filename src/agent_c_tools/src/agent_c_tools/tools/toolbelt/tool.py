@@ -73,7 +73,7 @@ class ToolbeltTools(Toolset):
         Get a list of available toolset names.
         """
         try:
-           return self._yaml_dump(ToolSourceRegistry.list_names())
+           return self._serialize(ToolSourceRegistry.list_names())
 
         except Exception as e:
             error_msg = f"Failed to list toolsets: {str(e)}"
@@ -101,7 +101,7 @@ class ToolbeltTools(Toolset):
             if not catalog:
                 return f"ERROR: No toolset found with name: {toolset_name}"
 
-            return self._yaml_dump(catalog)
+            return self._serialize(catalog)
 
 
         except Exception as e:

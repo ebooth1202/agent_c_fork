@@ -147,7 +147,7 @@ class WorkspaceTools(Toolset):
 
         content = await workspace.ls(unc_path.path)
         if not isinstance(content, str):
-            content = self._yaml_dump(content)
+            content = self._serialize(content)
 
         token_count = self._count_tokens(content, context)
 
@@ -358,7 +358,7 @@ class WorkspaceTools(Toolset):
                 read_function=workspace.read_internal, write_function=workspace.write,
                 path=unc_path.path, updates=updates, encoding='utf-8')
 
-            return self._yaml_dump(result)
+            return self._serialize(result)
 
         except Exception as e:
             self.logger.exception(f"Error in replace_strings operation for {unc_path}: {str(e)}")
@@ -608,7 +608,7 @@ class WorkspaceTools(Toolset):
                 self.logger.warning(f"Key '{key}' not found in metadata for workspace '{workspace.name}'")
 
             if isinstance(value, dict) or isinstance(value, list):
-                response = self._yaml_dump(value)
+                response = self._serialize(value)
                 token_count = self._count_tokens(response, context)
                 if token_count > max_tokens:
                     return (f"ERROR: Key content exceeds max_tokens limit of {max_tokens}. "
@@ -659,7 +659,7 @@ class WorkspaceTools(Toolset):
             if value is None:
                 self.logger.warning(f"Key '{key}' not found in metadata for workspace '{workspace.name}'")
             elif isinstance(value, dict):
-                response = self._yaml_dump(list(value.keys()))
+                response = self._serialize(list(value.keys()))
                 token_count = self._count_tokens(response, context)
                 if token_count > max_tokens:
                     return f"ERROR: Response exceeds max_tokens limit of {max_tokens}. Current token count: {token_count}."
