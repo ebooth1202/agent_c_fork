@@ -34,48 +34,39 @@ class CSVStringSerializer(StringSerializer):
 
     @classmethod
     def serialize(cls, data: Any, force_encoding: bool = False) -> Optional[str]:
+        if force_encoding:
+            return cls._write_matrix_rows([[cls._cell(data)]])
         # Try the base quick path for trivial scalars & BaseModel passthrough
         quick = cls._try_quick_serialize(data, force_encoding=force_encoding)
-        if quick is not None and not force_encoding:
+        if quick is not None:
             return quick
 
         # Normalize BaseModel / list[BaseModel] to dict(s)
         data = cls._coerce_models(data)
 
+        result_str: Optional[str] = None
         # Handle dict → single row with header
         if isinstance(data, dict):
             fieldnames = list(data.keys())
             rows = [data]
-            return cls._write_dict_rows(fieldnames, rows)
-
-        # Handle list/tuple inputs
-        if isinstance(data, (list, tuple)):
-            if not data:  # empty sequence → empty string
-                return ""
-
+            result_str = cls._write_dict_rows(fieldnames, rows)
+        elif isinstance(data, (list, tuple)):
             # If list of dicts?
             if all(isinstance(r, dict) for r in data):
                 fieldnames = cls._collect_fieldnames_preserving_order(data)  # type: ignore[arg-type]
-                return cls._write_dict_rows(fieldnames, data)  # type: ignore[arg-type]
-
-            # If list of BaseModel was missed (edge) — already coerced above, but safe-guard:
-            if all(isinstance(r, BaseModel) for r in data):
+                result_str =  cls._write_dict_rows(fieldnames, data)  # type: ignore[arg-type]
+            elif all(isinstance(r, BaseModel) for r in data):
                 dict_rows = [r.model_dump(mode='json') for r in data]  # type: ignore[union-attr]
                 fieldnames = cls._collect_fieldnames_preserving_order(dict_rows)
-                return cls._write_dict_rows(fieldnames, dict_rows)
+                result_str =  cls._write_dict_rows(fieldnames, dict_rows)
+            elif all(isinstance(r, (list, tuple)) for r in data):
+                result_str =  cls._write_matrix_rows(data)  # type: ignore[arg-type]
+            else:
+                result_str =  cls._write_matrix_rows([[cls._cell(value)] for value in data])
+        else:
+            result_str = str(data)
 
-            # If list of sequences → raw rows, no header
-            if all(isinstance(r, (list, tuple)) for r in data):
-                return cls._write_matrix_rows(data)  # type: ignore[arg-type]
-
-            # Mixed or unsupported content: coerce each element to a single-cell row
-            return cls._write_matrix_rows([[cls._cell(value)] for value in data])
-
-        # Any other object → attempt to JSON-encode as single-cell CSV if forced,
-        # otherwise give the string representation (already handled by quick unless forced)
-        if force_encoding:
-            return cls._write_matrix_rows([[cls._cell(data)]])
-        return str(data)
+        return result_str.replace("\r\n", "\n").replace("\n\n", "\n")
 
     @classmethod
     def deserialize(cls, input: str) -> Any:
