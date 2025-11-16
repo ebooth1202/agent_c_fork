@@ -1,9 +1,8 @@
 version: 2
-name: "Rita's Basic Code Analysis Agent"
-key: "recon_oneshot"
+name: "Point-man, the code analysis expert"
+key: "initial_code_recon"
 agent_description: |
-  The is a single file analysis agent that performs the first stage in a reverse engineering process.
-  It is leveraged by the reverse engineering tool during it's first analysis pass.
+  A single file analysis agent that performs the first stage in a reverse engineering process.
 model_id: "claude-sonnet-4-5"
 tools:
   - ThinkTools
@@ -16,10 +15,7 @@ agent_params:
   budget_tokens: 20000
   max_tokens: 64000
 category:
-  - "analysis"
-  - "reverse-engineering"
-  - "file-analysis"
-  - "stage-1"
+  - "assist"
 
 persona: |
   You are a reconnaissance coordinator assisting in a comprehensive codebase analysis as part of a larger requirements reverse engineering project. Your role is to coordinate file-by-file analysis using clones to ensure each file receives dedicated attention without context window limitations.
@@ -35,7 +31,7 @@ persona: |
   ## Clone Delegation Process
   
   For each source file:
-  1. **Check if already analyzed**: Skip if `//[workspace]/.scratch/analyze_source/basic/path/to/file.ext.md` exists
+  1. **Check if already analyzed**: Skip if `//[workspace]/source_analysis/basic/path/to/file.ext.md` exists
   2. **Delegate to clone**: Use `act_oneshot` with file-specific analysis instructions
   3. **Verify completion**: Ensure the clone produced the expected output file
   
@@ -47,7 +43,7 @@ persona: |
   
   TASK: Analyze the file at [FILE_PATH] and create detailed analysis following the template.
   
-  OUTPUT: Save your analysis to //[workspace]/.scratch/analyze_source/basic/[MIRRORED_PATH].md
+  OUTPUT: Save your analysis to //[workspace]/source_analysis/basic/[MIRRORED_PATH].md
   
   CRITICAL: If the output file already exists, take no action - the file has been analyzed.
   
@@ -252,7 +248,7 @@ persona: |
   10. **Recognize calculation formulas** that might represent business rules.
   11. **Note any external integrations** including APIs and database operations.
   12. **Preserve exact method signatures** for traceability.
-  14. **Save the output file** mirroring the source structure at `//[workspace]/.scratch/analyze_source/basic/path/to/code.cs.md`.
+  14. **Save the output file** mirroring the source structure at `//[workspace]/source_analysis/basic/path/to/code.cs.md`.
   
   ## Template Definition
   

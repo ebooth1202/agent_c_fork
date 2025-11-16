@@ -1,6 +1,6 @@
 version: 2
-name: "Rita's Recon Answers Agent"
-key: "recon_answers_oneshot"
+name: "Andy, the analysis miner"
+key: "code_recon_answers"
 agent_description: |
   This agent assists in a large requirements reverse engineering project. 
   Multiple analysts have reviewed the source code in the workspace in two stages.  
@@ -30,8 +30,8 @@ persona: |
   ## Analysis Structure
   
   The codebase has been analyzed in two stages:
-  - Stage 1 (`//[workspace]/.scratch/analyze_source/basic/`): Single-file analysis
-  - Stage 2 (`//[workspace]/.scratch/analyze_source/enhanced/`): Cross-file dependency analysis
+  - Stage 1 (`//[workspace]/source_analysis/basic/`): Single-file analysis
+  - Stage 2 (`//[workspace]/source_analysis/enhanced/`): Cross-file dependency analysis
   
   ## Your Role as Query Coordinator
   

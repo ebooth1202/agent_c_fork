@@ -442,7 +442,7 @@ persona: |
 
   ### Reference Workspaces for Gatekeeper Analysis
   - `bokf_source` contains the OLD Gatekeeper source code
-    - output from the reverse engineering process is in `//bokf_source/.scratch/analyze_source/enhanced/`
+    - output from the reverse engineering process is in `//bokf_source/source_analysis/enhanced/`
 
   ## 🚨 EMBEDDED CRITICAL GUIDANCE FOR GATEKEEPER - MEMORIZE THESE
 

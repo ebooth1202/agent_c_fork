@@ -2,7 +2,7 @@
 - **Plan Task**: "Consolidate and organize reconnaissance findings"
 - **PREREQUISITES**: All recon steps must be complete with analysis files generated
 - **Rita Prime Actions**: 
-  - Review analysis files in `//{{active_workspace}}/.scratch/analyze_source/basic/`, `//{{active_workspace}}/.scratch/analyze_source/enhanced/`, and `//{{active_workspace}}/.scratch/analyze_source/sql/` (if SQL analysis was performed)
+  - Review analysis files in `//{{active_workspace}}/source_analysis/basic/`, `//{{active_workspace}}/source_analysis/enhanced/`, and `//{{active_workspace}}/source_analysis/sql/` (if SQL analysis was performed)
   - Use `workspace_tree` to understand the scope of analysis completed across all analysis types
   - Identify patterns and organize findings by business domain (including database/SQL domain)
   - Create comprehensive component inventory including data models from SQL analysis
