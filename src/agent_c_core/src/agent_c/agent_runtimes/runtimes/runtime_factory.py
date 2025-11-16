@@ -90,7 +90,7 @@ class RuntimeFactory(AbstractRuntimeFactory):
         else:
             env_provider = OSEnvProvider()
 
-        client = runtime_cls.client(env_provider=env_provider, user_id=user_id)
+        client = runtime_cls.client(env_provider=env_provider)
         return runtime_cls(client=client, env_provider=env_provider, model_configs=self.model_configs)
 
     def clear_vendor_runtime_for_user(self, vendor_name: str, user_or_user_id: Optional[UserOrUserID] = "global") -> None:
