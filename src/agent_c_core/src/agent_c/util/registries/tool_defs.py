@@ -1,7 +1,7 @@
 from typing import Dict, Optional, TYPE_CHECKING, List, Union
 
 if TYPE_CHECKING:
-    from agent_c.tools.tool import ToolDefinition
+    from agent_c.tools.tool_definition import ToolDefinition
 
 
 class ToolDefRegistry:

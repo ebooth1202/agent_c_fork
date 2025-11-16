@@ -7,7 +7,7 @@ from typing import Type, List, Union, Dict, Any, Tuple, Optional
 from .tool_set import Toolset
 from .provider import ToolProvider
 from agent_c.util.logging_utils import LoggingManager
-from .tool import ToolDefinition
+from .tool_definition import ToolDefinition
 from .tool_source import ToolSource
 
 

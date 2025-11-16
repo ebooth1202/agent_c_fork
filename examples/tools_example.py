@@ -1,5 +1,5 @@
 from typing import List, Any
-from agent_c.tools.tool import ToolDefinition, ToolDefRegistry
+from agent_c.tools.tool_definition import ToolDefinition, ToolDefRegistry
 from agent_c.tools.callable_rool import CallableTool, ToolCallResult, CallableToolRegistry
 from agent_c.tools.tool_source import ToolSource, ToolSourceRegistry
 from agent_c.tools.tool_decorator import tool, agentc_tool

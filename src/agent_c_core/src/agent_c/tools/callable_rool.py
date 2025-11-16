@@ -1,7 +1,4 @@
 from typing import Any, Optional, Dict
-
-from ..interfaces.interaction_context import AbstractInteractionContext
-
 try:
     import asyncio
 except ImportError:

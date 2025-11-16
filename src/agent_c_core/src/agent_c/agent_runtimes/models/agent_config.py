@@ -9,7 +9,7 @@ from agent_c.prompt_rendering.jinjalike_template import JinjaLikeTemplate
 from agent_c.util.has_proxy import HasProxy
 
 if TYPE_CHECKING:
-    from agent_c.tools.tool import CallableTool
+    from agent_c.tools.tool_definition import CallableTool
 
 
 class AgentCatalogEntry(BaseModel):

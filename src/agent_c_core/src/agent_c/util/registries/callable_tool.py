@@ -261,7 +261,7 @@ class CallableToolRegistry:
 
     @classmethod
     def from_swagger(cls, client: 'SwaggerClient', tool_name: str = 'swagger', user: UserOrUserID = 'global') -> Optional[List['CallableTool']]:
-        from agent_c.tools.tool import ToolDefinition
+        from agent_c.tools.tool_definition import ToolDefinition
         from agent_c.tools.callable_rool import CallableTool
         new_tools: List[CallableTool] = []
         for resource_name in dir(client):
@@ -764,7 +764,7 @@ class CallableToolRegistry:
 
         Returns the list of created CallableTool instances.
         """
-        from agent_c.tools.tool import ToolDefinition
+        from agent_c.tools.tool_definition import ToolDefinition
         from agent_c.tools.callable_rool import CallableTool
 
         # --- pick service/port -------------------------------------------------
