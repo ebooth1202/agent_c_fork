@@ -1,4 +1,4 @@
-from typing import Optional, TYPE_CHECKING, Type, TypeVar, Dict
+from typing import Optional, TYPE_CHECKING, Type, TypeVar, Dict, Any
 from .base import StringSerializer
 
 if TYPE_CHECKING:
@@ -41,8 +41,8 @@ def get_serializer_by_name(name: str) -> Type[T]:
         from agent_c.serializers.toon import TOONStringSerializer
         return TOONStringSerializer
     elif name == "csv":
-        from agent_c.serializers.csv import CSVSerializer
-        return CSVSerializer
+        from agent_c.serializers.csv import CSVStringSerializer
+        return CSVStringSerializer
     else:
         raise ValueError(f"Unknown serializer name: {name}")
 
@@ -63,14 +63,14 @@ def serialize_with_all(data: any, force_encoding: bool = False) -> Dict[str, str
     serializers = get_all_serializers()
     serialized_data = {}
     for name, serializer in serializers.items():
-        serialized_data[serializer.__name__] = serializer.serialize(data, force_encoding)
+        serialized_data[name] = serializer.serialize(data, force_encoding)
     return serialized_data
 
-def compare_token_counts_for_all_serializers(data: any, runtime: 'BaseAgentRuntime', force_encoding: bool = False) -> Dict[str, int]:
+def compare_token_counts_for_all_serializers(data: any, runtime: 'BaseAgentRuntime', force_encoding: bool = False) -> Dict[str, Dict[str, Any]]:
     serialized_data = serialize_with_all(data, force_encoding)
     token_counts = {}
     for name, serialized_str in serialized_data.items():
-        token_counts[name] = runtime.count_tokens(serialized_str)
+        token_counts[name] = { 'token_count':  runtime.count_tokens(serialized_str), 'serialized_str': serialized_str }
 
     return token_counts
 
