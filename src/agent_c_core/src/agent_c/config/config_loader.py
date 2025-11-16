@@ -1,9 +1,9 @@
 import os
 from typing import Optional
 
-from agent_c.config import locate_config_path
 from agent_c.util.logging_utils import LoggingManager
 from agent_c.util import SingletonCacheMeta, shared_cache_registry, CacheNames
+from . import locate_config_path
 
 
 class ConfigLoader(metaclass=SingletonCacheMeta):
@@ -15,8 +15,6 @@ class ConfigLoader(metaclass=SingletonCacheMeta):
             config_path: Optional default path to configuration file
         """
         self.logger = LoggingManager(__name__).get_logger()
-        
-        # Handle config path resolution with caching
         if config_path is not None:
             self.config_path = config_path
         else:
@@ -36,34 +34,8 @@ class ConfigLoader(metaclass=SingletonCacheMeta):
         cache_key = f"config_path:{os.getcwd()}"
         path_cache = shared_cache_registry.get_cache(CacheNames.PATH_RESOLUTION, max_size=50, ttl_seconds=300)
         
-        return path_cache.get_or_compute(cache_key, self._locate_config_path)
-    
-    @staticmethod
-    def _locate_config_path() -> str:
-        """
-        Locate configuration path by walking up directory tree.
-        
-        Returns:
-            Path to agent_c_config directory
-            
-        Raises:
-            FileNotFoundError: If configuration folder cannot be found
-        """
-        current_dir = os.getcwd()
-        while True:
-            config_dir = os.path.join(current_dir, "agent_c_config")
-            if os.path.exists(config_dir):
-                return config_dir
-            
-            parent_dir = os.path.dirname(current_dir)
-            if current_dir == parent_dir:  # Reached root directory
-                break
-            current_dir = parent_dir
+        return path_cache.get_or_compute(cache_key, locate_config_path())
 
-        raise FileNotFoundError(
-            "Configuration folder not found. Please ensure you are in the correct directory or set AGENT_C_CONFIG_PATH."
-        )
-    
     @classmethod
     def clear_path_cache(cls) -> int:
         """
