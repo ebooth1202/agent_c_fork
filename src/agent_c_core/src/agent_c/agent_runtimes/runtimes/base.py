@@ -2,8 +2,8 @@ import copy
 import asyncio
 
 from asyncio import Semaphore
-
 from typing import Any, Dict, List, Optional
+
 from agent_c.agent_runtimes.models.runtime_events.chat import ThoughtDeltaEvent, HistoryDeltaEvent, SystemPromptEvent, SystemMessageEvent
 from agent_c.agent_runtimes.models.runtime_events import ToolCallEvent, InteractionEvent, TextDeltaEvent,  CompletionEvent, ToolSelectDeltaEvent
 from agent_c.interfaces.agent_runtime import AbstractAgentRuntime
@@ -13,11 +13,19 @@ from agent_c.agent_runtimes.util.token_counter import TokenCounter
 from agent_c.interfaces.env_provider import AbstractEnvProvider
 
 
-
 class BaseAgentRuntime(AbstractAgentRuntime):
-    def __init__(self, vendor: str, env_provider: AbstractEnvProvider, model_configs: Dict[str, Any], client: Any = None, concurrency_limit: int = 3,  **kwargs) -> None:
+    def __init__(self, vendor: str, env_provider: Optional[AbstractEnvProvider] = None, model_configs: Optional[Dict[str, Any]] = None, client: Any = None, concurrency_limit: int = 3,  **kwargs) -> None:
+        if env_provider is None:
+            from agent_c.util.os_env_provider import OSEnvProvider
+            env_provider = OSEnvProvider()
+
         super().__init__(vendor, env_provider, client, concurrency_limit)
+
         self.model_configs: Dict[str, Any] = model_configs
+        if self.model_configs is None:
+            from agent_c.agent_runtimes.model_config_loader import ModelConfigurationLoader
+            self.model_configs = ModelConfigurationLoader.instance().flattened_config()
+
         self.max_delay: int = kwargs.get("max_delay", 500)
         self.semaphore: Semaphore = asyncio.Semaphore(self.concurrency_limit)
         self.supports_multimodal: bool = False

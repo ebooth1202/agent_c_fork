@@ -65,7 +65,7 @@ class ClaudeAgentRuntime(BaseAgentRuntime):
             return 0
 
 
-    def __init__(self, env_loader: AbstractEnvProvider, client,  **kwargs) -> None:
+    def __init__(self, client,  env_provider: Optional[AbstractEnvProvider] = None, **kwargs) -> None:
         """
         Initialize ChatAgent object.
 
@@ -76,7 +76,7 @@ class ClaudeAgentRuntime(BaseAgentRuntime):
             The maximum number of tokens to generate in the response.
         """
         kwargs['token_counter'] = kwargs.get('token_counter', ClaudeAgentRuntime.ClaudeTokenCounter())
-        super().__init__(env_loader, vendor="anthropic", **kwargs)
+        super().__init__(env_provider=env_provider, vendor="anthropic", **kwargs)
         self.client: Union[AsyncAnthropic,AsyncAnthropicBedrock] = client
         self.supports_multimodal = True
         self.can_use_tools = True

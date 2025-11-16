@@ -19,12 +19,16 @@ class RuntimeFactoryUserAdapter(AbstractRuntimeFactoryUserAdapter):
 
 class RuntimeFactory(AbstractRuntimeFactory):
 
-    def __init__(self, model_configs: Dict[str, Any], default_vendor: str = "claude",
+    def __init__(self, model_configs: Optional[Dict[str, Any]] = None, default_vendor: str = "claude",
                  extra_runtimes: Optional[Dict[str, Type['BaseAgentRuntime']]] = None,
                  tool_cache_dir: Optional[Union[str, Path]] = None) -> None:
         super().__init__()
         self._vendor_agent_map = self.build_vendor_map(extra=extra_runtimes)
         self.model_configs: Dict[str, Any] = model_configs
+        if self.model_configs is None:
+            from agent_c.agent_runtimes.model_config_loader import ModelConfigurationLoader
+            self.model_configs = ModelConfigurationLoader.instance().flattened_config()
+
         self.runtime_cache: Dict[str, Dict[str, 'BaseAgentRuntime']] = {}
         self.default_vendor = default_vendor
         if tool_cache_dir:
@@ -87,7 +91,7 @@ class RuntimeFactory(AbstractRuntimeFactory):
             env_provider = OSEnvProvider()
 
         client = runtime_cls.client(env_provider=env_provider, user_id=user_id)
-        return runtime_cls(client=client)
+        return runtime_cls(client=client, env_provider=env_provider, model_configs=self.model_configs)
 
     def clear_vendor_runtime_for_user(self, vendor_name: str, user_or_user_id: Optional[UserOrUserID] = "global") -> None:
         """Clear the vendor-specific runtime associated with the given user."""

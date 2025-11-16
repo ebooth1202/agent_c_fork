@@ -33,7 +33,7 @@ class TikTokenTokenCounter(TokenCounter):
 class GPTAgentRuntime(BaseAgentRuntime):
     REASONING_MODELS: List[str] = ["o1", 'o1-mini', 'o3', 'o3-mini']
 
-    def __init__(self, env_provider: 'AbstractEnvProvider', client: Union['AsyncAzureOpenAI', 'AsyncOpenAI'],  **kwargs) -> None:
+    def __init__(self, client,  env_provider: Optional[AbstractEnvProvider] = None,  **kwargs) -> None:
         """
         Initialize ChatAgent object.
 
@@ -41,7 +41,7 @@ class GPTAgentRuntime(BaseAgentRuntime):
         client: AsyncOpenAI, default is AsyncOpenAI()
             The client to use for making requests to the Open AI API.
         """
-        super().__init__( "openai", env_provider, **kwargs)
+        super().__init__( "openai", env_provider=env_provider, **kwargs)
         self.schemas: Union[None, List[Dict[str, Any]]] = None
 
         # Initialize logger
