@@ -2,7 +2,7 @@ from typing import Any
 from .base import StringSerializer
 import json
 
-class JSONSerializer(StringSerializer):
+class JSONStringSerializer(StringSerializer):
     @classmethod
     def serialize(cls, data: Any, force_encoding: bool = False) -> str:
         quick_serialization = cls._try_quick_serialize(data, force_encoding)
@@ -11,5 +11,6 @@ class JSONSerializer(StringSerializer):
 
         return json.dumps(data, ensure_ascii=False, indent=2)
 
-    def deserialize(self, input: str) -> Any:
+    @classmethod
+    def deserialize(cls, input: str) -> Any:
         return json.loads(input)

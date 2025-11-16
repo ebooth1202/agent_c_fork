@@ -8,7 +8,7 @@ except ImportError:
     def decode(data: str) -> Any:
         raise ImportError("toon_format library is not installed.")
 
-class TOONSerializer(StringSerializer):
+class TOONStringSerializer(StringSerializer):
     @classmethod
     def serialize(cls, data: Any, force_encoding: bool = False) -> str:
         quick_serialization = cls._try_quick_serialize(data, force_encoding)
@@ -17,5 +17,6 @@ class TOONSerializer(StringSerializer):
 
         return encode(data)
 
-    def deserialize(self, input: str) -> Any:
+    @classmethod
+    def deserialize(cls, input: str) -> Any:
         return decode(input)

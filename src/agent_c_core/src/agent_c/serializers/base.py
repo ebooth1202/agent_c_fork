@@ -7,8 +7,11 @@ class StringSerializer:
     """
     Provides methods to serialize and deserialize data to and from strings.
 
-    By default, serializers
+    Unless force_encoding is set to True, the serialize method will
+    first attempt a quick serialization for simple data types that can just use str().
 
+    If will also handle Pydantic BaseModel instances by calling model_dump with mode='json'.
+    and recursively serializing the resulting dictionary.
     """
 
     @classmethod
