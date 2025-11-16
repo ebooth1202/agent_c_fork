@@ -9,7 +9,7 @@ class JSONStringSerializer(StringSerializer):
         if quick_serialization is not None:
             return quick_serialization
 
-        return json.dumps(data, ensure_ascii=False, indent=2)
+        return json.dumps(data, ensure_ascii=False)
 
     @classmethod
     def deserialize(cls, input: str) -> Any:
