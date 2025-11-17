@@ -59,13 +59,21 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
     _has_proxy: Optional[HasProxy] = None
     _has_tool_proxy: Optional[HasProxy] = None
 
-    def __init__(self, chat_user: AbstractChatUser, chat_session: AbstractChatSession, client_wants_cancel: threading.Event,
-                    parent_context: Optional[AbstractInteractionContext] = None,
-                    tool_providers: Optional[ToolProviderDict] = None, block_loader: Optional[AbstractBlockLoader] = None,
-                    notifier: Optional[AbstractUserNotifier] = None, env_provider: Optional[AbstractEnvProvider] = None,
-                    chat_session_manager: Optional[AbstractChatSessionManager]= None,
-                    runtime_callback: Optional[Callable[[BaseEvent], Awaitable[None]]] = None, *args, **kwargs):
-        super().__init__(chat_user=chat_user, chat_session=chat_session,
+    def __init__(self,
+                 chat_user: AbstractChatUser,
+                 chat_session: 'ChatSession',
+                 client_wants_cancel: threading.Event,
+                 parent_context: Optional['InteractionContext'] = None,
+                 tool_providers: Optional[ToolProviderDict] = None,
+                 block_loader: Optional[AbstractBlockLoader] = None,
+                 notifier: Optional[AbstractUserNotifier] = None,
+                 env_provider: Optional[AbstractEnvProvider] = None,
+                 chat_session_manager: Optional[AbstractChatSessionManager] = None,
+                 runtime_callback: Optional[Callable[[BaseEvent], Awaitable[None]]] = None,
+                 *args,
+                 **kwargs):
+        super().__init__(chat_user=chat_user,
+                         chat_session=chat_session,
                          client_wants_cancel=client_wants_cancel,
                          parent_context=parent_context,
                          tool_providers=tool_providers,
@@ -73,9 +81,9 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
                          notifier=notifier,
                          env_provider=env_provider,
                          chat_session_manager=chat_session_manager,
-                         runtime_callback=runtime_callback,
                          *args, **kwargs)
 
+        self.runtime_callback = runtime_callback,
         self.chat_user = chat_user
         self.chat_session = chat_session
         self.client_wants_cancel = client_wants_cancel
@@ -90,7 +98,6 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
         self.env_provider = env_provider
         self.chat_session_manager = chat_session_manager
         self.runtime_callback = runtime_callback
-        super().__init__(*args, **kwargs)
 
     def populate_render_variables(self, context: 'InteractionContext', data: Dict[str, Any]):
         session_name = self.chat_session.session_name or "ALERT! This session has no name!  Use `bridge_set_session_name` to set a name once you know the topic of the session."

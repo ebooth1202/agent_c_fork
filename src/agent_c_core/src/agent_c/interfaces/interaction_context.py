@@ -29,6 +29,56 @@ if TYPE_CHECKING:
 class AbstractInteractionContext(AbstractUserNotifier):
     """Abstract base class for interaction context."""
 
+    def __init__(
+            self,
+            chat_session: Optional['AbstractChatSession'] = None,
+            chat_user: Optional['AbstractChatUser'] = None,
+            inputs: Optional['InteractionInputs'] = None,
+            agent_runtime: Optional['AbstractAgentRuntime'] = None,
+            tool_providers: Optional[ToolProviderDict] = None,
+            client_wants_cancel: Optional[threading.Event] = None,
+            parent_context: Optional['AbstractInteractionContext'] = None,
+            runtime_role: Optional[str] = None,
+            block_loader: Optional['AbstractBlockLoader'] = None,
+            notifier: Optional['AbstractUserNotifier'] = None,
+            env_provider: Optional['AbstractEnvProvider'] = None,
+            tool_cache: Optional['AbstractToolCache'] = None,
+            chat_session_manager: Optional['AbstractChatSessionManager'] = None,
+            helpers: Optional[Dict[str, HelperFn]] = None,
+    ) -> None:
+        """Initialize the interaction context with optional properties.
+
+        Args:
+            chat_session: The chat session this interaction is part of
+            chat_user: The user associated with the interaction
+            inputs: The inputs for the interaction
+            agent_runtime: The agent runtime to use
+            tool_providers: Tool providers available for the interaction
+            client_wants_cancel: Event for cancellation signaling
+            parent_context: The parent context of this interaction
+            runtime_role: The role for the runtime (defaults to "assistant")
+            block_loader: The block loader for instruction blocks
+            notifier: The notifier for sending messages to the user
+            env_provider: The environment provider for loading variables
+            tool_cache: The cache for tools
+            chat_session_manager: The chat session manager
+            helpers: Optional dictionary of helper functions to register
+        """
+        self.chat_session = chat_session
+        self.chat_user = chat_user
+        self.inputs = inputs
+        self.agent_runtime = agent_runtime
+        self.tool_providers = tool_providers
+        self.client_wants_cancel = client_wants_cancel
+        self.parent_context = parent_context
+        self.runtime_role = runtime_role
+        self.block_loader = block_loader
+        self.notifier = notifier
+        self.env_provider = env_provider
+        self.tool_cache = tool_cache
+        self.chat_session_manager = chat_session_manager
+        self._helpers: Dict[str, HelperFn] = helpers if helpers is not None else {}
+
     @property
     def event_opts(self) -> Dict[str, Any]:
         """Options for events in the interaction."""
@@ -200,59 +250,6 @@ class AbstractInteractionContext(AbstractUserNotifier):
     @chat_session_manager.setter
     def chat_session_manager(self, value: 'AbstractChatSessionManager') -> None:
         self._chat_session_manager = value
-
-    def __init__(
-            self,
-            interaction_id: Optional[str] = None,
-            chat_session: Optional['AbstractChatSession'] = None,
-            chat_user: Optional['AbstractChatUser'] = None,
-            inputs: Optional['InteractionInputs'] = None,
-            agent_runtime: Optional['AbstractAgentRuntime'] = None,
-            tool_providers: Optional[ToolProviderDict] = None,
-            client_wants_cancel: Optional[threading.Event] = None,
-            parent_context: Optional['AbstractInteractionContext'] = None,
-            runtime_role: Optional[str] = None,
-            block_loader: Optional['AbstractBlockLoader'] = None,
-            notifier: Optional['AbstractUserNotifier'] = None,
-            env_provider: Optional['AbstractEnvProvider'] = None,
-            tool_cache: Optional['AbstractToolCache'] = None,
-            chat_session_manager: Optional['AbstractChatSessionManager'] = None,
-            helpers: Optional[Dict[str, HelperFn]] = None,
-    ) -> None:
-        """Initialize the interaction context with optional properties.
-
-        Args:
-            interaction_id: The ID of the interaction (generated if not provided)
-            chat_session: The chat session this interaction is part of
-            chat_user: The user associated with the interaction
-            inputs: The inputs for the interaction
-            agent_runtime: The agent runtime to use
-            tool_providers: Tool providers available for the interaction
-            client_wants_cancel: Event for cancellation signaling
-            parent_context: The parent context of this interaction
-            runtime_role: The role for the runtime (defaults to "assistant")
-            block_loader: The block loader for instruction blocks
-            notifier: The notifier for sending messages to the user
-            env_provider: The environment provider for loading variables
-            tool_cache: The cache for tools
-            chat_session_manager: The chat session manager
-            helpers: Optional dictionary of helper functions to register
-        """
-        self.interaction_id = interaction_id
-        self.chat_session = chat_session
-        self.chat_user = chat_user
-        self.inputs = inputs
-        self.agent_runtime = agent_runtime
-        self.tool_providers = tool_providers
-        self.client_wants_cancel = client_wants_cancel
-        self.parent_context = parent_context
-        self.runtime_role = runtime_role
-        self.block_loader = block_loader
-        self.notifier = notifier
-        self.env_provider = env_provider
-        self.tool_cache = tool_cache
-        self.chat_session_manager = chat_session_manager
-        self._helpers: Dict[str, HelperFn] = helpers if helpers is not None else {}
 
     def iff(self, cond: bool, true_val: Any, false_val: Any = "") -> Any:
         """Inline if/else for values (strings, numbers, etc)."""
