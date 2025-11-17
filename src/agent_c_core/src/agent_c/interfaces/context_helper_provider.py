@@ -6,7 +6,7 @@ if TYPE_CHECKING:
 
 class ContextHelperProvider:
     """
-    Interface for providing context helper instances.
+    Interface for providing context helper methods.
     """
 
     def extend_context(self, context: 'AbstractInteractionContext') -> None:

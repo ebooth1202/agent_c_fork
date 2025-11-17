@@ -2,8 +2,11 @@ import re
 import json
 import mimetypes
 from pathlib import Path
+from types import MethodType
 
 from typing import Any, List, Tuple, Optional, Callable, Awaitable, Union, Dict, TYPE_CHECKING, Mapping
+
+from isort.parse import file_contents
 
 from agent_c.tools.tool_set import Toolset
 from agent_c.tools.tool_decorator import agentc_tool
@@ -66,6 +69,35 @@ class WorkspaceTools(Toolset):
             lines.append(f"- `{space.name}` ({space.write_status}) - {space.description}")
 
         data['workspace_list'] = "\n".join(lines)
+
+    def extend_context(self, context: 'InteractionContext') -> None:
+        ns = context.get_or_create_namespace("workspace_tool")
+
+        def render_workspace_info(self: 'InteractionContext', name: Optional[str]) -> str:
+            if name is None:
+                name = context.chat_session.active_workspace
+
+            workspace = context.chat_user.workspaces.get(name)
+            if workspace is not None:
+                return f"{workspace:md}"
+
+            return ""
+
+        async def render_workspace_file(self: 'InteractionContext', path: Optional[str]) -> str:
+            unc_path = UNCishPath(path)
+            workspace = context.chat_user.workspaces.get(unc_path.source)
+            if workspace is None:
+                return f'@@ERROR: No workspace found with the name: {unc_path.source} @@'
+
+            try:
+                file_content = await workspace.read_internal(unc_path.path)
+                return file_content
+            except Exception as e:
+                return f'@@Error reading file: {str(e)} @@'
+
+        # Attach methods to the namespace; they still have `self` as RenderContext
+        ns.render_workspace_info = MethodType(render_workspace_info, context)
+        ns.render_workspace_file = MethodType(render_workspace_file, context)
 
     async def _run_cp_or_mv(self, operation: Callable[[object, str, str], Awaitable[str]], *, src_path: str,
                             dest_path: str) -> str:
