@@ -1,0 +1,202 @@
+name: "Requirements Extraction Execution Plan"
+description: "Complete 9-phase process for extracting requirements from legacy codebases for modernization"
+version: "1.0.0"
+
+# Process execution control
+auto_generate_state_machine: true
+max_iterations: 50
+timeout_seconds: 14400  # 4 hours
+
+# Context variables available to all steps
+context_vars:
+  project_root: "//bokf_source"
+  target_framework: "C# Angular"
+  recon_output_base: "//bokf_source/.scratch/analyze_source"
+  meta_base: "//bokf_source/meta"
+
+# Define all steps in the process
+steps:
+  - name: phase_0_initialize
+    description: "Create master plan and initialize project infrastructure"
+    step_type: action
+    instructions: |
+      Create master plan in `{{ context.project_root }}/requirements_extraction_plan`
+      Initialize metadata structure for progress tracking and information sharing
+      Set up scratchpad organization for notes and intermediate outputs
+    next_step: phase_1_analyze_standards
+    metadata:
+      phase: 0
+      owner: "rita_prime"
+
+  - name: phase_1_analyze_standards
+    description: "Analyze client standards and reference documentation"
+    step_type: subprocess
+    subprocess_name: "analyze_client_standards_process"
+    subprocess_context:
+      reference_docs_path: "//bokf_source/reference_docs/"
+      output_meta_path: "//bokf_source/meta/client_standards/"
+    next_step: phase_2_strategic_recon
+    metadata:
+      phase: 1
+      delegation_type: "clone"
+      outputs:
+        - "Client coding standards"
+        - "Business terminology"
+        - "Architectural patterns"
+        - "Modernization guidelines"
+
+  - name: phase_2_strategic_recon
+    description: "Perform strategic reconnaissance using recon specialist team"
+    step_type: subprocess
+    subprocess_name: "sequential_recon_analysis_process"
+    subprocess_context:
+      source_path: "//bokf_source/Gatekeeper/"
+      analysis_output_path: "//bokf_source/.scratch/analyze_source"
+      related_folders:
+        - "//bokf_source/Shared Libraries/"
+        - "//bokf_source/Core Fee GL File/"
+        - "//bokf_source/OmniPay File Transfer/"
+        - "//bokf_source/Smart Matcher/"
+    next_step: phase_2_1_consolidate_findings
+    metadata:
+      phase: 2
+      recon_steps_required: ["basic", "enhanced", "sql", "answers"]
+      requires_sequential_execution: true
+
+  - name: phase_2_1_consolidate_findings
+    description: "Consolidate and organize reconnaissance findings"
+    step_type: action
+    instructions: |
+      Review analysis files in basic/, enhanced/, and sql/ directories
+      Identify patterns and organize by business domain
+      Extract business entities, rules, integrations, workflows, and uncertainties
+      Store consolidated discoveries using workspace_write_meta operations:
+        - domains/[domain]/entities
+        - domains/[domain]/rules
+        - components/[component]/integrations
+        - workflows/[workflow_name]
+        - uncertainties
+      Focus on C# Angular modernization aspects
+    conditions:
+      - "recon_analysis_complete"
+    next_step: phase_3_create_analysis_plan
+    metadata:
+      phase: 2.1
+      owner: "rita_prime"
+      focus_areas:
+        - "Business domain entities"
+        - "Core business rules"
+        - "Integration points"
+        - "Multi-file workflows"
+        - "Legacy patterns needing modernization"
+
+  - name: phase_3_create_analysis_plan
+    description: "Design comprehensive requirements extraction strategy"
+    step_type: action
+    instructions: |
+      Review reconnaissance findings from metadata
+      Create child tasks for each major component/domain
+      Prioritize based on business criticality
+      Assign sequence numbers for logical flow
+    next_step: phase_4_domain_extraction
+    metadata:
+      phase: 3
+      owner: "rita_prime"
+
+  - name: phase_4_domain_extraction
+    description: "Extract requirements domain-by-domain with heavy clone usage"
+    step_type: parallel
+    instructions: |
+      For each identified domain, delegate to clone with specific instructions:
+      - Review recon metadata for the domain
+      - Use recon specialists via ateam_oneshot for clarification
+      - Extract business rules, validations, workflows
+      - Document in structured format
+      - Update metadata with domain model
+    parallel_steps:
+      # These would be dynamically created based on domains discovered
+      - name: extract_domain_placeholder
+        description: "Template for domain extraction - instances created dynamically"
+        step_type: subprocess
+        subprocess_name: "domain_requirements_extraction_process"
+    next_step: phase_5_cross_domain
+    metadata:
+      phase: 4
+      delegation_type: "clone_per_domain"
+      validation_owner: "rita_prime"
+
+  - name: phase_5_cross_domain
+    description: "Map inter-domain relationships and workflows"
+    step_type: subprocess
+    subprocess_name: "cross_domain_analysis_process"
+    next_step: phase_6_organize_requirements
+    metadata:
+      phase: 5
+      delegation_type: "clone"
+      outputs:
+        - "Integration points"
+        - "Cross-domain dependencies"
+        - "Workflow diagrams"
+
+  - name: phase_6_organize_requirements
+    description: "Structure requirements hierarchically"
+    step_type: action
+    instructions: |
+      Define organization strategy (Rita Prime)
+      Execute formatting and structuring (Clone)
+      Quality review and adjustments (Rita Prime)
+    next_step: phase_7_traceability
+    metadata:
+      phase: 6
+      execution_type: "mixed"
+      strategy_owner: "rita_prime"
+      execution_owner: "clone"
+
+  - name: phase_7_traceability
+    description: "Create comprehensive traceability matrices"
+    step_type: subprocess
+    subprocess_name: "traceability_generation_process"
+    subprocess_context:
+      requirements_meta: "//bokf_source/meta/requirements"
+      source_analysis: "//bokf_source/.scratch/analyze_source"
+    next_step: phase_8_gap_analysis
+    metadata:
+      phase: 7
+      delegation_type: "clone"
+      outputs:
+        - "Requirements-to-source traceability"
+        - "Completeness validation"
+
+  - name: phase_8_gap_analysis
+    description: "Review for completeness and consistency"
+    step_type: action
+    instructions: |
+      Perform strategic review using metadata and reports (Rita Prime)
+      Detailed verification of specific areas (Clone as needed)
+    next_step: phase_9_final_documentation
+    metadata:
+      phase: 8
+      owner: "rita_prime"
+      delegation_type: "clone_for_details"
+
+  - name: phase_9_final_documentation
+    description: "Generate executive summary and final deliverables"
+    step_type: subprocess
+    subprocess_name: "final_documentation_process"
+    subprocess_context:
+      output_workspace: "//bokf_source/output"
+    metadata:
+      phase: 9
+      delegation_type: "clone"
+      outputs:
+        - "Executive summary"
+        - "Modernization recommendations"
+        - "Complete delivery package"
+
+# Define the starting step
+initial_step: phase_0_initialize
+
+# Tags for categorization
+tags:
+  - "requirements_extraction"
+  - "modernization"
