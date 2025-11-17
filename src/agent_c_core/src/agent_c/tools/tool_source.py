@@ -31,34 +31,18 @@ class ToolSource(AbstractToolSource):
                  tool_class_name: Optional[str] = None,
                  dependencies: Optional[List[DependencySpec]] = None,
                  **kwargs):
+        super().__init__(name=name,
+                         env_provider=env_provider,
+                         agent_instructions=agent_instructions,
+                         user_instructions=user_instructions,
+                         provider=provider,
+                         tool_class_name=tool_class_name,
+                         **kwargs)
 
-        self.name = name
-        if self.name is None:
-            self.name = self.__class__.name
-
-        self.env_provider = env_provider
-        if self.env_provider is None:
-            try:
-                from agent_c.util.os_env_provider import OSEnvProvider
-                self.env_provider = OSEnvProvider()
-            except ImportError:
-                pass
-
-        self.provider = provider
-        if self.provider is None:
-            self.provider = self.__class__.provider
-
-        self.agent_instructions = agent_instructions
-        if self.agent_instructions is None:
-            self.agent_instructions = self.__class__.agent_instructions
 
         self.dependencies = dependencies
         if self.dependencies is None:
             self.dependencies = self.__class__.dependencies
-
-        self.user_instructions = user_instructions
-        if self.user_instructions is None:
-            self.user_instructions = self.__class__.user_instructions
 
         if register:
             tool_class_name = tool_class_name or self.name

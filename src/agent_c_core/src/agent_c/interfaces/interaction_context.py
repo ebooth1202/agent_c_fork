@@ -1,5 +1,11 @@
 import threading
-from typing import Optional, TYPE_CHECKING, Callable, Awaitable, Any
+from typing import TYPE_CHECKING, Awaitable
+from types import MethodType
+from typing import Any, Callable, Dict, Optional
+
+
+HelperFn = Callable[..., Any]
+
 from agent_c.interfaces.tools import ToolProviderDict
 
 try:
@@ -22,6 +28,7 @@ if TYPE_CHECKING:
 
 class AbstractInteractionContext(AbstractUserNotifier):
     """Abstract base class for interaction context."""
+
     @property
     def runtime_callback(self) -> Optional[Callable[[BaseEvent], Awaitable[None]]]:
         """Callback function to handle runtime events."""
@@ -203,6 +210,7 @@ class AbstractInteractionContext(AbstractUserNotifier):
             env_provider: Optional['AbstractEnvProvider'] = None,
             tool_cache: Optional['AbstractToolCache'] = None,
             chat_session_manager: Optional['AbstractChatSessionManager'] = None,
+            helpers: Optional[Dict[str, HelperFn]] = None,
     ) -> None:
         """Initialize the interaction context with optional properties.
 
@@ -221,48 +229,23 @@ class AbstractInteractionContext(AbstractUserNotifier):
             env_provider: The environment provider for loading variables
             tool_cache: The cache for tools
             chat_session_manager: The chat session manager
+            helpers: Optional dictionary of helper functions to register
         """
-        if interaction_id is not None:
-            self.interaction_id = interaction_id
-
-        if chat_session is not None:
-            self.chat_session = chat_session
-
-        if chat_user is not None:
-            self.chat_user = chat_user
-
-        if inputs is not None:
-            self.inputs = inputs
-
-        if agent_runtime is not None:
-            self.agent_runtime = agent_runtime
-
-        if tool_providers is not None:
-            self.tool_providers = tool_providers
-
-        if client_wants_cancel is not None:
-            self.client_wants_cancel = client_wants_cancel
-
-        if parent_context is not None:
-            self.parent_context = parent_context
-
-        if runtime_role is not None:
-            self.runtime_role = runtime_role
-
-        if block_loader is not None:
-            self.block_loader = block_loader
-
-        if notifier is not None:
-            self.notifier = notifier
-
-        if env_provider is not None:
-            self.env_provider = env_provider
-
-        if tool_cache is not None:
-            self.tool_cache = tool_cache
-
-        if chat_session_manager is not None:
-            self.chat_session_manager = chat_session_manager
+        self.interaction_id = interaction_id
+        self.chat_session = chat_session
+        self.chat_user = chat_user
+        self.inputs = inputs
+        self.agent_runtime = agent_runtime
+        self.tool_providers = tool_providers
+        self.client_wants_cancel = client_wants_cancel
+        self.parent_context = parent_context
+        self.runtime_role = runtime_role
+        self.block_loader = block_loader
+        self.notifier = notifier
+        self.env_provider = env_provider
+        self.tool_cache = tool_cache
+        self.chat_session_manager = chat_session_manager
+        self._helpers: Dict[str, HelperFn] = helpers if helpers is not None else {}
 
     def iff(self, cond: bool, true_val: Any, false_val: Any = "") -> Any:
         """Inline if/else for values (strings, numbers, etc)."""
@@ -321,4 +304,56 @@ class AbstractInteractionContext(AbstractUserNotifier):
         """
         return text if not cond else ""
 
+    def register_helper(
+            self,
+            name: str,
+            func: HelperFn,
+            *,
+            overwrite: bool = False,
+    ) -> None:
+        """
+        Register a helper function as a bound method on the context.
 
+        - `func` should be defined as `def helper(self, ...)`, where `self`
+          is a RenderContext instance.
+        - If `overwrite` is False and the helper already exists, this is a no-op.
+        """
+        if not overwrite and (name in self._helpers or hasattr(self, name)):
+            # Already present – respect ordering / priority
+            return
+
+        # Keep track for later inspection
+        self._helpers[name] = func
+
+        # Bind to this context instance so template can call `context.name(...)`
+        bound_method = MethodType(func, self)
+        setattr(self, name, bound_method)
+
+    # Convenience for namespaced helpers: context.tools.foo_helper()
+    def get_or_create_namespace(self, name: str) -> Any:
+        """
+        Ensure a namespace object exists on the context, e.g.:
+
+        ns = context.get_or_create_namespace("tool_x")
+        ns.some_helper = MethodType(helper_fn, context)
+
+        This keeps tool helpers grouped under `context.tool_x.*` if you want.
+        """
+        existing = getattr(self, name, None)
+        if existing is not None:
+            return existing
+
+        ns = _Namespace(self)
+        setattr(self, name, ns)
+        return ns
+
+
+class _Namespace:
+    """
+    Lightweight namespace object for grouping helpers, e.g.:
+
+        context.get_or_create_namespace("my_tool").some_helper(...)
+    """
+
+    def __init__(self, context: AbstractInteractionContext) -> None:
+        self._context = context

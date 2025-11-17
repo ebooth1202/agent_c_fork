@@ -65,6 +65,17 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
                     notifier: Optional[AbstractUserNotifier] = None, env_provider: Optional[AbstractEnvProvider] = None,
                     chat_session_manager: Optional[AbstractChatSessionManager]= None,
                     runtime_callback: Optional[Callable[[BaseEvent], Awaitable[None]]] = None, *args, **kwargs):
+        super().__init__(chat_user=chat_user, chat_session=chat_session,
+                         client_wants_cancel=client_wants_cancel,
+                         parent_context=parent_context,
+                         tool_providers=tool_providers,
+                         block_loader=block_loader,
+                         notifier=notifier,
+                         env_provider=env_provider,
+                         chat_session_manager=chat_session_manager,
+                         runtime_callback=runtime_callback,
+                         *args, **kwargs)
+
         self.chat_user = chat_user
         self.chat_session = chat_session
         self.client_wants_cancel = client_wants_cancel
@@ -88,6 +99,10 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
         data['chat_session_user_info'] =f"- User Name: {self.chat_user.user_name}\n- Name: {self.chat_user.first_name} {self.chat_user.last_name}\n- Email: {self.chat_user.email}\n- Groups: {groups}\n"
         for source in self.tool_collection.tool_source_instance_list:
             source.populate_render_variables(context, data)
+
+    def apply_tool_helpers(self):
+        for source in self.tool_collection.tool_source_instance_list:
+            source.extend_context(self)
 
     async def run_interaction(self, inputs: InteractionInputs, runtime_factory: Optional[Union[RuntimeFactoryUserAdapter, RuntimeFactory]] = None) -> None:
         """
@@ -139,6 +154,9 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
         return self._prompt_builder
 
     async def render_system_prompt(self, starting_template: Optional[StringOrTemplate] = None, data: Optional[Dict[str, Any]] = None) -> str:
+        self.tool_collection.refresh_tools()
+        self.apply_tool_helpers()
+
         if starting_template is None:
             starting_template = self.current_agent.template
 
