@@ -71,7 +71,7 @@ class AgentConfigurationV2(AgentConfigurationBase, RenderVariableProvider):
     uid: Optional[str] = Field(None, description="Unique identifier for the configuration in slug form")
     category: List[str] = Field(default_factory=list, description="A list of categories this agent belongs to from most to least general" )
     tool_names: List[str] = Field(default_factory=list,  description="List of enabled tool names the agent can use")
-    state_machines: Dict[str, StateMachineTemplate] = Field(default_factory=dict, description="state machine templates by name")
+    state_machine_templates: Dict[str, Union[StateMachineTemplate, str]] = Field(default_factory=dict, description="state machine templates by name")
 
     _has_proxy_tool_names: Optional[HasProxy] = None
     _has_proxy_tool_source_names: Optional[HasProxy] = None
