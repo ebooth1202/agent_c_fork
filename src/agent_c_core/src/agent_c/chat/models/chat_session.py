@@ -72,8 +72,12 @@ class ChatSession(UpdatableModel, SubsessionMixin):
         super().model_post_init(__context)
         if self.agent_config is not None:
             for template in self.agent_config.state_machine_templates.values():
-                if template.name not in self.state_machine_templates:
-                    self.state_machine_templates[template.name] = template
+                if not isinstance(template, str):
+                    if template.name not in self.state_machine_templates:
+                        self.state_machine_templates[template.name] = template
+                else:
+                    # TODO: Registry lookup for state machine template by string name
+                    continue
 
         self.machine_orchestrator = StateMachineOrchestrator(templates=self.state_machine_templates)
 
