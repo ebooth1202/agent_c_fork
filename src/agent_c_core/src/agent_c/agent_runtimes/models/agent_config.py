@@ -1,11 +1,13 @@
 from fnmatch import fnmatch
 from typing import Optional, List, Any, Union, Literal, Dict, TYPE_CHECKING, Mapping
 from pydantic import Field, computed_field, field_serializer, field_validator, ConfigDict, model_validator
+from sympy.combinatorics.rewritingsystem_fsm import StateMachine
 
 from agent_c.interfaces.render_variable_provider import RenderVariableProvider
 from agent_c.models.base import BaseModel, PersistedModel
 from agent_c.agent_runtimes.models.completion import CompletionParams
 from agent_c.prompt_rendering.jinjalike_template import JinjaLikeTemplate
+from agent_c.state_machines.models.base import StateMachineTemplate
 from agent_c.util.has_proxy import HasProxy
 
 if TYPE_CHECKING:
@@ -69,6 +71,7 @@ class AgentConfigurationV2(AgentConfigurationBase, RenderVariableProvider):
     uid: Optional[str] = Field(None, description="Unique identifier for the configuration in slug form")
     category: List[str] = Field(default_factory=list, description="A list of categories this agent belongs to from most to least general" )
     tool_names: List[str] = Field(default_factory=list,  description="List of enabled tool names the agent can use")
+    state_machines: Dict[str, StateMachineTemplate] = Field(default_factory=dict, description="state machine templates by name")
 
     _has_proxy_tool_names: Optional[HasProxy] = None
     _has_proxy_tool_source_names: Optional[HasProxy] = None

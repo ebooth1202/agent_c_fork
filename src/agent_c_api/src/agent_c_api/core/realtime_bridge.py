@@ -142,7 +142,7 @@ class RealtimeBridge(ClientEventHandler, UserNotifier, AbstractBlockLoader, HeyG
 
     async def reload_agents(self) -> None:
         self.ui_session_manager.agent_config_loader.load_agents()
-        self.chat_session.agent_config = self.ui_session_manager.agent_config_loader.duplicate(self.chat_session.agent_config.key)
+        self.chat_session.update_agent_config(self.ui_session_manager.agent_config_loader.duplicate(self.chat_session.agent_config.key))
         await self.send_agent_list()
         await self.send_event(AgentConfigurationChangedEvent(agent_config=self.chat_session.agent_config))
 
@@ -167,7 +167,7 @@ class RealtimeBridge(ClientEventHandler, UserNotifier, AbstractBlockLoader, HeyG
 
         self.chat_session = session_info
         self.chat_session.chat_user = self.chat_user
-        self.chat_session.agent_config = self.ui_session_manager.agent_config_loader.duplicate(self.chat_session.agent_config.key)
+        self.chat_session.update_agent_config(self.ui_session_manager.agent_config_loader.duplicate(self.chat_session.agent_config.key))
 
         if 'BridgeTools' not in self.chat_session.agent_config.tools:
             self.chat_session.agent_config.tools.append('BridgeTools')
@@ -373,7 +373,7 @@ class RealtimeBridge(ClientEventHandler, UserNotifier, AbstractBlockLoader, HeyG
 
     async def refresh_current_agent_config(self) -> None:
         if self.agent_config_loader.agent_changed_on_disk(self.chat_session.agent_config):
-            self.chat_session.agent_config = self.agent_config_loader.refresh_agent(self.chat_session.agent_config)
+            self.chat_session.update_agent_config(self.agent_config_loader.refresh_agent(self.chat_session.agent_config))
             await self.send_event(AgentConfigurationChangedEvent(agent_config=self.chat_session.agent_config))
             await self.send_system_message(f"Agent configuration '{self.chat_session.agent_config.name}' reloaded from disk.", severity="info")
 
@@ -391,7 +391,7 @@ class RealtimeBridge(ClientEventHandler, UserNotifier, AbstractBlockLoader, HeyG
                 await self.send_error(f"Agent '{agent_key}' not found")
                 return
 
-            self.chat_session.agent_config = agent_config
+            self.chat_session.update_agent_config(agent_config)
             workspace = self.chat_session.active_workspace
             if workspace:
                 await self.send_system_message(f"Active workspace set to {workspace.name}", severity="info")
@@ -755,7 +755,7 @@ class RealtimeBridge(ClientEventHandler, UserNotifier, AbstractBlockLoader, HeyG
             user_id = user_id or self.chat_user.user_id
             chat_session = self.chat_session_manager.stub_session(session_id=session_id, agent_config=agent_config, user_id=user_id)
         else:
-            chat_session.agent_config = self.ui_session_manager.agent_config_loader.duplicate(agent_key)
+            chat_session.update_agent_config( self.ui_session_manager.agent_config_loader.duplicate(agent_key))
 
         self.chat_session = chat_session
         chat_session.chat_user = self.chat_user

@@ -3,9 +3,10 @@ from datetime import datetime
 from pydantic import Field, computed_field, field_serializer, field_validator, ConfigDict
 from typing import Optional, Dict, Any, List, TYPE_CHECKING, Union
 
-from agent_c.interfaces.chat_session import AbstractChatSession
 from agent_c.interfaces.sub_session_mixin import SubsessionMixin
 from agent_c.models.base import BaseModel, UpdatableModel
+from agent_c.state_machines.models.base import StateMachineTemplate
+from agent_c.state_machines.orchestrator import StateMachineOrchestrator
 from agent_c.util.slugs import MnemonicSlugs
 from agent_c.agent_runtimes.models.agent_config import CurrentAgentConfiguration
 
@@ -64,7 +65,45 @@ class ChatSession(UpdatableModel, SubsessionMixin):
     messages: List[Dict[str, Any]] = Field(default_factory=list, description="List of messages in the session")
     agent_config: Optional[CurrentAgentConfiguration] = Field(None, description="Configuration for the agent associated with the session")
     __chat_user: Optional['ChatUser'] = None
+    state_machine_templates: Dict[str, StateMachineTemplate] = Field(default_factory=dict, description="List of state machine templates associated with the session")
+    machine_orchestrator: Optional[StateMachineOrchestrator] = Field(None, description="Orchestrator managing state machines for the session", exclude=True)
 
+    def model_post_init(self, __context: Any) -> None:
+        super().model_post_init(__context)
+        if self.agent_config is not None:
+            for template in self.agent_config.state_machine_templates.values():
+                if template.name not in self.state_machine_templates:
+                    self.state_machine_templates[template.name] = template
+
+        self.machine_orchestrator = StateMachineOrchestrator(templates=self.state_machine_templates)
+
+
+    def update_agent_config(self, new_config: CurrentAgentConfiguration) -> None:
+        """
+        Updates the agent configuration for the session and syncs state machine templates.
+        """
+        self.agent_config = new_config
+
+        # Sync state machine templates from the new agent config
+        for name, template in new_config.state_machine_templates.values():
+            if name not in self.state_machine_templates:
+                self.state_machine_templates[name] = template
+                self.machine_orchestrator.add_machine(name, template)
+
+
+    @property
+    def machines(self) -> StateMachineOrchestrator:
+        """
+        Returns the state machine orchestrator for this session,
+        creating one if it doesn't exist.
+        """
+        if self.machine_orchestrator is None:
+            self.machine_orchestrator = StateMachineOrchestrator(templates=self.machine_templates)
+
+            for template in self.machine_templates:
+                self.machine_orchestrator.add_machine(template.name, template)
+
+        return self.machine_orchestrator
 
     @property
     def csm(self) -> 'ChatSessionManager':

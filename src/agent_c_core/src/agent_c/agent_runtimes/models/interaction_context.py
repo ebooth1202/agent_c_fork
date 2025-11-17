@@ -28,6 +28,7 @@ from agent_c.interfaces.block_loader import AbstractBlockLoader
 
 if TYPE_CHECKING:
     from agent_c.chat.models import ChatSession
+    from agent_c.state_machines.orchestrator import StateMachineOrchestrator
 
 
 class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
@@ -104,6 +105,10 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
         self.chat_session.agent_config.tool_source_names = [instance.name for instance in self.tool_collection.tool_source_instance_list]
         self.chat_session.agent_config.tool_names = [tool.name for tool in self.tool_collection.tool_list]
         self.chat_session.touch()
+
+    @property
+    def machines(self) -> 'StateMachineOrchestrator':
+        return self.chat_session.machines
 
     @property
     def timestamp(self) -> str:
@@ -234,6 +239,57 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
             event (BaseEvent): The event to be sent.
         """
         await self.runtime_callback(event)
+
+    def machine_state_block(self, machine_name: str, prefix: Optional[str], suffix: Optional[str]) -> str:
+        """
+        Returns an instruction block to be rendered  based on the current state of a state machine.
+        """
+        machine = self.machines.get_machine(machine_name)
+        if machine is None:
+            return f"@@`INVALID_MACHINE {machine_name} @@"
+
+        state_name = machine.state
+        block_path = f"blocks/{prefix or ''}{state_name}{suffix or ''}"
+        return block_path
+
+    def machine_when_block(self, machine_name: str, state_name: str, block_path: str) -> str:
+        """
+        Conditionally include a block. if the machine is in the given state.
+
+        Returns a new template placeholder like '{{ blocks/... }}'
+        so your render loop will pick it up on the next pass.
+        """
+        machine = self.machines.get_machine(machine_name)
+        if machine is None:
+            return f"@@`INVALID_MACHINE {machine_name} @@"
+
+        return self.if_block(machine.state == state_name, block_path)
+
+    def unless_machine_when_block(self, machine_name: str, state_name: str, block_path: str) -> str:
+        """
+        Conditionally include a block. if the machine is NOT in the given state.
+
+        Returns a new template placeholder like '{{ blocks/... }}'
+        so your render loop will pick it up on the next pass.
+        """
+        machine = self.machines.get_machine(machine_name)
+        if machine is None:
+            return f"@@`INVALID_MACHINE {machine_name} @@"
+
+        return self.unless_block(machine.state == state_name, block_path)
+
+    def machine_if_else_block(self, machine_name: str, state_name: str, if_block_path: str, else_block_path: str) -> str:
+        """
+        Conditionally include one of two blocks based on the state of a machine.
+
+        Returns a new template placeholder like '{{ blocks/... }}'
+        so your render loop will pick it up on the next pass.
+        """
+        machine = self.machines.get_machine(machine_name)
+        if machine is None:
+            return f"@@`INVALID_MACHINE {machine_name} @@"
+
+        return self.if_block_else(machine.state == state_name, if_block_path, else_block_path)
 
     def if_clone_block(self, block_path: str) -> str:
         """

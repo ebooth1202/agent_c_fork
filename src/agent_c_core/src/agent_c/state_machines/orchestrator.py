@@ -12,7 +12,7 @@ class StateMachineOrchestrator(AsyncObservableModel):
     templates: Dict[str, StateMachineTemplate] = Field(default_factory=dict,
                                                        description="State machine templates by name")
 
-    instances: Dict[str, StateMachineInstance] = Field(default_factory=dict,
+    _instances: Dict[str, StateMachineInstance] = Field(default_factory=dict,
                                                        description="State machine instances by name",
                                                        exclude=True)
 
@@ -57,4 +57,9 @@ class StateMachineOrchestrator(AsyncObservableModel):
     def has_machine(self, name: str) -> bool:
         """Check if a machine exists by name"""
         return name in self.instances
-    
+
+    def model_post_init(self, __context: Any) -> None:
+        super().model_post_init(__context)
+        for name, template in self.templates.items():
+            instance = StateMachineInstance(name, template)
+            self._instances[name] = instance
