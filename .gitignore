@@ -20,7 +20,7 @@ temp/*
 logs/*
 #py-env
 .python-version
-zuploads/*
+uploads/*
 # C extensions
 *.so
 .chat_input
