@@ -12,7 +12,7 @@ class StateMachineOrchestrator(AsyncObservableModel):
     templates: Dict[str, StateMachineTemplate] = Field(default_factory=dict,
                                                        description="State machine templates by name")
 
-    _instances: Dict[str, StateMachineInstance] = Field(default_factory=dict,
+    instances: Dict[str, StateMachineInstance] = Field(default_factory=dict,
                                                        description="State machine instances by name",
                                                        exclude=True)
 
