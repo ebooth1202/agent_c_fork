@@ -167,7 +167,7 @@ class Toolset(ToolSource):
                                               sent_by_class=sent_by_class or self.name,
                                               sent_by_function=sent_by_function,
                                               foreign_content=foreign_content,
-                                              **context.callback_opts)
+                                              **context.event_opts)
 
         await context.notifier.send_event(render_media_event)
 

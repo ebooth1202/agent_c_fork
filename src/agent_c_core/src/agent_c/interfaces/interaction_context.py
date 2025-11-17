@@ -30,6 +30,13 @@ class AbstractInteractionContext(AbstractUserNotifier):
     """Abstract base class for interaction context."""
 
     @property
+    def event_opts(self) -> Dict[str, Any]:
+        """Options for events in the interaction."""
+        if hasattr(self, '_event_opts'):
+            return self._event_opts
+        return {}
+
+    @property
     def runtime_callback(self) -> Optional[Callable[[BaseEvent], Awaitable[None]]]:
         """Callback function to handle runtime events."""
         if hasattr(self, '_runtime_callback'):

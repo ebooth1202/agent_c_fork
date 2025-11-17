@@ -182,7 +182,7 @@ class GPTAgentRuntime(BaseAgentRuntime):
 
         return {
             'completion_opts': completion_opts,
-            'callback_opts': self._callback_opts(**kwargs),
+            'event_opts': self._event_opts(**kwargs),
             'tool_chest': tool_chest,
             'tool_context': tool_context
         }
@@ -210,14 +210,14 @@ class GPTAgentRuntime(BaseAgentRuntime):
             "tool_calls_processed": False,  # Whether tool calls were processed
         }
 
-    async def _handle_retryable_error(self, error, delay, callback_opts):
+    async def _handle_retryable_error(self, error, delay, event_opts):
         """
         Handle retryable errors with exponential backoff.
         """
         error_type = type(error).__name__
         await self._raise_system_event(
             f"Warning: The Claude streaming API may be under heavy load or you have hit your rate Limit.\n\n Delaying for {delay} seconds.\n",
-            **callback_opts
+            **event_opts
         )
         await self._exponential_backoff(delay)
         return delay * 2  # Return the new delay for the next attempt
@@ -232,15 +232,15 @@ class GPTAgentRuntime(BaseAgentRuntime):
         messages = opts['completion_opts']['messages'].copy()
         session_manager = kwargs.get("session_manager", None)
         tool_chest = opts['tool_chest']
-        callback_opts = opts['callback_opts']
+        event_opts = opts['event_opts']
         client_wants_cancel: threading.Event = kwargs.get("client_wants_cancel")
         delay = 1  # Initial delay between retries
 
         async with self.semaphore:
             self.logger.debug("Starting Interaction")
-            interaction_id = await self._raise_interaction_start(**callback_opts)
+            interaction_id = await self._raise_interaction_start(**event_opts)
 
-            await self._raise_user_message(messages[-1], **callback_opts)
+            await self._raise_user_message(messages[-1], **event_opts)
 
             # Main loop - continues until we get a complete response or fail
             while delay <= self.max_delay:
@@ -251,7 +251,7 @@ class GPTAgentRuntime(BaseAgentRuntime):
                         tool_chest,
                         session_manager,
                         messages,
-                        callback_opts,
+                        event_opts,
                         interaction_id,
                         client_wants_cancel,
                         opts['tool_context']
@@ -268,29 +268,29 @@ class GPTAgentRuntime(BaseAgentRuntime):
 
                 except BadRequestError as e:
                     self.logger.error(f"Invalid request occurred: {e}")
-                    await self._raise_system_event(f"Invalid request error: {e}", **callback_opts)
-                    await self._raise_completion_end(opts["completion_opts"], stop_reason="exception", **callback_opts)
-                    await self._raise_interaction_end(id=interaction_id, **callback_opts)
+                    await self._raise_system_event(f"Invalid request error: {e}", **event_opts)
+                    await self._raise_completion_end(opts["completion_opts"], stop_reason="exception", **event_opts)
+                    await self._raise_interaction_end(id=interaction_id, **event_opts)
                     raise
 
                 except (APITimeoutError, InternalServerError) as e:
                     # Handle retryable errors with exponential backoff
-                    delay = await self._handle_retryable_error(e, delay, callback_opts)
+                    delay = await self._handle_retryable_error(e, delay, event_opts)
                     if delay > self.max_delay:
-                        await self._raise_interaction_end(id=interaction_id, **callback_opts)
+                        await self._raise_interaction_end(id=interaction_id, **event_opts)
                         raise
 
                 except Exception as e:
                     self.logger.error(f"Error occurred during chat completion: {e}")
-                    await self._raise_system_event(f"Exception in chat completion: {e}", **callback_opts)
-                    await self._raise_completion_end(opts["completion_opts"], stop_reason="exception", **callback_opts)
-                    await self._raise_interaction_end(id=interaction_id, **callback_opts)
+                    await self._raise_system_event(f"Exception in chat completion: {e}", **event_opts)
+                    await self._raise_completion_end(opts["completion_opts"], stop_reason="exception", **event_opts)
+                    await self._raise_interaction_end(id=interaction_id, **event_opts)
                     raise
 
         return messages
 
     async def _handle_gpt_stream(self, completion_opts, tool_chest, session_manager,
-                                 messages, callback_opts, interaction_id,
+                                 messages, event_opts, interaction_id,
                                  client_wants_cancel: threading.Event,
                                  tool_context: Dict[str, Any]) -> Tuple[
         List[Dict[str, Any]], Dict[str, Any]]:
@@ -299,7 +299,7 @@ class GPTAgentRuntime(BaseAgentRuntime):
         Similar to Claude's _handle_claude_stream but adapted for OpenAI's streaming format.
         """
         # Signal start of completion
-        await self._raise_completion_start(completion_opts, **callback_opts)
+        await self._raise_completion_start(completion_opts, **event_opts)
 
         # Initialize state
         state = self._init_stream_state()
@@ -311,7 +311,7 @@ class GPTAgentRuntime(BaseAgentRuntime):
                 async for chunk in stream:
                     # Process each chunk through appropriate handler
                     await self._process_stream_chunk(chunk, state, tool_chest, session_manager,
-                                                     messages, callback_opts)
+                                                     messages, event_opts)
 
                     if client_wants_cancel.is_set():
                         state['complete'] = True
@@ -330,17 +330,17 @@ class GPTAgentRuntime(BaseAgentRuntime):
                                 messages.append(await self._save_interaction_to_session(session_manager, output_text))
 
                         # Finalize events
-                        await self._raise_history_event(messages, **callback_opts)
-                        await self._raise_interaction_end(id=interaction_id, **callback_opts)
+                        await self._raise_history_event(messages, **event_opts)
+                        await self._raise_interaction_end(id=interaction_id, **event_opts)
                         return messages, state
 
                     # If we've completed and there are tool calls, process them
                     elif state['complete'] and state['tool_calls_processed']:
-                        await self._process_tool_calls(state, tool_chest, session_manager, messages, callback_opts, tool_context)
+                        await self._process_tool_calls(state, tool_chest, session_manager, messages, event_opts, tool_context)
                         return messages, state
                     elif state['complete'] and state['stop_reason'] == "client_cancel":
-                        await self._raise_system_event("The client cancelled the request.", **callback_opts)
-                        await self._raise_interaction_end(id=interaction_id, **callback_opts)
+                        await self._raise_system_event("The client cancelled the request.", **event_opts)
+                        await self._raise_interaction_end(id=interaction_id, **event_opts)
                         return messages, state
 
             except Exception as e:
@@ -359,7 +359,7 @@ class GPTAgentRuntime(BaseAgentRuntime):
                     messages.append(await self._save_interaction_to_session(session_manager, output_text))
 
             # Raise events
-            await self._raise_history_event(messages, **callback_opts)
+            await self._raise_history_event(messages, **event_opts)
 
         # End completion event
         await self._raise_completion_end(
@@ -367,7 +367,7 @@ class GPTAgentRuntime(BaseAgentRuntime):
             stop_reason=state['stop_reason'],
             input_tokens=state['input_tokens'],
             output_tokens=state['output_tokens'],
-            **callback_opts
+            **event_opts
         )
 
         return messages, state
@@ -377,7 +377,7 @@ class GPTAgentRuntime(BaseAgentRuntime):
         await self._raise_user_message_event(OpenAIUserMessageEvent(message=message, **opts), streaming_callback=streaming_callback )
 
     async def _process_stream_chunk(self, chunk, state, tool_chest, session_manager,
-                                    messages, callback_opts):
+                                    messages, event_opts):
         """
         Process a single chunk from the OpenAI stream.
         Delegates to specific handlers based on content type.
@@ -387,7 +387,7 @@ class GPTAgentRuntime(BaseAgentRuntime):
 
         if len(chunk.choices) == 0:
             # This is likely usage information at the end of the stream
-            await self._handle_usage_info(chunk, state, callback_opts)
+            await self._handle_usage_info(chunk, state, event_opts)
             return
 
         # Process the first choice
@@ -401,13 +401,13 @@ class GPTAgentRuntime(BaseAgentRuntime):
 
         # Process different types of delta content
         if first_choice.delta.tool_calls is not None:
-            await self._handle_tool_call_delta(first_choice.delta.tool_calls[0], state, callback_opts)
+            await self._handle_tool_call_delta(first_choice.delta.tool_calls[0], state, event_opts)
         elif first_choice.delta.content is not None:
-            await self._handle_content_delta(first_choice.delta.content, state, callback_opts)
+            await self._handle_content_delta(first_choice.delta.content, state, event_opts)
         elif first_choice.delta.model_extra and first_choice.delta.model_extra.get('audio', None) is not None:
-            await self._handle_audio_delta(first_choice.delta.model_extra['audio'], state, callback_opts)
+            await self._handle_audio_delta(first_choice.delta.model_extra['audio'], state, event_opts)
 
-    async def _handle_usage_info(self, chunk, state, callback_opts):
+    async def _handle_usage_info(self, chunk, state, event_opts):
         """
         Handle usage information chunks that come at the end of the stream.
         """
@@ -415,7 +415,7 @@ class GPTAgentRuntime(BaseAgentRuntime):
             state['input_tokens'] = chunk.usage.prompt_tokens
             state['output_tokens'] = chunk.usage.completion_tokens
 
-    async def _handle_tool_call_delta(self, tool_call, state, callback_opts):
+    async def _handle_tool_call_delta(self, tool_call, state, event_opts):
         """
         Handle tool call delta events.
         """
@@ -436,17 +436,17 @@ class GPTAgentRuntime(BaseAgentRuntime):
         # Mark that we've seen tool calls
         state["tool_calls_processed"] = True
 
-    async def _handle_content_delta(self, content, state, callback_opts):
+    async def _handle_content_delta(self, content, state, event_opts):
         """
         Handle text content delta events.
         """
         state["collected_messages"].append(content)
         try:
-            await self._raise_text_delta(content, **callback_opts)
+            await self._raise_text_delta(content, **event_opts)
         except Exception as e:
             self.logger.error(f"Error raising text_delta event: {e}")
 
-    async def _handle_audio_delta(self, audio_delta, state, callback_opts):
+    async def _handle_audio_delta(self, audio_delta, state, event_opts):
         """
         Handle audio content delta events.
         """
@@ -456,7 +456,7 @@ class GPTAgentRuntime(BaseAgentRuntime):
         transcript = audio_delta.get('transcript', None)
         if transcript is not None:
             state["collected_messages"].append(transcript)
-            await self._raise_text_delta(transcript, **callback_opts)
+            await self._raise_text_delta(transcript, **event_opts)
 
         b64_audio = audio_delta.get('data', None)
         if b64_audio is not None:
@@ -464,10 +464,10 @@ class GPTAgentRuntime(BaseAgentRuntime):
                 content_type="audio/L16",
                 id=state["current_audio_id"],
                 content=b64_audio,
-                **callback_opts
+                **event_opts
             ))
 
-    async def _process_tool_calls(self, state, tool_chest, session_manager, messages, callback_opts, tool_context):
+    async def _process_tool_calls(self, state, tool_chest, session_manager, messages, event_opts, tool_context):
         """
         Process tool calls after stream completion.
         """
@@ -478,7 +478,7 @@ class GPTAgentRuntime(BaseAgentRuntime):
         self.logger.debug(f"Processing {len(tool_calls)} tool call(s)")
 
         # Start tool call event
-        await self._raise_tool_call_start(tool_calls, vendor="open_ai", **callback_opts)
+        await self._raise_tool_call_start(tool_calls, vendor="open_ai", **event_opts)
 
         try:
             # Execute tool calls
@@ -486,13 +486,13 @@ class GPTAgentRuntime(BaseAgentRuntime):
 
             if result_messages:
                 # End tool call event with results
-                await self._raise_tool_call_end(tool_calls, result_messages[1:], vendor="open_ai", **callback_opts)
+                await self._raise_tool_call_end(tool_calls, result_messages[1:], vendor="open_ai", **event_opts)
                 messages.extend(result_messages)
-                await self._raise_history_event(messages, **callback_opts)
+                await self._raise_history_event(messages, **event_opts)
         except Exception as e:
             self.logger.error(f"Failed calling tool sets: {e}")
-            await self._raise_tool_call_end(tool_calls, [], vendor="open_ai", **callback_opts)
-            await self._raise_system_event(f"An error occurred while processing tool calls: {e}", **callback_opts)
+            await self._raise_tool_call_end(tool_calls, [], vendor="open_ai", **event_opts)
+            await self._raise_system_event(f"An error occurred while processing tool calls: {e}", **event_opts)
 
     async def __tool_calls_to_messages(self, tool_calls, tool_chest, tool_context):
         return await tool_chest.call_tools(tool_calls, tool_context, format_type="openai")

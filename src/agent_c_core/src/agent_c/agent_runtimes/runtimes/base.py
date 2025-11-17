@@ -73,13 +73,13 @@ class BaseAgentRuntime(AbstractAgentRuntime):
         """
         Raise a system event to the event stream.
         """
-        await context.runtime_callback(SystemMessageEvent(role="system", content=content, format="markdown", severity=severity, **context.callback_opts))
+        await context.runtime_callback(SystemMessageEvent(role="system", content=content, format="markdown", severity=severity, **context.event_opts))
 
     async def _raise_history_delta(self, context: AbstractInteractionContext, messages: List[dict[str, Any]]):
         """
         Raise a system event to the event stream.
         """
-        await context.runtime_callback(HistoryDeltaEvent(messages=messages, vendor=self.vendor, **context.callback_opts ))
+        await context.runtime_callback(HistoryDeltaEvent(messages=messages, vendor=self.vendor, **context.event_opts ))
 
     @staticmethod
     async def _raise_completion_start(context: AbstractInteractionContext, comp_options: Dict[str, Any]):
@@ -88,7 +88,7 @@ class BaseAgentRuntime(AbstractAgentRuntime):
         """
         completion_options: Dict[str, Any] = copy.deepcopy(comp_options)
         completion_options.pop("messages", None)
-        await context.runtime_callback(CompletionEvent(running=True, completion_options=completion_options, **context.callback_opts))
+        await context.runtime_callback(CompletionEvent(running=True, completion_options=completion_options, **context.event_opts))
 
     @staticmethod
     async def _raise_completion_end(context: AbstractInteractionContext, comp_options: Dict[str, Any], stop_reason: str = None, input_tokens: str = None, output_tokens: str = None):
@@ -98,15 +98,15 @@ class BaseAgentRuntime(AbstractAgentRuntime):
         completion_options: Dict[str, Any] = copy.deepcopy(comp_options)
         completion_options.pop("messages", None)
         await context.runtime_callback(CompletionEvent(running=False, completion_options=completion_options, stop_reason=stop_reason,
-                                                         input_tokens=input_tokens, output_tokens=output_tokens, **context.callback_opts))
+                                                         input_tokens=input_tokens, output_tokens=output_tokens, **context.event_opts))
 
     @staticmethod
     async def _raise_tool_call_start(context: AbstractInteractionContext, tool_calls: List[dict[str, Any]], vendor: str = None):
-        await context.runtime_callback(ToolCallEvent(active=True, tool_calls=tool_calls, vendor=vendor, **context.callback_opts))
+        await context.runtime_callback(ToolCallEvent(active=True, tool_calls=tool_calls, vendor=vendor, **context.event_opts))
 
     @staticmethod
     async def _raise_system_prompt(context: AbstractInteractionContext, prompt: str):
-        await context.runtime_callback(SystemPromptEvent(content=prompt, **context.callback_opts))
+        await context.runtime_callback(SystemPromptEvent(content=prompt, **context.event_opts))
 
     @staticmethod
     async def _raise_user_message_event(context: AbstractInteractionContext, event):
@@ -114,27 +114,27 @@ class BaseAgentRuntime(AbstractAgentRuntime):
 
     @staticmethod
     async def _raise_tool_call_delta(context: AbstractInteractionContext, tool_calls):
-        await context.runtime_callback(ToolSelectDeltaEvent(tool_calls=tool_calls, **context.callback_opts))
+        await context.runtime_callback(ToolSelectDeltaEvent(tool_calls=tool_calls, **context.event_opts))
 
     @staticmethod
     async def _raise_tool_call_end(context: AbstractInteractionContext, tool_calls, tool_results, vendor):
-        await context.runtime_callback(ToolCallEvent(active=False, tool_calls=tool_calls, tool_results=tool_results, vendor=vendor, **context.callback_opts))
+        await context.runtime_callback(ToolCallEvent(active=False, tool_calls=tool_calls, tool_results=tool_results, vendor=vendor, **context.event_opts))
 
     @staticmethod
     async def _raise_interaction_start(context: AbstractInteractionContext):
-        await context.runtime_callback(InteractionEvent(started=True, id=context.interaction_id, **context.callback_opts))
+        await context.runtime_callback(InteractionEvent(started=True, id=context.interaction_id, **context.event_opts))
 
     @staticmethod
     async def _raise_interaction_end(context: AbstractInteractionContext):
-        await context.runtime_callback(InteractionEvent(started=False, id=context.interaction_id, **context.callback_opts))
+        await context.runtime_callback(InteractionEvent(started=False, id=context.interaction_id, **context.event_opts))
 
     @staticmethod
     async def _raise_text_delta(context: AbstractInteractionContext, content: str):
-        await context.runtime_callback(TextDeltaEvent(content=content, **context.callback_opts))
+        await context.runtime_callback(TextDeltaEvent(content=content, **context.event_opts))
 
     @staticmethod
     async def _raise_thought_delta(context: AbstractInteractionContext, content: str):
-        await context.runtime_callback(ThoughtDeltaEvent(content=content, **context.callback_opts))
+        await context.runtime_callback(ThoughtDeltaEvent(content=content, **context.event_opts))
 
     async def _raise_history_event(self, context: AbstractInteractionContext, messages: List[dict[str, Any]], **data):
         #await self._raise_event(context,HistoryEvent(messages=messages, vendor=self.vendor,  **data ), streaming_callback=streaming_callback)

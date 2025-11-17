@@ -55,7 +55,7 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
     _tool_collection: Optional[ToolCollection] = None
     _prompt_builder: Optional[PromptBuilder] = None
     _prompt_vars: Optional[Dict[str, Any]] = None
-    _callback_opts: Optional[Dict[str, Any]] = None
+    _event_opts: Optional[Dict[str, Any]] = None
     _has_proxy: Optional[HasProxy] = None
     _has_tool_proxy: Optional[HasProxy] = None
 
@@ -134,14 +134,14 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
         return self.chat_session.agent_config
 
     @property
-    def callback_opts(self) -> Dict[str, Any]:
-        if self._callback_opts is  None:
-            self._callback_opts = {'session_id': self.chat_session.session_id, 'role': self.runtime_role,
+    def event_opts(self) -> Dict[str, Any]:
+        if self._event_opts is  None:
+            self._event_opts = {'session_id': self.chat_session.session_id, 'role': self.runtime_role,
                                     'user_session_id': self.chat_session.user_session_id,
                                     'parent_session_id': self.chat_session.user_session_id
                                    }
 
-        return self._callback_opts
+        return self._event_opts
 
     @property
     def prompt_builder(self) -> PromptBuilder:
@@ -244,7 +244,7 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
                                               sent_by_class=sent_by_class or self.name,
                                               sent_by_function=sent_by_function,
                                               foreign_content=foreign_content,
-                                              **self.callback_opts)
+                                              **self.event_opts)
 
         await self.streaming_callback(render_media_event)
 
