@@ -27,3 +27,16 @@ class WorkspaceDefinition(BaseModel):
             self.description = f"{self.type} workspace mapped to {self.path_or_bucket}"
 
         return self
+
+    def __format__(self, format_spec):
+        if format_spec == "md":
+            return self._to_md()
+
+        return f"{self.name}: {self.description}"
+
+    def _to_md(self) -> str:
+        md = f"`{self.name}` ({self.type})\n"
+        if self.description:
+            md += f"{self.description}\n"
+        md += f"Mapped to: {self.path_or_bucket}\n"
+        return md

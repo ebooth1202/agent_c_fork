@@ -257,12 +257,14 @@ class S3StorageWorkspace(BaseWorkspace):
                 logging.error(e)
                 raise e
 
-    async def read_internal(self, path: str) -> str:
+    async def read_internal(self, path: str, encoding: Optional[str] = "utf-8", cache: bool = False) -> Optional[str]:
         """
         Read text from a path within the S3 bucket and return the raw content.
 
         Args:
             path (str): The path from which to read text.
+            encoding (Optional[str]): The encoding to use when decoding bytes to string.
+            cache (bool): Whether to cache the file content.
 
         Returns:
             str: The content of the file as a string.
@@ -271,8 +273,16 @@ class S3StorageWorkspace(BaseWorkspace):
             FileNotFoundError: If the file does not exist.
             Exception: For other S3 errors.
         """
+        content = await super().read_internal(path, cache=cache)
+        if content is not None:
+            return content
+
         content = await self.read_bytes_internal(path)
-        return content.decode('utf-8')
+        content = content.decode(encoding)
+        if cache:
+            self._file_cache[path] = content
+
+        return content
         
     async def read(self, path: str, encoding: Optional[str] = "utf-8") -> str:
         """
@@ -285,7 +295,7 @@ class S3StorageWorkspace(BaseWorkspace):
             str: The content of the file as a string or a JSON error response.
         """
         try:
-            contents = await self.read_internal(path)
+            contents = await self.read_internal(path, encoding)
             if hasattr(self, 'max_token_size') and self.max_token_size > 0:
                 from agent_c.agent_runtimes.util.token_counter import TokenCounter
                 file_tokens = TokenCounter.count(contents)
@@ -311,6 +321,7 @@ class S3StorageWorkspace(BaseWorkspace):
         Returns:
             str: The file path where the data was written.
         """
+        await super().write(path, mode, data)
         return await self.write_bytes(path, mode, data.encode('utf-8'))
 
     async def tree(self, relative_path: str) -> str:
@@ -352,6 +363,7 @@ class S3StorageWorkspace(BaseWorkspace):
         Returns:
             str: The destination path where the file was copied.
         """
+        await super().cp(src_path, dest_path)
         source_full_path = self._get_full_path(src_path)
         destination_full_path = self._get_full_path(dest_path)
 
@@ -381,6 +393,7 @@ class S3StorageWorkspace(BaseWorkspace):
             str: The destination path where the file was moved.
         """
         await self.cp(src_path, dest_path)
+        await super().mv(src_path, dest_path)
         await self._delete_file(src_path)
         return dest_path
 

@@ -233,7 +233,11 @@ class LocalStorageWorkspace(BaseWorkspace):
         except Exception as e:
             return self._error_response(str(e))
 
-    async def read_internal(self, file_path: str, encoding: Optional[str] = "utf-8") -> str:
+    async def read_internal(self, file_path: str, encoding: Optional[str] = "utf-8", cache: bool = False) -> str:
+        content = await super().read_internal(file_path, cache=cache)
+        if content is not None:
+            return content
+
         valid, error_msg, full_path = self._validate_path(file_path)
         if not valid:
             raise ValueError(error_msg)
@@ -244,7 +248,11 @@ class LocalStorageWorkspace(BaseWorkspace):
 
             if full_path.is_file():
                 with open(full_path, 'r', encoding=encoding, errors='replace') as file:
-                    return file.read()
+                    content =  file.read()
+
+                if cache:
+                    self._file_cache[file_path] = content
+                return content
             else:
                 return self._error_response(f'The path {file_path} is not a file.')
         except Exception as e:
@@ -304,6 +312,7 @@ class LocalStorageWorkspace(BaseWorkspace):
         return full_path.is_dir()
 
     async def write(self, file_path: str, mode: str, data: str) -> str:
+        await super().write(file_path, mode, data)
         read_only_error = self._check_read_only()
         if read_only_error:
             return read_only_error
@@ -343,6 +352,7 @@ class LocalStorageWorkspace(BaseWorkspace):
         read_only_error = self._check_read_only()
         if read_only_error:
             return read_only_error
+        await super().cp(src_path, dest_path)
         return await self._transfer_impl(src_path, dest_path, is_move=False)
 
     async def mv(self, src_path: str, dest_path: str) -> str:
@@ -350,6 +360,7 @@ class LocalStorageWorkspace(BaseWorkspace):
         read_only_error = self._check_read_only()
         if read_only_error:
             return read_only_error
+        await super().mv(src_path, dest_path)
         return await self._transfer_impl(src_path, dest_path, is_move=True)
 
     async def _transfer_impl(self, src_path: str, dest_path: str, is_move: bool) -> str:

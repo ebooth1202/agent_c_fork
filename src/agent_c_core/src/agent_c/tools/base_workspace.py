@@ -49,6 +49,7 @@ class BaseWorkspace:
         self._metadata_lock: asyncio.Lock = asyncio.Lock()
         self.logger = LoggingManager(__name__).get_logger()
         self.valid = True
+        self._file_cache: Dict[str, str] = {}
 
 
     def __str__(self) -> str:
@@ -60,6 +61,19 @@ class BaseWorkspace:
         """
         return f"- workspace_name: `{self.name}`, rw_status: ({self.write_status}), workspace_type: \"{self.type_name}\", description: {self.description}"
 
+    def __format__(self, format_spec):
+        if format_spec == "md":
+            return self._to_md()
+
+        return f"{self.name}: {self.description}"
+
+    def _to_md(self) -> str:
+        md = f"`{self.name}` ({self.entry.type})\n"
+        if self.description:
+            md += f"{self.description}\n"
+        md += f"Mapped to: {self.entry.path_or_bucket}\n"
+        md += f"Read/Write Status: {self.write_status}\n"
+        return md
 
     async def path_exists(self, file_path: str) -> bool:
         """
@@ -154,7 +168,7 @@ class BaseWorkspace:
         """
         raise NotImplementedError
 
-    async def read_internal(self, file_path: str, encoding: Optional[str] = "utf-8") -> str:
+    async def read_internal(self, file_path: str, encoding: Optional[str] = "utf-8", cache: bool = False) -> Optional[str]:
         """
         Abstract method to read text from a path within the workspace.
         Used internally for reading files, raises exceptions instead of returning error json.
@@ -165,7 +179,26 @@ class BaseWorkspace:
         Raises:
             NotImplementedError: This method should be implemented by subclasses.
         """
-        raise NotImplementedError
+        if file_path in self._file_cache:
+            return self._file_cache[file_path]
+
+        return None
+
+    def remove_from_cache(self, path: str):
+        """
+        Remove a file from the internal cache.
+
+        Args:
+            path (str): The path of the file to remove from the cache.
+        """
+        if path in self._file_cache:
+            del self._file_cache[path]
+
+    def clear_file_cache(self):
+        """
+        Clear the entire file cache.
+        """
+        self._file_cache.clear()
 
     async def write(self, path: str, mode: str, data: str) -> str:
         """
@@ -179,7 +212,10 @@ class BaseWorkspace:
         Raises:
             NotImplementedError: This method should be implemented by subclasses.
         """
-        raise NotImplementedError
+        if path in self._file_cache:
+            self._file_cache[path] = data
+
+        return None
 
     async def cp(self, src_path: str, dest_path: str) -> str:
         """
@@ -192,7 +228,10 @@ class BaseWorkspace:
         Raises:
             NotImplementedError: This method should be implemented by subclasses.
         """
-        raise NotImplementedError
+        if src_path in self._file_cache:
+            self._file_cache[dest_path] = self._file_cache[src_path]
+
+        return None
 
     async def mv(self, src_path: str, dest_path: str) -> str:
         """
@@ -205,7 +244,10 @@ class BaseWorkspace:
         Raises:
             NotImplementedError: This method should be implemented by subclasses.
         """
-        raise NotImplementedError
+        if src_path in self._file_cache:
+            self._file_cache[dest_path] = self._file_cache.pop(src_path)
+
+        return None
 
     async def is_directory(self, path: str) -> bool:
         """

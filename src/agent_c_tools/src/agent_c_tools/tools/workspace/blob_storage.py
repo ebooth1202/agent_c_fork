@@ -214,6 +214,33 @@ class BlobStorageWorkspace(BaseWorkspace):
             self.logger.error("Error reading bytes from %s: %s", file_path, e)
             raise
 
+    async def read_internal(self, path: str, encoding: Optional[str] = "utf-8", cache: bool = False) -> Optional[str]:
+        """
+        Read text from a path within the S3 bucket and return the raw content.
+
+        Args:
+            path (str): The path from which to read text.
+            encoding (Optional[str]): The encoding to use when decoding bytes to string.
+            cache (bool): Whether to cache the file content in memory.
+
+        Returns:
+            str: The content of the file as a string.
+
+        Raises:
+            FileNotFoundError: If the file does not exist.
+            Exception: For other S3 errors.
+        """
+        content = await super().read_internal(path, cache=cache)
+        if content is not None:
+            return content
+
+        content = await self.read_bytes_internal(path)
+        content = content.decode('utf-8')
+        if cache:
+            self._file_cache[path] = content
+
+        return content
+
     async def read_bytes_base64(self, file_path: str) -> str:
         """
         Read bytes and encode them as base64 from a path within the workspace.
@@ -377,6 +404,7 @@ class BlobStorageWorkspace(BaseWorkspace):
         """
         if self.read_only:
             raise ValueError("Cannot copy files in a read-only workspace")
+        await super().cp(src_path, dest_path)
 
         # Check if source exists
         if not await self.path_exists(src_path):
@@ -413,9 +441,10 @@ class BlobStorageWorkspace(BaseWorkspace):
         if self.read_only:
             raise ValueError("Cannot move files in a read-only workspace")
 
+
         # Copy the file first
         await self.cp(src_path, dest_path)
-
+        await super().mv(src_path, dest_path)
         # Then delete the source
         src_blob_client = await self._get_blob_client(src_path)
         await src_blob_client.delete_blob()
