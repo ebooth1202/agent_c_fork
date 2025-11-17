@@ -8,6 +8,7 @@ from enum import Enum, auto
 from typing import Any, List, Union, Dict, TYPE_CHECKING, Optional
 
 from anthropic import AsyncAnthropic, APITimeoutError, Anthropic, RateLimitError, AsyncAnthropicBedrock
+
 from agent_c.agent_runtimes.runtimes.base import BaseAgentRuntime
 from agent_c.agent_runtimes.models.runtime_events.chat import AnthropicUserMessageEvent
 from agent_c.interfaces.callable_tool import AbstractCallableTool
@@ -15,6 +16,7 @@ from agent_c.util.logging_utils import LoggingManager
 from agent_c.agent_runtimes.util.token_counter import TokenCounter
 from agent_c.interfaces.env_provider import AbstractEnvProvider
 from agent_c.util.os_env_provider import ensure_env_provider
+from anthropic.types import MessageParam
 
 if TYPE_CHECKING:
     from agent_c.agent_runtimes.models.interaction_context import InteractionContext, InteractionInputs
@@ -50,18 +52,11 @@ class ClaudeAgentRuntime(BaseAgentRuntime):
 
         def count_tokens(self, text: str) -> int:
             try:
-                response = self.anthropic.messages.count_tokens(
-                    model="claude-sonnet-4-20250514",
-                    system="",
-                    messages=[{
-                        "role": "user",
-                        "content": text
-                    }],
-                )
+                param = MessageParam(role="user", content=text)
+                response = self.anthropic.messages.count_tokens(model="claude-sonnet-4.5", messages=[param])
                 return response.input_tokens
             except Exception as e:
                 LoggingManager(__name__).get_logger().exception(f"Failed to count tokens {e}", exc_info=True)
-
             return 0
 
 
@@ -133,7 +128,6 @@ class ClaudeAgentRuntime(BaseAgentRuntime):
 
         temperature: float = 1
         max_tokens: int = self.CLAUDE_MAX_TOKENS
-        functions: List[Dict[str, Any]] = context.tool_collection.tool_schemas("claude")
         completion_opts: Dict[str, Any] = {"model": model_name.removeprefix("bedrock_"),
                                            "messages": context.chat_session.messages,
                                            "max_tokens": max_tokens,
@@ -163,12 +157,8 @@ class ClaudeAgentRuntime(BaseAgentRuntime):
             completion_opts['thinking'] = {"budget_tokens": budget_tokens, "type": "enabled"}
             completion_opts['temperature'] = 1
 
-
-        if len(functions):
-            completion_opts['tools'] = functions
-
         completion_opts['max_tokens'] = max_tokens
-        completion_opts["metadata"] = {'user_id': context.user.user_id}
+        completion_opts["metadata"] = {'user_id': context.chat_user.user_id}
 
         return completion_opts
 
@@ -181,13 +171,16 @@ class ClaudeAgentRuntime(BaseAgentRuntime):
     async def chat(self, context: 'InteractionContext') -> List[dict[str, Any]]:
         """Main method for interacting with Claude API. Split into smaller helper methods for clarity."""
         completion_opts = await self.__build_completion_opts(context)
-    
+
         await self._raise_interaction_start(context)
-        await self._raise_system_prompt(context, completion_opts["system"])
 
         delay = 3  # Initial delay between retries
         async with (self.semaphore):
             while delay <= self.max_delay:
+                completion_opts['system'] = await context.render_system_prompt()
+                completion_opts['tools']  = context.tool_collection.tool_schemas("claude")
+                await self._raise_completion_start(context, completion_opts)
+                await self._raise_system_prompt(context, completion_opts["system"])
                 # Check for cancellation before starting new completion
                 if context.client_wants_cancel.is_set():
                     self.logger.info(f"Client requested cancellation before completion start for interaction {context.interaction_id}")
@@ -249,24 +242,21 @@ class ClaudeAgentRuntime(BaseAgentRuntime):
         await self._exponential_backoff(delay)
         return delay * 2  # Return the new delay for the next attempt
 
-    async def _raise_user_message(self, message, **opts):
-        streaming_callback = opts.pop('streaming_callback', None)
+    async def _raise_user_message(self, context: 'InteractionContext',  message):
         if message == 'preview_system_prompt':
             return
         try:
-            event = AnthropicUserMessageEvent(message=message, **opts)
+            event = AnthropicUserMessageEvent(message=message, **context.event_opts)
         except Exception as e:
             self.logger.exception(f"Error creating AnthropicUserMessageEvent: {e}", exc_info=True)
             return
 
-        await self._raise_user_message_event(event, streaming_callback=streaming_callback)
+        await self._raise_user_message_event(context, event)
 
 
 
     async def _handle_claude_stream(self, context: 'InteractionContext', completion_opts: Dict[str, Any]  ) -> Dict[str, Any]:
         """Handle the Claude API streaming response."""
-        await self._raise_completion_start(completion_opts, context)
-
         # Initialize state trackers
         state = self._init_stream_state()
         state['interaction_id'] = context.interaction_id
@@ -453,14 +443,12 @@ class ClaudeAgentRuntime(BaseAgentRuntime):
         """Process the thought buffer, handling escape sequences."""
         processed = self.process_escapes(state['think_escape_buffer'])
         state['think_escape_buffer'] = ""  # Clear the buffer after processing
-        complete: bool = False
 
         # Check if we've hit the end of the JSON
         if processed.endswith('"}'):
             state['think_tool_state'] = ThinkToolState.INACTIVE
             # Remove closing quote and brace
             processed = processed[:-2]
-            complete = True
 
         await self._raise_thought_delta(processed, context)
 
@@ -544,7 +532,7 @@ class ClaudeAgentRuntime(BaseAgentRuntime):
                 await self._raise_tool_call_end(context, [matching_request], [result], vendor="claude")
             else:
                 self.logger.warning(f"Could not find matching server tool call for result with tool_use_id: {tool_use_id}")
-                await self._raise_tool_call_end(context, [], [result])
+                await self._raise_tool_call_end(context, [], [result], self.vendor)
 
         else:
             self.logger.warning(f"content_block_start Unknown content type: {state['current_block_type']}")
@@ -571,7 +559,7 @@ class ClaudeAgentRuntime(BaseAgentRuntime):
         state['tool_json_buffers'].append("")
         # Mark cache as dirty and update
         state['tool_calls_cache_dirty'] = True
-        await self._raise_tool_call_delta(self._get_all_tool_calls(state), context)
+        await self._raise_tool_call_delta(context, self._get_all_tool_calls(state))
 
 
     async def _handle_thinking_block(self, event, state, context):
@@ -714,7 +702,7 @@ class ClaudeAgentRuntime(BaseAgentRuntime):
             await self._raise_tool_call_end(context, state['collected_tool_calls'],
                                             msg['content'], vendor="claude",)
 
-    async def _cleanup_unfulfilled_tool_calls(self, state, context: 'InteractionContext', callback_opts):
+    async def _cleanup_unfulfilled_tool_calls(self, state, context: 'InteractionContext'):
         """Clean up unfulfilled tool calls from message history when cancelled."""
         # If we have model outputs with tool calls, we need to remove the tool call blocks
         # but keep any text content that was generated before the tool calls
@@ -732,7 +720,7 @@ class ClaudeAgentRuntime(BaseAgentRuntime):
             if cleaned_outputs:
                 msg = {'role': 'assistant', 'content': cleaned_outputs}
                 context.chat_session.messages.append(msg)
-                await self._raise_history_delta([msg], context)
+                await self._raise_history_delta(context, [msg])
 
 
     async def _generate_multi_modal_user_message(self, inputs: 'InteractionInputs') -> Union[List[dict[str, Any]], None]:
@@ -766,7 +754,7 @@ class ClaudeAgentRuntime(BaseAgentRuntime):
             self.logger.info(f"Processing {len(inputs.files)} file inputs in Claude _generate_multi_modal_user_message")
 
             for idx, file in enumerate(inputs.files):
-                extracted_text = None
+                extracted_text: Optional[str] = None
                 if self.allow_betas:
                     try:
                         file_upload = await self.client.beta.files.upload(file=(file.file_name, base64.b64decode(file.content), file.content_type))
@@ -779,9 +767,8 @@ class ClaudeAgentRuntime(BaseAgentRuntime):
                     contents.append({"type": "document", "source": pdf_source,"cache_control": {"type": "ephemeral"}})
                 else:
                     # Check if get_text_content method exists and call it
-                    if hasattr(file, 'get_text_content') and callable(file.get_text_content):
-                        extracted_text = file.get_text_content()
-                        self.logger.info(
+                    extracted_text = file.get_text_content()
+                    self.logger.info(
                             f"Claude: File {idx} ({file.file_name}): get_text_content() returned {len(extracted_text) if extracted_text else 0} chars")
 
                     if extracted_text:
