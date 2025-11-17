@@ -1,0 +1,10 @@
+# CGL Extraction Phase Outputs
+
+This directory contains specialist extraction findings:
+- ui_findings.md (Utah UI Specialist)
+- code_behind_findings.md (Cody Code-Behind Specialist)
+- data_access_findings.md (Dana Data Access Specialist)
+- config_findings.md (Connie Config Specialist)
+- cross_module_findings.md (Iris Interaction Specialist)
+- validation_findings.md (Victor Validator Specialist)
+- alerts_findings.md (Mary Alert Specialist - consolidated from clones)

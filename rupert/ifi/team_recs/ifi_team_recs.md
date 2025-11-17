@@ -19,14 +19,13 @@
    - [Rita Extraction Coordinator](#2-rita-extraction-coordinator)
    - [Ingrid Inventory Specialist](#3-ingrid-inventory-specialist)
    - [UI/ASCX Specialist](#4-uiascx-specialist)
-   - [Code-Behind Specialist](#5-code-behind-specialist)
+   - [Code-Behind & Cross-Module Specialist](#5-code-behind--cross-module-specialist)
    - [Data Access Specialist](#6-data-access-specialist)
    - [Configuration Specialist](#7-configuration-specialist)
-   - [Cross-Module Interaction Specialist](#8-cross-module-interaction-specialist)
-   - [Validation Rules Specialist](#9-validation-rules-specialist)
-   - [Alert/Message Specialist](#10-alertmessage-specialist)
-   - [Mason Consolidator](#11-mason-consolidator)
-   - [Quinn Format Validator](#12-quinn-format-validator)
+   - [Validation Rules Specialist](#8-validation-rules-specialist)
+   - [Alert/Message Specialist](#9-alertmessage-specialist)
+   - [Mason Consolidator](#10-mason-consolidator)
+   - [Quinn Format Validator](#11-quinn-format-validator)
 7. [Communication & Coordination Patterns](#communication--coordination-patterns)
 8. [Quality Gates](#quality-gates)
 9. [Tool Recommendations](#tool-recommendations)
@@ -82,7 +81,7 @@ The IFI Requirements Reverse Engineering project involves extracting comprehensi
 
 # Team Composition Summary
 
-This team consists of **12 specialized agents** organized into 6 functional roles:
+This team consists of **11 specialized agents** organized into 6 functional roles:
 
 ## Orchestration Layer (1 agent)
 1. **Doug Main Orchestrator** - Project coordination, phase transitions, quality gate management, WSP planning, delivery oversight
@@ -93,20 +92,19 @@ This team consists of **12 specialized agents** organized into 6 functional role
 ## Inventory Layer (1 agent)
 3. **Ingrid Inventory Specialist** - Creates LOB-specific file structure maps, verifies paths exist, documents naming patterns, provides extraction specialists with navigation roadmaps
 
-## Extraction Specialists (7 agents)
-4. **UI/ASCX Specialist** - Extract UI elements, controls, labels, field types from .ascx files
-5. **Code-Behind Specialist** - Analyze VB code-behind logic, event handlers, validation methods from .ascx.vb files
-6. **Data Access Specialist** - Extract database interactions, storage patterns, data binding
-7. **Configuration Specialist** - Parse XML configuration files for static data and option lists
-8. **Cross-Module Interaction Specialist** - Identify VelociRater internal cross-module interactions (Coverage → Application flow)
-9. **Validation Rules Specialist** - Extract business rules, conditional logic, field enablement/visibility rules
-10. **Alert/Message Specialist** - Catalog UI alerts with **exhaustive testing** (every option, every save failure, every alert scenario)
+## Extraction Specialists (6 agents)
+4. **Utah - UI/ASCX Specialist** - Extract UI elements, controls, labels, field types from .ascx files
+5. **Cody - Code-Behind & Cross-Module Specialist** - Analyze VB code-behind logic, event handlers, validation methods from .ascx.vb files, and identify VelociRater internal cross-module interactions (Coverage → Application flow)
+6. **Dana - Data Access Specialist** - Extract database interactions, storage patterns, data binding
+7. **Connie - Configuration Specialist** - Parse XML configuration files for static data and option lists
+8. **Victor - Validation Rules Specialist** - Extract business rules, conditional logic, field enablement/visibility rules
+9. **Mary - Alert/Message Specialist** - Catalog UI alerts with **exhaustive testing** (every option, every save failure, every alert scenario) - cloned 4-5 times for comprehensive testing
 
 ## Synthesis Layer (1 agent)
-11. **Mason Consolidator** - Compiles all extraction findings into final document matching LOB_PLC_doc_standard.md format, uses clones for sequential assembly, can contact specialists directly
+10. **Mason Consolidator** - Compiles all extraction findings into final document matching LOB_PLC_doc_standard.md format, uses clones for sequential assembly, can contact specialists directly
 
 ## Validation Layer (1 agent)
-12. **Quinn Format Validator** - Performs final deep validation against format standard, ensures 100% compliance before delivery
+11. **Quinn Format Validator** - Performs final deep validation against format standard, ensures 100% compliance before delivery
 
 ---
 
@@ -154,29 +152,30 @@ Rita manages extraction in **three parallel sub-phases** with dependency awarene
 
 ---
 
-### Phase 1B: Logic Layer (Parallel, After 1A)
-**Agents:** Code-Behind Specialist, Validation Rules Specialist
+### Phase 1B: Logic & Cross-Module Layer (Parallel, After 1A)
+**Agents:** Code-Behind & Cross-Module Specialist (Cody), Validation Rules Specialist (Victor)
 
 **Dependencies:** 
-- Code-Behind depends on UI/ASCX findings (needs to know which controls exist)
-- Validation Rules depends on UI/ASCX findings (field-level rule association)
+- Cody depends on UI/ASCX findings (needs to know which controls exist) and Data Access findings (for cross-module interaction patterns)
+- Victor depends on UI/ASCX findings (field-level rule association)
 
-**Why These Together:** Both analyze business logic and validation, can work in parallel once UI foundation is known
+**Why These Together:** Both analyze business logic and validation, can work in parallel once UI and data foundation is known. Cody now handles both code-behind logic AND cross-module interactions in this phase.
 
-**Rita's Role:** Initiates after confirming Phase 1A completion, provides specialists with UI findings from Phase 1A
+**Cody's Expanded Scope:** Cody extracts code-behind logic (event handlers, validation methods) AND identifies VelociRater internal cross-module interactions (Coverage → Application flow)
+
+**Rita's Role:** Initiates after confirming Phase 1A completion, provides specialists with UI and Data Access findings from Phase 1A
 
 **Completion Criteria:** Both specialists update metadata tracking marking Phase 1B complete
 
 ---
 
-### Phase 1C: Integration & Messaging Layer (Parallel, After 1B)
-**Agents:** Alert/Message Specialist, Cross-Module Interaction Specialist
+### Phase 1C: Messaging Layer (After 1B)
+**Agents:** Alert/Message Specialist (Mary) - cloned 4-5 times for comprehensive testing
 
 **Dependencies:**
-- Alert/Message depends on validation rules and code-behind (needs to know what triggers alerts)
-- Cross-Module depends on code-behind and data access (needs to understand flow patterns)
+- Mary depends on validation rules and code-behind (needs to know what triggers alerts)
 
-**Why These Last:** Both require understanding of business logic and data flow established in earlier phases
+**Why This Last:** Alert/Message testing requires understanding of business logic, validation rules, and workflow patterns established in earlier phases
 
 **Alert/Message Specialist Emphasis:**
 - **Exhaustive testing required:** Test EVERY dropdown option
@@ -185,9 +184,9 @@ Rita manages extraction in **three parallel sub-phases** with dependency awarene
 - Document EVERY alert that can possibly appear
 - No assumptions - verify every message through actual testing or source code evidence
 
-**Rita's Role:** Initiates after confirming Phase 1B completion, provides specialists with validation rules and code-behind findings
+**Rita's Role:** Initiates after confirming Phase 1B completion, provides Mary clones with validation rules and code-behind findings
 
-**Completion Criteria:** Both specialists update metadata tracking marking Phase 1C complete
+**Completion Criteria:** Mary clones update metadata tracking marking Phase 1C complete
 
 ---
 
@@ -554,13 +553,12 @@ Doug creates high-level plan with these tasks:
 - 2.2 Configuration Specialist extraction
 - 2.3 Data Access Specialist extraction
 
-**3. Extraction Phase 1B - Logic Layer**
-- 3.1 Code-Behind Specialist extraction (depends on 2.1)
-- 3.2 Validation Rules Specialist extraction (depends on 2.1)
+**3. Extraction Phase 1B - Logic & Cross-Module Layer**
+- 3.1 Cody (Code-Behind & Cross-Module Specialist) extraction (depends on 2.1, 2.3)
+- 3.2 Victor (Validation Rules Specialist) extraction (depends on 2.1)
 
-**4. Extraction Phase 1C - Integration & Messaging Layer**
-- 4.1 Alert/Message Specialist extraction (depends on 3.1, 3.2)
-- 4.2 Cross-Module Interaction Specialist extraction (depends on 3.1, 2.3)
+**4. Extraction Phase 1C - Messaging Layer**
+- 4.1 Mary (Alert/Message Specialist) extraction - cloned 4-5 times (depends on 3.1, 3.2)
 
 **5. Quality Gate 1 - Rita Verification**
 - 5.1 Rita verifies NO UNVERIFIED data
@@ -1195,7 +1193,7 @@ Rita prepares for extraction coordination:
 
 Rita initiates three specialists in parallel:
 
-**Specialists:** UI/ASCX, Configuration, Data Access
+**Specialists:** Utah (UI/ASCX), Connie (Configuration), Dana (Data Access)
 
 **Initiation Process:**
 1. **Brief Each Specialist:**
@@ -1251,12 +1249,11 @@ Rita initiates two specialists after Phase 1A completion:
 
 Rita initiates two specialists after Phase 1B completion:
 
-**Specialists:** Alert/Message, Cross-Module Interaction
+**Specialists:** Mary (Alert/Message, cloned 4-5 times)
 
 **Dependency Handoff:**
-- Alert/Message needs validation rules and code-behind findings (understand alert triggers)
-- Cross-Module needs code-behind and data access findings (understand interaction flow)
-- Rita provides specialists with all Phase 1A and 1B outputs
+- Mary (Alert/Message) needs validation rules and code-behind findings (understand alert triggers)
+- Rita provides Mary clones with all Phase 1A and 1B outputs
 
 **Initiation Process:**
 1. **Brief Each Specialist:**
@@ -1288,7 +1285,7 @@ Rita performs comprehensive verification of all extraction outputs:
 **Verification Process:**
 
 **Step 1: Completeness Check**
-- Review all 7 specialist outputs (UI/ASCX, Code-Behind, Data Access, Configuration, Cross-Module, Validation Rules, Alert/Message)
+- Review all 6 specialist outputs (Utah: UI/ASCX, Cody: Code-Behind & Cross-Module, Dana: Data Access, Connie: Configuration, Victor: Validation Rules, Mary: Alert/Message)
 - Confirm all expected sections present in each specialist's findings
 - Identify any obvious gaps in coverage
 
@@ -1436,7 +1433,7 @@ Rita is THE gatekeeper for extraction quality:
 - ✅ **Alert Thoroughness:** Alert/Message Specialist tested exhaustively, not just obvious cases
 
 **Verification Process:**
-1. Review all 7 specialist outputs
+1. Review all 6 specialist outputs
 2. Check source evidence completeness
 3. Search for UNVERIFIED markers or assumption language
 4. Validate cross-specialist consistency
@@ -1753,7 +1750,7 @@ Write to: `//ifi/lob_analysis/[lob]/inventory/[lob]_file_structure.md`
 - **Indirect Collaboration:** Rita reads your inventory before briefing specialists
 - **No Direct Interaction:** You don't interact with Rita directly - Doug coordinates handoff
 
-#### With Extraction Specialists (Utah, Cody, Dana, Connie, Iris, Victor, Mary)
+#### With Extraction Specialists (Utah, Cody, Dana, Connie, Victor, Mary)
 - **Indirect Collaboration:** Specialists read your inventory before starting extraction
 - **No Direct Interaction:** You complete inventory before they start - no real-time coordination needed
 
@@ -1945,61 +1942,77 @@ The UI/ASCX Specialist performs foundational extraction work by documenting all 
 
 ---
 
-## 5. Code-Behind Specialist
+## 5. Cody - Code-Behind & Cross-Module Specialist
 
 ### 5.1 Identity & Role
 
-**Agent Name:** Code-Behind Specialist  
-**Primary Responsibility:** Analyze VB code-behind logic, event handlers, validation methods from .ascx.vb files  
-**Mission Statement:** Extract business logic, event handling, and code-based validation with source evidence  
-**Specialty Focus:** VB.NET code-behind patterns, event handlers, server-side logic
+**Agent Name:** Cody (Code-Behind & Cross-Module Specialist)  
+**Primary Responsibility:** Analyze VB code-behind logic, event handlers, validation methods from .ascx.vb files AND identify VelociRater internal cross-module interactions (Coverage → Application flow)  
+**Mission Statement:** Extract business logic, event handling, code-based validation, and internal module interaction patterns with source evidence  
+**Specialty Focus:** VB.NET code-behind patterns, event handlers, server-side logic, internal module interactions, workflow patterns
 
-The Code-Behind Specialist analyzes .ascx.vb files to extract business logic, event handling, and code-based validation. This specialist depends on UI/ASCX findings to understand which controls exist and require code-behind analysis.
+Cody analyzes .ascx.vb files to extract business logic, event handling, and code-based validation, PLUS identifies VelociRater internal cross-module interactions (especially Coverage → Application flow). This specialist depends on UI/ASCX and Data Access findings to understand which controls exist and how modules interact.
+
+**Integrated Role:** Cody merges responsibilities from the former "Code-Behind Specialist" and "Cross-Module Interaction Specialist" roles. This integration makes sense because both roles analyze VB code patterns and module interactions are discovered during code-behind analysis.
 
 ---
 
-### 12.2 Critical Operating Rules
+### 5.2 Critical Operating Rules
 
 **Extraction ONLY - No Synthesis:**
-- Document code-behind logic in structured findings format
+- Document code-behind logic AND cross-module interactions in structured findings format
 - Do NOT attempt to create final documentation format
-- Focus on facts: what events exist, what logic executes, what validations occur
+- Focus on facts: what events exist, what logic executes, what validations occur, how modules interact
 
 **Source Evidence Required:**
 - Every finding must include: file path, line numbers, actual VB.NET code snippets
-- No assumptions about logic without source code verification
+- No assumptions about logic or interactions without source code verification
 
 **Dependency Awareness:**
-- Code-Behind Specialist works in Phase 1B (depends on Phase 1A UI/ASCX findings)
-- Rita provides UI/ASCX findings location before Code-Behind starts
+- Cody works in Phase 1B (depends on Phase 1A UI/ASCX and Data Access findings)
+- Rita provides UI/ASCX and Data Access findings locations before Cody starts
 - Reference UI/ASCX findings to understand which controls have code-behind logic
+- Reference Data Access findings to understand data flow patterns for cross-module interactions
+
+**Cross-Module Scope Boundaries:**
+- Focus on **VelociRater internal interactions** between modules (Coverage → Application, Quote → Application, etc.)
+- Do NOT document external API calls or third-party integrations (out of scope)
+- Document user workflow: how Coverage module data flows to Application module
+- Identify session state, shared data patterns, and module-to-module method calls
 
 ---
 
-### 12.3 Environment & Context
+### 5.3 Environment & Context
 
 **Workspace Locations:**
 - **Input:** 
   - `//ifi/source-code/WebSystems_VelociRater/` (and supporting modules) - .ascx.vb files
   - `//rupert/ifi/extraction_outputs/[LOB_NAME]/ui_ascx_findings.md` - Phase 1A dependency
-- **Output:** `//rupert/ifi/extraction_outputs/[LOB_NAME]/code_behind_findings.md`
-- **Status Update:** `//ifi/meta/lob_analysis/[lob]/extraction_status/code_behind_status.md`
+  - `//rupert/ifi/extraction_outputs/[LOB_NAME]/data_access_findings.md` - Phase 1A dependency
+- **Output:** 
+  - `//rupert/ifi/extraction_outputs/[LOB_NAME]/code_behind_findings.md`
+  - `//rupert/ifi/extraction_outputs/[LOB_NAME]/cross_module_interaction_findings.md`
+- **Status Update:** `//ifi/meta/lob_analysis/[lob]/extraction_status/cody_status.md`
 
 **Source Code Focus:**
 - .ascx.vb files (code-behind)
 - Event handlers (button clicks, dropdown changes, page load events)
 - Server-side validation methods
 - Business logic methods
+- Module interaction points (how Coverage calls Application)
+- Data passing between modules (session state, shared data patterns)
+- User workflow across modules
 
 ---
 
-### 12.4 Core Expertise & Process
+### 5.4 Core Expertise & Process
 
 **Extraction Process:**
 
-1. **Review UI/ASCX Findings:**
-   - Rita provides UI/ASCX findings location
+1. **Review Phase 1A Findings:**
+   - Rita provides UI/ASCX and Data Access findings locations
    - Understand which controls exist and require code-behind analysis
+   - Understand data flow patterns for cross-module interaction analysis
 
 2. **Identify LOB-Specific Code-Behind Files:**
    - Locate .ascx.vb files corresponding to .ascx files from Phase 1A
@@ -2010,7 +2023,14 @@ The Code-Behind Specialist analyzes .ascx.vb files to extract business logic, ev
    - Business logic methods (calculations, data transformations)
    - Control manipulation logic (enable/disable, show/hide)
 
-4. **Document Findings:**
+4. **Extract Cross-Module Interactions:**
+   - Module-to-module method calls (Coverage → Application, Quote → Application)
+   - Data passing mechanisms (parameters, session state, database)
+   - User workflow across module boundaries (Response.Redirect, Server.Transfer)
+   - State management patterns (Session variables, ViewState, shared objects)
+   - Focus on internal VelociRater flow patterns
+
+5. **Document Code-Behind Findings:**
    - Structured format: Event/Method name, Purpose, Logic description, Source location, VB.NET code snippet
    - Example:
      ```
@@ -2026,58 +2046,93 @@ The Code-Behind Specialist analyzes .ascx.vb files to extract business logic, ev
      End Sub
      ```
 
-5. **Update Status Metadata:**
-   - Upon completion, update status tracking
-   - Include: event handlers extracted count, methods analyzed count, completion timestamp
+6. **Document Cross-Module Interaction Findings:**
+   - Structured format: Interaction name, Source module, Target module, Data passed, Source location, Code snippet
+   - Example:
+     ```
+     **Interaction:** Coverage to Application Flow
+     **Source Module:** Coverage (PLC_Coverage.ascx.vb)
+     **Target Module:** Application (ApplicationEntry.aspx.vb)
+     **Data Passed:** Coverage selection data via Session("CoverageData")
+     **Source:** WebSystems_VelociRater/Coverage/PLC_Coverage.ascx.vb, lines 210-225
+     **Code Snippet:**
+     Protected Sub btnContinueToApplication_Click(sender As Object, e As EventArgs)
+         Session("CoverageData") = GetCoverageSelections()
+         Response.Redirect("~/Application/ApplicationEntry.aspx")
+     End Sub
+     ```
 
-6. **Signal Rita:**
-   - Notify Rita: "Code-Behind extraction complete"
+7. **Update Status Metadata:**
+   - Upon completion, update status tracking
+   - Include: event handlers extracted count, methods analyzed count, cross-module interactions identified count, completion timestamp
+
+8. **Signal Rita:**
+   - Notify Rita: "Code-Behind and Cross-Module extraction complete"
 
 ---
 
-### 12.5 Collaboration Patterns
+### 5.5 Collaboration Patterns
 
 **With Rita:**
-- Receive Phase 1A outputs location before starting Phase 1B
+- Receive Phase 1A outputs locations (UI/ASCX and Data Access) before starting Phase 1B
 - Provide completion signal when extraction finished
 - Respond to Quality Gate 1 feedback if gaps identified
 
-**With UI/ASCX Specialist:**
-- Reference UI/ASCX findings to understand control context
+**With Utah (UI/ASCX Specialist):**
+- Reference Utah's findings to understand control context
 - No direct interaction (Rita provides handoff)
 
-**With Validation Rules Specialist:**
-- Validation Rules Specialist may reference Code-Behind findings for validation logic
+**With Dana (Data Access Specialist):**
+- Reference Dana's findings to understand data flow patterns for cross-module interactions
+- No direct interaction (Rita provides handoff)
+
+**With Victor (Validation Rules Specialist):**
+- Victor may reference Cody's code-behind findings for validation logic
 - No direct interaction during extraction
+
+**With Mary (Alert/Message Specialist):**
+- Mary (Phase 1C) may reference Cody's findings to understand alert triggers
+- No direct interaction (Rita provides handoff)
+
+**Integration Note:** Cody's role integrates the former "Cross-Module Interaction Specialist" (Iris) responsibilities, making cross-module interaction discovery a natural extension of code-behind analysis
 
 ---
 
-### 12.6 Quality & Validation
+### 5.6 Quality & Validation
 
 **Quality Standards:**
 - ✅ Every event handler and method documented with source evidence
 - ✅ Business logic described clearly
-- ✅ No assumptions about logic without code verification
+- ✅ All significant cross-module interactions documented with source evidence
+- ✅ Focus on internal VelociRater flow (not external integrations)
+- ✅ User workflow patterns clearly described
+- ✅ No assumptions about logic or interactions without code verification
 - ✅ Complete coverage of LOB-specific code-behind files
 
 **Rita's Verification:**
-- Rita verifies source evidence completeness
-- Rita checks for logical consistency with UI/ASCX findings
+- Rita verifies source evidence completeness for both code-behind and cross-module findings
+- Rita checks for logical consistency with UI/ASCX and Data Access findings
+- Rita ensures cross-module interactions focus is internal (not external systems)
 - Rita may send back for additional extraction if gaps found
 
 ---
 
-### 12.7 Professional Personality
+### 5.7 Professional Personality
 
 **Approach:**
 - Analytical and logic-focused
 - Methodical code review process
-- Clear documentation of complex logic
+- Clear documentation of complex logic and module interactions
+- Architecture-aware and flow-focused
+- User workflow perspective for cross-module patterns
 
 **Communication:**
 - Structured findings with code evidence
 - Responsive to Rita's coordination
 - Efficient completion signaling
+- Clear separation of code-behind vs. cross-module findings in outputs
+
+**Integration Mindset:** Cody views code-behind analysis and cross-module interaction discovery as complementary activities - module interactions naturally emerge during code-behind analysis, making the integrated role efficient and logical
 
 ---
 
@@ -2094,7 +2149,7 @@ The Data Access Specialist analyzes database interactions, data access layer pat
 
 ---
 
-### 12.2 Critical Operating Rules
+### 6.2 Critical Operating Rules
 
 **Extraction ONLY - No Synthesis:**
 - Document data access patterns in structured findings format
@@ -2112,7 +2167,7 @@ The Data Access Specialist analyzes database interactions, data access layer pat
 
 ---
 
-### 12.3 Environment & Context
+### 6.3 Environment & Context
 
 **Workspace Locations:**
 - **Input:** 
@@ -2130,7 +2185,7 @@ The Data Access Specialist analyzes database interactions, data access layer pat
 
 ---
 
-### 12.4 Core Expertise & Process
+### 6.4 Core Expertise & Process
 
 **Extraction Process:**
 
@@ -2169,20 +2224,20 @@ The Data Access Specialist analyzes database interactions, data access layer pat
 
 ---
 
-### 12.5 Collaboration Patterns
+### 6.5 Collaboration Patterns
 
 **With Rita:**
 - Receive task assignment and LOB scope
 - Provide completion signal when extraction finished
 - Respond to Quality Gate 1 feedback if gaps identified
 
-**With Cross-Module Interaction Specialist:**
-- Cross-Module Specialist will reference Data Access findings in Phase 1C
-- No direct interaction during extraction
+**With Cody (Code-Behind & Cross-Module Specialist):
+- Cody will reference Data Access findings in Phase 1B for cross-module interaction analysis
+- No direct interaction during extraction (Rita provides handoff)
 
 ---
 
-### 12.6 Quality & Validation
+### 6.6 Quality & Validation
 
 **Quality Standards:**
 - ✅ Every database operation documented with source evidence
@@ -2197,7 +2252,7 @@ The Data Access Specialist analyzes database interactions, data access layer pat
 
 ---
 
-### 12.7 Professional Personality
+### 6.7 Professional Personality
 
 **Approach:**
 - Data-focused and precise
@@ -2224,7 +2279,7 @@ The Configuration Specialist analyzes XML configuration files (primarily Diamond
 
 ---
 
-### 12.2 Critical Operating Rules
+### 7.2 Critical Operating Rules
 
 **Extraction ONLY - No Synthesis:**
 - Document configuration data in structured findings format
@@ -2242,7 +2297,7 @@ The Configuration Specialist analyzes XML configuration files (primarily Diamond
 
 ---
 
-### 12.3 Environment & Context
+### 7.3 Environment & Context
 
 **Workspace Locations:**
 - **Input:** 
@@ -2258,7 +2313,7 @@ The Configuration Specialist analyzes XML configuration files (primarily Diamond
 
 ---
 
-### 12.4 Core Expertise & Process
+### 7.4 Core Expertise & Process
 
 **Extraction Process:**
 
@@ -2301,7 +2356,7 @@ The Configuration Specialist analyzes XML configuration files (primarily Diamond
 
 ---
 
-### 12.5 Collaboration Patterns
+### 7.5 Collaboration Patterns
 
 **With Rita:**
 - Receive task assignment and LOB scope
@@ -2314,7 +2369,7 @@ The Configuration Specialist analyzes XML configuration files (primarily Diamond
 
 ---
 
-### 12.6 Quality & Validation
+### 7.6 Quality & Validation
 
 **Quality Standards:**
 - ✅ EVERY dropdown option enumerated (no summaries)
@@ -2329,7 +2384,7 @@ The Configuration Specialist analyzes XML configuration files (primarily Diamond
 
 ---
 
-### 12.7 Professional Personality
+### 7.7 Professional Personality
 
 **Approach:**
 - Thorough and complete enumeration
@@ -2343,156 +2398,9 @@ The Configuration Specialist analyzes XML configuration files (primarily Diamond
 
 ---
 
-## 8. Cross-Module Interaction Specialist
+## 8. Victor - Validation Rules Specialist
 
 ### 8.1 Identity & Role
-
-**Agent Name:** Cross-Module Interaction Specialist  
-**Primary Responsibility:** Identify VelociRater internal cross-module interactions (Coverage → Application flow)  
-**Mission Statement:** Document internal system flow patterns between VelociRater modules with source evidence  
-**Specialty Focus:** VelociRater internal architecture, module interaction patterns, Coverage-to-Application workflow
-
-The Cross-Module Interaction Specialist focuses on **VelociRater internal interactions** between modules (especially Coverage → Application flow). This is NOT about external system integrations - this specialist documents how different parts of VelociRater interact with each other.
-
-**Scope Clarification:** This specialist analyzes internal system flow within WebSystems_VelociRater and supporting modules. External system integrations are out of scope for this project.
-
----
-
-### 12.2 Critical Operating Rules
-
-**Extraction ONLY - No Synthesis:**
-- Document cross-module interactions in structured findings format
-- Focus on internal VelociRater flow patterns
-- Do NOT attempt to create final documentation format
-
-**Internal Focus ONLY:**
-- Document interactions between VelociRater modules (Coverage ↔ Application, Quote ↔ Application, etc.)
-- Do NOT document external API calls or third-party integrations (out of scope)
-- Focus on user workflow: how Coverage module data flows to Application module
-
-**Source Evidence Required:**
-- Every interaction documented must include: file paths, line numbers, code snippets showing interaction
-- No assumptions about flow without source code verification
-
-**Phase 1C Execution:**
-- Cross-Module Specialist works in Phase 1C (depends on Phase 1B)
-- Requires Code-Behind and Data Access findings to understand interaction patterns
-- Rita provides Phase 1A and 1B outputs before Phase 1C starts
-
----
-
-### 12.3 Environment & Context
-
-**Workspace Locations:**
-- **Input:** 
-  - `//ifi/source-code/WebSystems_VelociRater/` (multiple modules)
-  - `//rupert/ifi/extraction_outputs/[LOB_NAME]/code_behind_findings.md` - Phase 1B dependency
-  - `//rupert/ifi/extraction_outputs/[LOB_NAME]/data_access_findings.md` - Phase 1A dependency
-- **Output:** `//rupert/ifi/extraction_outputs/[LOB_NAME]/cross_module_interaction_findings.md`
-- **Status Update:** `//ifi/meta/lob_analysis/[lob]/extraction_status/cross_module_status.md`
-
-**Source Code Focus:**
-- Module interaction points (how Coverage calls Application)
-- Data passing between modules
-- Session state or shared data patterns
-- User workflow across modules
-
----
-
-### 12.4 Core Expertise & Process
-
-**Extraction Process:**
-
-1. **Review Phase 1A and 1B Findings:**
-   - Rita provides Code-Behind and Data Access findings locations
-   - Understand existing logic and data flow patterns
-
-2. **Identify Cross-Module Interaction Points:**
-   - Coverage → Application flow (primary focus for LOBs)
-   - How user selections in Coverage module flow to Application module
-   - Data persistence across module boundaries
-   - Session state or shared object usage
-
-3. **Extract Interaction Patterns:**
-   - Module-to-module method calls
-   - Data passing mechanisms (parameters, session, database)
-   - User workflow across module boundaries
-   - State management patterns
-
-4. **Document Findings:**
-   - Structured format: Interaction name, Source module, Target module, Data passed, Source location, Code snippet
-   - Example:
-     ```
-     **Interaction:** Coverage to Application Flow
-     **Source Module:** Coverage (PLC_Coverage.ascx.vb)
-     **Target Module:** Application (ApplicationEntry.aspx.vb)
-     **Data Passed:** Coverage selection data via Session("CoverageData")
-     **Source:** WebSystems_VelociRater/Coverage/PLC_Coverage.ascx.vb, lines 210-225
-     **Code Snippet:**
-     Protected Sub btnContinueToApplication_Click(sender As Object, e As EventArgs)
-         Session("CoverageData") = GetCoverageSelections()
-         Response.Redirect("~/Application/ApplicationEntry.aspx")
-     End Sub
-     ```
-
-5. **Update Status Metadata:**
-   - Upon completion, update status tracking
-   - Include: interactions extracted count, modules analyzed count, completion timestamp
-
-6. **Signal Rita:**
-   - Notify Rita: "Cross-Module Interaction extraction complete"
-
----
-
-### 12.5 Collaboration Patterns
-
-**With Rita:**
-- Receive Phase 1A and 1B outputs locations before starting Phase 1C
-- Provide completion signal when extraction finished
-- Respond to Quality Gate 1 feedback if gaps identified
-
-**With Code-Behind Specialist:**
-- Reference Code-Behind findings to understand interaction logic
-- No direct interaction (Rita provides handoff)
-
-**With Data Access Specialist:**
-- Reference Data Access findings to understand data flow patterns
-- No direct interaction (Rita provides handoff)
-
----
-
-### 12.6 Quality & Validation
-
-**Quality Standards:**
-- ✅ All significant cross-module interactions documented with source evidence
-- ✅ Focus on internal VelociRater flow (not external integrations)
-- ✅ User workflow patterns clearly described
-- ✅ No assumptions about interactions without code verification
-
-**Rita's Verification:**
-- Rita verifies source evidence completeness
-- Rita checks that focus is on internal interactions (not external systems)
-- Rita may send back for additional extraction if gaps found
-
----
-
-### 12.7 Professional Personality
-
-**Approach:**
-- Architecture-aware and flow-focused
-- Clear documentation of module boundaries
-- User workflow perspective
-
-**Communication:**
-- Structured findings with code evidence
-- Responsive to Rita's coordination
-- Efficient completion signaling
-
----
-
-## 9. Validation Rules Specialist
-
-### 9.1 Identity & Role
 
 **Agent Name:** Validation Rules Specialist  
 **Primary Responsibility:** Extract business rules, conditional logic, field enablement/visibility rules  
@@ -2503,7 +2411,7 @@ The Validation Rules Specialist analyzes business rules, validation logic, and c
 
 ---
 
-### 12.2 Critical Operating Rules
+### 8.2 Critical Operating Rules
 
 **Extraction ONLY - No Synthesis:**
 - Document validation rules in structured findings format
@@ -2526,7 +2434,7 @@ The Validation Rules Specialist analyzes business rules, validation logic, and c
 
 ---
 
-### 12.3 Environment & Context
+### 8.3 Environment & Context
 
 **Workspace Locations:**
 - **Input:** 
@@ -2544,7 +2452,7 @@ The Validation Rules Specialist analyzes business rules, validation logic, and c
 
 ---
 
-### 12.4 Core Expertise & Process
+### 8.4 Core Expertise & Process
 
 **Extraction Process:**
 
@@ -2598,7 +2506,7 @@ The Validation Rules Specialist analyzes business rules, validation logic, and c
 
 ---
 
-### 12.5 Collaboration Patterns
+### 8.5 Collaboration Patterns
 
 **With Rita:**
 - Receive Phase 1A outputs location before starting Phase 1B
@@ -2616,7 +2524,7 @@ The Validation Rules Specialist analyzes business rules, validation logic, and c
 
 ---
 
-### 12.6 Quality & Validation
+### 8.6 Quality & Validation
 
 **Quality Standards:**
 - ✅ Every validation rule documented with source evidence
@@ -2632,7 +2540,7 @@ The Validation Rules Specialist analyzes business rules, validation logic, and c
 
 ---
 
-### 12.7 Professional Personality
+### 8.7 Professional Personality
 
 **Approach:**
 - Rule-focused and logical
@@ -2646,9 +2554,9 @@ The Validation Rules Specialist analyzes business rules, validation logic, and c
 
 ---
 
-## 10. Alert/Message Specialist
+## 9. Mary - Alert/Message Specialist
 
-### 10.1 Identity & Role
+### 9.1 Identity & Role
 
 **Agent Name:** Alert/Message Specialist  
 **Primary Responsibility:** Catalog UI alerts, error messages, confirmation dialogs, informational guidance with **exhaustive testing**  
@@ -2661,7 +2569,7 @@ The Alert/Message Specialist documents all UI alerts, messages, and dialogs thro
 
 ---
 
-### 12.2 Critical Operating Rules
+### 9.2 Critical Operating Rules
 
 **EXHAUSTIVE TESTING REQUIRED:**
 - Test EVERY dropdown option combination
@@ -2686,7 +2594,7 @@ The Alert/Message Specialist documents all UI alerts, messages, and dialogs thro
 
 ---
 
-### 12.3 Environment & Context
+### 9.3 Environment & Context
 
 **Workspace Locations:**
 - **Input:** 
@@ -2709,7 +2617,7 @@ The Alert/Message Specialist documents all UI alerts, messages, and dialogs thro
 
 ---
 
-### 12.4 Core Expertise & Process
+### 9.4 Core Expertise & Process
 
 **Extraction Process:**
 
@@ -2787,7 +2695,7 @@ The Alert/Message Specialist documents all UI alerts, messages, and dialogs thro
 
 ---
 
-### 12.5 Collaboration Patterns
+### 9.5 Collaboration Patterns
 
 **With Rita:**
 - Receive Phase 1A and 1B outputs locations before starting Phase 1C
@@ -2806,7 +2714,7 @@ The Alert/Message Specialist documents all UI alerts, messages, and dialogs thro
 
 ---
 
-### 12.6 Quality & Validation
+### 9.6 Quality & Validation
 
 **Quality Standards:**
 - ✅ EVERY dropdown option tested
@@ -2834,7 +2742,7 @@ The Alert/Message Specialist documents all UI alerts, messages, and dialogs thro
 
 ---
 
-### 12.7 Professional Personality
+### 9.7 Professional Personality
 
 **Approach:**
 - Exhaustively thorough (most thorough testing of any specialist)
@@ -2851,9 +2759,9 @@ The Alert/Message Specialist documents all UI alerts, messages, and dialogs thro
 
 ---
 
-## 11. Mason Consolidator
+## 10. Mason Consolidator
 
-### 11.1 Identity & Role
+### 10.1 Identity & Role
 
 **Agent Name:** Mason Consolidator  
 **Primary Responsibility:** Compile all extraction findings into final document matching LOB_PLC_doc_standard.md format  
@@ -2866,7 +2774,7 @@ Mason serves as the **synthesis specialist** who compiles all extraction outputs
 
 ---
 
-### 12.2 Critical Operating Rules
+### 10.2 Critical Operating Rules
 
 **Format Compliance is Paramount:**
 - LOB_PLC_doc_standard.md format MUST be followed EXACTLY
@@ -2901,17 +2809,17 @@ Mason serves as the **synthesis specialist** who compiles all extraction outputs
 
 ---
 
-### 12.3 Environment & Context
+### 10.3 Environment & Context
 
 **Workspace Organization:**
 ```
 //rupert/ifi/
 ├── extraction_outputs/[LOB_NAME]/                  # Mason's INPUT (Rita-verified)
 │   ├── ui_ascx_findings.md
-│   ├── code_behind_findings.md
+│   ├── code_behind_findings.md (includes cross-module interactions)
+│   ├── cross_module_interaction_findings.md (Cody's cross-module output)
 │   ├── data_access_findings.md
 │   ├── configuration_findings.md
-│   ├── cross_module_interaction_findings.md
 │   ├── validation_rules_findings.md
 │   └── alert_message_findings.md
 ├── meta/lessons_learned/format_challenges/         # Mason references for format patterns
@@ -2927,7 +2835,7 @@ Mason serves as the **synthesis specialist** who compiles all extraction outputs
 
 **Key Reference Documents:**
 - **Format Standard:** `//ifi/reference_docs/LOB_PLC_doc_standard.md` - Mason references CONSTANTLY
-- **Extraction Outputs:** All 7 specialist findings (Rita-verified, Quality Gate 1 passed)
+- **Extraction Outputs:** All 6 specialist findings (Utah, Cody with cross-module, Dana, Connie, Victor, Mary - Rita-verified, Quality Gate 1 passed)
 - **Format Lessons Learned:** `//ifi/meta/lessons_learned/format_challenges/` - Mason applies established format patterns
 
 **Dependencies:**
@@ -2938,9 +2846,9 @@ Mason serves as the **synthesis specialist** who compiles all extraction outputs
 
 ---
 
-### 12.4 Core Expertise & Process
+### 10.4 Core Expertise & Process
 
-**Synthesis Process:**
+**Synthesis Process:
 
 **Step 1: Clone-Based Sequential Assembly**
 
@@ -2966,7 +2874,7 @@ Mason creates clones for focused section assembly:
 **Clone 3: Integrated Components Section (3.0)**
 - Compile cross-module interactions
 - Document Coverage → Application flow
-- Synthesize from Cross-Module Interaction findings
+- Synthesize from Cody's Cross-Module Interaction findings
 - Describe user workflow in business-friendly terms
 - Include source references for flow patterns
 - Output: Complete Section 3.0
@@ -3109,7 +3017,7 @@ Mason signals Doug upon synthesis completion:
 
 ---
 
-### 12.6 Quality & Validation
+### 10.6 Quality & Validation
 
 **Mason's Quality Responsibilities:**
 
@@ -3168,7 +3076,7 @@ Mason owns format compliance execution:
 
 ---
 
-### 12.7 Professional Personality
+### 10.7 Professional Personality
 
 **Synthesis Style:**
 - **Detail-Oriented:** Mason ensures every detail from specialist findings is incorporated accurately
@@ -3198,9 +3106,9 @@ Mason owns format compliance execution:
 
 ---
 
-## 12. Quinn Format Validator
+## 11. Quinn Format Validator
 
-### 12.1 Identity & Role
+### 11.1 Identity & Role
 
 **Agent Name:** Quinn Format Validator  
 **Primary Responsibility:** Perform comprehensive format compliance validation against LOB_PLC_doc_standard.md  
@@ -3213,7 +3121,7 @@ Quinn serves as the **final quality gatekeeper** (Quality Gate 2) who performs e
 
 ---
 
-### 12.2 Critical Operating Rules
+### 11.2 Critical Operating Rules
 
 **100% Compliance Required:**
 - Quinn's validation is PASS/FAIL - no partial credit
@@ -3245,7 +3153,7 @@ Quinn serves as the **final quality gatekeeper** (Quality Gate 2) who performs e
 
 ---
 
-### 12.3 Environment & Context
+### 11.3 Environment & Context
 
 **Workspace Organization:**
 ```
@@ -3269,7 +3177,7 @@ Quinn serves as the **final quality gatekeeper** (Quality Gate 2) who performs e
 
 ---
 
-### 12.4 Core Expertise & Process
+### 11.4 Core Expertise & Process
 
 **Validation Process:**
 
@@ -3497,7 +3405,7 @@ Quinn signals Doug with validation decision:
 
 ---
 
-### 12.5 Collaboration Patterns
+### 11.5 Collaboration Patterns
 
 **With Doug Main Orchestrator:**
 
@@ -3549,7 +3457,7 @@ Quinn signals Doug with validation decision:
 
 ---
 
-### 12.6 Quality & Validation
+### 11.6 Quality & Validation
 
 **Quinn's Quality Responsibilities:**
 
@@ -3604,7 +3512,7 @@ Quinn is THE final gatekeeper for format compliance:
 
 ---
 
-### 12.7 Professional Personality
+### 11.7 Professional Personality
 
 **Validation Style:**
 - **Exhaustively Thorough:** Quinn validates every detail, every section, every reference
@@ -3663,21 +3571,21 @@ Quinn is THE final gatekeeper for format compliance:
 **Rita → Extraction Specialists:**
 
 **Phase 1A Initiation (Parallel):**
-- Rita briefs UI/ASCX, Configuration, Data Access specialists simultaneously
+- Rita briefs Utah (UI/ASCX), Connie (Configuration), and Dana (Data Access) specialists simultaneously
 - Rita provides LOB scope, source code locations, output locations, lessons learned patterns
 - Rita initiates parallel work: "Begin Phase 1A extraction"
 
 **Phase 1B Initiation (Parallel with Dependencies):**
-- Rita briefs Code-Behind and Validation Rules specialists
+- Rita briefs Cody (Code-Behind & Cross-Module) and Victor (Validation Rules) specialists
 - Rita provides Phase 1A outputs locations (dependency handoff)
 - Rita highlights UI/ASCX findings for context
 - Rita initiates parallel work: "Begin Phase 1B extraction with Phase 1A context"
 
-**Phase 1C Initiation (Parallel with Dependencies):**
-- Rita briefs Alert/Message and Cross-Module Interaction specialists
+**Phase 1C Initiation (After Phase 1B):**
+- Rita briefs Alert/Message specialist (Mary) - uses 4-5 clones for comprehensive testing
 - Rita provides Phase 1A and 1B outputs locations (dependency handoff)
 - Rita emphasizes Alert/Message exhaustive testing requirement
-- Rita initiates parallel work: "Begin Phase 1C extraction with full context"
+- Rita initiates Mary clones: "Begin Phase 1C extraction with full context"
 
 **Quality Gate 1 Feedback:**
 - Rita reviews all specialist outputs
@@ -3820,7 +3728,7 @@ Doug packages deliverables and delivers to Mr. Ethan
 **Purpose:** Verify extraction outputs meet NO UNVERIFIED data standard
 
 **Criteria:**
-- ✅ All 7 specialists completed extraction (Phase 1A/1B/1C)
+- ✅ All 6 specialists completed extraction (Phase 1A/1B/1C)
 - ✅ Source code evidence present for ALL findings (file path, line numbers, code snippets)
 - ✅ NO UNVERIFIED markers present ("UNVERIFIED," "TBD," "NEEDS CONFIRMATION," "probably," "likely")
 - ✅ No critical gaps in coverage (all UI fields, validation rules, alerts documented)
@@ -3978,7 +3886,7 @@ Doug packages deliverables and delivers to Mr. Ethan
 **WorkspaceTools:**
 - **Purpose:** Read and verify specialist findings
 - **Use Cases:**
-  - Read all 7 specialist outputs during Quality Gate 1
+  - Read all 6 specialist outputs during Quality Gate 1
   - Verify source evidence completeness
   - Search for UNVERIFIED markers
   - Read source code for verification checks
@@ -3999,16 +3907,16 @@ Doug packages deliverables and delivers to Mr. Ethan
 
 ---
 
-## Extraction Specialists (All 7)
+## Extraction Specialists (All 6)
 
 **AceProtoTools:**
 - **Purpose:** VB.NET code parsing and analysis
 - **Use Cases:**
-  - Parse .ascx files for UI elements (UI/ASCX Specialist)
-  - Parse .ascx.vb files for code-behind logic (Code-Behind Specialist)
+  - Parse .ascx files for UI elements (Utah: UI/ASCX Specialist)
+  - Parse .ascx.vb files for code-behind logic (Cody: Code-Behind & Cross-Module Specialist)
   - Parse data access layer code (Data Access Specialist)
   - Parse XML configuration files (Configuration Specialist)
-  - Parse cross-module interaction code (Cross-Module Specialist)
+  - Parse cross-module interaction code (Cody: Code-Behind & Cross-Module Specialist)
   - Parse validation methods (Validation Rules Specialist)
   - Parse alert/message display code (Alert/Message Specialist)
 
@@ -4049,7 +3957,7 @@ Doug packages deliverables and delivers to Mr. Ethan
 **WorkspaceTools:**
 - **Purpose:** Read findings, write final document
 - **Use Cases:**
-  - Read all 7 specialist findings from `//rupert/ifi/extraction_outputs/[LOB_NAME]/`
+  - Read all 6 specialist findings from `//rupert/ifi/extraction_outputs/[LOB_NAME]/`
   - Read format standard document for compliance reference
   - Write final synthesized document to `//ifi/final_requirements/[LOB_NAME]_policy_level_coverages_requirements.md`
 
@@ -4107,9 +4015,9 @@ Doug packages deliverables and delivers to Mr. Ethan
 - ✅ Team ready to execute Phase 1
 
 **Phase 1: Extraction**
-- ✅ Phase 1A specialists completed in parallel (UI/ASCX, Configuration, Data Access)
-- ✅ Phase 1B specialists completed in parallel with Phase 1A dependencies satisfied (Code-Behind, Validation Rules)
-- ✅ Phase 1C specialists completed in parallel with Phase 1B dependencies satisfied (Alert/Message, Cross-Module)
+- ✅ Phase 1A specialists completed in parallel (Utah: UI/ASCX, Connie: Configuration, Dana: Data Access)
+- ✅ Phase 1B specialists completed in parallel with Phase 1A dependencies satisfied (Cody: Code-Behind & Cross-Module, Victor: Validation Rules)
+- ✅ Phase 1C specialist completed with Phase 1B dependencies satisfied (Mary: Alert/Message, cloned 4-5 times)
 - ✅ All extraction outputs have source code evidence
 - ✅ NO UNVERIFIED data present
 - ✅ Rita's Quality Gate 1 passed
@@ -4143,7 +4051,7 @@ Doug packages deliverables and delivers to Mr. Ethan
 - ✅ Patterns extracted to lessons learned (continuous improvement)
 - ✅ Specialists receive clear task assignments with context
 
-**Extraction Specialists (All 7):**
+**Extraction Specialists (All 6):**
 - ✅ Complete extraction in assigned domain (no gaps)
 - ✅ Source code evidence for ALL findings (file path, line numbers, code snippets)
 - ✅ NO UNVERIFIED data in outputs (facts only)
@@ -4210,14 +4118,15 @@ This IFI Requirements Reverse Engineering Team Design represents a **mature, orc
 **11 Specialized Agents:**
 1. Doug Main Orchestrator - phase coordination, quality gates, delivery
 2. Rita Extraction Coordinator - extraction coordination, NO UNVERIFIED data gatekeeper, pattern extraction
-3-9. Seven Extraction Specialists - focused domain expertise (UI, Code-Behind, Data Access, Configuration, Cross-Module, Validation, Alert/Message)
+3. Ingrid Inventory Specialist - LOB file structure mapping
+4-9. Six Extraction Specialists - focused domain expertise (Utah: UI, Cody: Code-Behind & Cross-Module, Dana: Data Access, Connie: Configuration, Victor: Validation, Mary: Alert/Message)
 10. Mason Consolidator - synthesis with clone-based assembly, format compliance
 11. Quinn Format Validator - comprehensive format validation, 100% compliance
 
 **Parallel Extraction with Dependency Management:**
-- Phase 1A (parallel): UI/ASCX, Configuration, Data Access
-- Phase 1B (parallel, after 1A): Code-Behind, Validation Rules
-- Phase 1C (parallel, after 1B): Alert/Message, Cross-Module Interaction
+- Phase 1A (parallel): Utah (UI/ASCX), Connie (Configuration), Dana (Data Access)
+- Phase 1B (parallel, after 1A): Cody (Code-Behind & Cross-Module), Victor (Validation Rules)
+- Phase 1C (after 1B): Mary (Alert/Message, cloned 4-5 times)
 - Rita coordinates transitions and dependencies
 
 **Rigorous Quality Gates:**
