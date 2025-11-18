@@ -10,14 +10,13 @@ class AbstractToolSource(RenderVariableProvider, ContextHelperProvider):
     """
     Interface for a source of tools that can be called by an agent.
     """
-    name: str
-    valid: bool
-    provider: str
-    env_provider: AbstractEnvProvider = None
-    agent_instructions: Optional[str] = None
-    user_instructions: Optional[str] = None
-    required_tools: Optional[List[str]] = []
-    prefix_tool_names: bool = True
+    name: str                                   # This will be prefixed on all tools from this source, if prefix_tool_names is True
+    valid: bool                                 # Tools can be conditionally valid/invalid based on env, config, etc.
+    provider: str                               # Tools which require a special initialization can use a provider to create them
+    env_provider: AbstractEnvProvider = None    # Used to get environment variables for tool configuration
+    agent_instructions: Optional[str] = None    # Instructions shown to the agent about how/when to use this tool source
+    user_instructions: Optional[str] = None     # Instructions shown to the user about how/when this tool source is used
+    prefix_tool_names: bool = True              # Add the tool source name as a prefix to all tool names
     tool_sep: str = DEFAULT_TOOL_SOURCE_SEPARATOR # Used when prefixing tool names
 
     def __init__(self, name: Optional[str] = None,
