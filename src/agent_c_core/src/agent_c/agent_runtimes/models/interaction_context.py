@@ -3,6 +3,7 @@ import threading
 
 from agent_c.interfaces import StringOrTemplate
 from agent_c.util.slugs import  MnemonicSlugs
+from agent_c.util.user_notifier import UserNotifier
 
 from pydantic import Field, model_validator
 from typing import Optional, Dict, Any, Callable, Awaitable, TYPE_CHECKING, Union
@@ -31,12 +32,12 @@ if TYPE_CHECKING:
     from agent_c.state_machines.orchestrator import StateMachineOrchestrator
     from agent_c.agent_runtimes.models.agent_config import CurrentAgentConfiguration
 
-class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
+class InteractionContext(AbstractInteractionContext, RenderVariableProvider, UserNotifier):
     """
     Represents the context of an interaction with an agent.
     """
     interaction_id: str                 # The ID of the interaction, used to identify the interaction in the system. Will be generated if not provided
-    chat_session: 'ChatSession'   # The chat session that this interaction is part of. This is used to group interactions together.
+    chat_session: 'ChatSession'         # The chat session that this interaction is part of. This is used to group interactions together.
     chat_user: AbstractChatUser         # The user associated with the interaction.
     inputs: InteractionInputs           # The inputs for the interaction.
     agent_runtime: AbstractAgentRuntime # The agent runtime to use for the interaction
@@ -139,10 +140,6 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
     @property
     def timestamp(self) -> str:
         return platform_timestamp()
-
-    @property
-    def current_agent(self) -> 'AbstractAgentConfiguration':
-        return self.chat_session.agent_config
 
     @property
     def event_opts(self) -> Dict[str, Any]:
