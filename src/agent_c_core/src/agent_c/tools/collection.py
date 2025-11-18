@@ -56,6 +56,8 @@ class ToolCollection:
         for instance in tool_source_instance_list:
             self.tool_source_instances[instance.name] = instance
             source_tools = CallableToolRegistry.get_source_tools(instance.name, self.user)
+            if not source_tools:
+                continue
             for tool in source_tools:
                 if not self.tool_filter_fn(tool.name):
                     continue
