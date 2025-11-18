@@ -11,14 +11,18 @@ class ToolSourceRegistry:
     _classname_registry: Dict[str, Type[AbstractToolSource]] = {}
     _client_tool_registry: List['ClientToolInfo'] = None
 
+    @staticmethod
+    def _normalize_name(name: str) -> str:
+        return to_snake_case(name, remove_suffixes=["tools", "toolset", "source", "tool"])
+
     @classmethod
     def get(cls, name_or_names: Union[Type, str, List[str]]) -> Optional[Union[Type[AbstractToolSource], List[Type[AbstractToolSource]]]]:
         if isinstance(name_or_names, str):
-            names = {name_or_names}
+            names = {cls._normalize_name(name_or_names)}
         elif isinstance(name_or_names, list):
-            names = set(name_or_names)
+            names = set([cls._normalize_name(name) for name in name_or_names])
         elif isinstance(name_or_names, type):
-            names = {to_snake_case(name_or_names.__name__, remove_suffixes=["tools", "toolset", "source", "tool"]), name_or_names.__name__}
+            names = {cls._normalize_name(name_or_names.__name__)}
         else:
             raise ValueError("name_or_names must be a string, list of strings, or a Type")
 
@@ -37,7 +41,7 @@ class ToolSourceRegistry:
         tool_class_name = tool_class_name or tool_class.__name__
         if not tool_class_name in cls._classname_registry or force_register:
             cls._name_registry[tool_class.name] = tool_class
-            cls._classname_registry[tool_class_name] = tool_class
+            cls._classname_registry[cls._normalize_name(tool_class_name)] = tool_class
 
     @classmethod
     def name_registry(cls) -> Dict[str, Type[AbstractToolSource]]:
@@ -49,7 +53,7 @@ class ToolSourceRegistry:
 
     @classmethod
     def get_provider_class(cls, name_or_classname: str) -> Optional[Type[AbstractToolSource]]:
-        return cls._classname_registry.get(name_or_classname.lower(), cls._classname_registry.get(name_or_classname))
+        return cls._classname_registry.get(cls._normalize_name(name_or_classname), cls._classname_registry.get(name_or_classname))
 
     @classmethod
     def list_classnames(cls) -> List[str]:

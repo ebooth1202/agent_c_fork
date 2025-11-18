@@ -41,30 +41,25 @@ class ToolCollection:
         self.tool_args = args
         self.tool_kwargs = kwargs
 
-        self._lookup_tools()
-
     def _lookup_tools(self):
-        tool_source_instances: List[AbstractToolSource] = CallableToolRegistry.instantiate_source(self.tool_source_list, self.user, self.tool_providers,
-                                                                                            *self.tool_args, **self.tool_kwargs)
+        tool_source_instance_list: List[AbstractToolSource] = CallableToolRegistry.instantiate_source(self.tool_source_list,
+                                                                                                      self.user,
+                                                                                                      self.tool_providers,
+                                                                                                      *self.tool_args,
+                                                                                                      **self.tool_kwargs)
         self.tool_list = []
         self.tools = {}
-        self.tool_source_instance_list = []
+        self.tool_source_instance_list =  tool_source_instance_list
         self.tool_source_instances = {}
 
-        if not tool_source_instances:
-            return
 
-        self.tool_source_instance_list = tool_source_instances
-
-        for instance in tool_source_instances:
+        for instance in tool_source_instance_list:
             self.tool_source_instances[instance.name] = instance
             source_tools = CallableToolRegistry.get_source_tools(instance.name, self.user)
-            try:
-                self.tool_list.extend(source_tools)
-            except Exception:
-                source_tools = CallableToolRegistry.get_source_tools(instance.name, self.user)
-                continue
             for tool in source_tools:
+                if not self.tool_filter_fn(tool.name):
+                    continue
+                self.tool_list.append(tool)
                 self.tools[tool.name] = tool
 
         for tool_name in self.tool_name_list:
@@ -73,7 +68,6 @@ class ToolCollection:
                     continue
             except Exception:
                 continue
-
             tool_instance = CallableToolRegistry.get_or_instantiate(tool_name, self.user)
             if tool_instance and self.tool_filter_fn(tool_name):
                 self.tool_list.append(tool_instance)

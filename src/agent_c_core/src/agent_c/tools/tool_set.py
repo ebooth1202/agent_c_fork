@@ -19,7 +19,7 @@ if TYPE_CHECKING:
 T = TypeVar('T', bound='ToolSource')
 
 class Toolset(ToolSource):
-    tool_sep: str = "."
+    tool_sep: str = "_"
     tool_dependencies: Dict[str, List[str]] = {}
     client_tool_registry: List[ClientToolInfo] = None
     provider: str = "agent_c"

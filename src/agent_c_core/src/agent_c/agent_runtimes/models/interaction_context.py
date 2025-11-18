@@ -29,7 +29,7 @@ from agent_c.interfaces.block_loader import AbstractBlockLoader
 if TYPE_CHECKING:
     from agent_c.chat.models import ChatSession
     from agent_c.state_machines.orchestrator import StateMachineOrchestrator
-
+    from agent_c.agent_runtimes.models.agent_config import CurrentAgentConfiguration
 
 class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
     """
@@ -98,6 +98,10 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
         self.env_provider = env_provider
         self.chat_session_manager = chat_session_manager
         self.runtime_callback = runtime_callback
+
+    @property
+    def current_agent(self) -> 'CurrentAgentConfiguration':
+        return self.chat_session.agent_config
 
     def populate_render_variables(self, context: 'InteractionContext', data: Dict[str, Any]):
         session_name = self.chat_session.session_name or "ALERT! This session has no name!  Use `bridge_set_session_name` to set a name once you know the topic of the session."

@@ -73,7 +73,9 @@ class BaseAgentRuntime(AbstractAgentRuntime):
         """
         Raise a system event to the event stream.
         """
-        await context.runtime_callback(SystemMessageEvent(role="system", content=content, format="markdown", severity=severity, **context.event_opts))
+        opts = context.event_opts.copy()
+        opts['role'] = "system"
+        await context.runtime_callback(SystemMessageEvent(content=content, format="markdown", severity=severity, **opts))
 
     async def _raise_history_delta(self, context: AbstractInteractionContext, messages: List[dict[str, Any]]):
         """

@@ -121,8 +121,8 @@ class ClaudeAgentRuntime(BaseAgentRuntime):
         return opts
 
     async def __build_completion_opts(self, context: 'InteractionContext') -> dict[str, Any]:
-        model_config = self.model_configs[context.chat_session.model_id]
-        model_name: str = model_config.id
+        model_config = self.model_configs[context.chat_session.agent_config.model_id]
+        model_name: str = model_config['id']
 
         await self._add_user_input_to_history(context)
 
@@ -372,7 +372,8 @@ class ClaudeAgentRuntime(BaseAgentRuntime):
         state['model_outputs'].append(tool_call)  # ADD THIS - part of assistant message
         state['tool_calls_cache_dirty'] = True
 
-        await self._raise_tool_call_delta(state['server_tool_calls'], context)
+        #if len(state['server_tool_calls']):
+        #    await self._raise_tool_call_delta(context, state['server_tool_calls'])
         await self._raise_tool_call_start(context, [tool_call], vendor="claude")
 
     async def _handle_content_block_delta(self, event, state, context):
@@ -398,7 +399,7 @@ class ClaudeAgentRuntime(BaseAgentRuntime):
             state['current_thought']['data'] = state['current_thought']['data'] + delta.data
         else:
             state['current_thought']['thinking'] = state['current_thought']['thinking'] + delta.thinking
-            await self._raise_thought_delta(delta.thinking, context)
+            await self._raise_thought_delta(context, delta.thinking )
 
 
     async def _handle_think_tool_json(self, delta, state, context):
@@ -450,7 +451,7 @@ class ClaudeAgentRuntime(BaseAgentRuntime):
             # Remove closing quote and brace
             processed = processed[:-2]
 
-        await self._raise_thought_delta(processed, context)
+        await self._raise_thought_delta(context, processed)
 
 
     @staticmethod
@@ -572,7 +573,7 @@ class ClaudeAgentRuntime(BaseAgentRuntime):
         else:
             content = state['current_thought']['thinking']
 
-        await self._raise_thought_delta(content, context)
+        await self._raise_thought_delta(context, content)
 
     @staticmethod
     async def _handle_input_json(event, state, _):
@@ -627,7 +628,7 @@ class ClaudeAgentRuntime(BaseAgentRuntime):
             else:
                 state['current_thought']['thinking'] = state['current_thought']['thinking'] + event.text
                 # CRITICAL: Think tool deltas must stream immediately - do NOT batch
-                await self._raise_thought_delta(event.text, context)
+                await self._raise_thought_delta(context, event.text)
 
     @staticmethod
     def _handle_message_delta(event, state):
@@ -664,14 +665,14 @@ class ClaudeAgentRuntime(BaseAgentRuntime):
         )
         
         if should_flush and state['text_delta_buffer']:
-            await self._raise_text_delta(state['text_delta_buffer'], context)
+            await self._raise_text_delta(context, state['text_delta_buffer'])
             state['text_delta_buffer'] = ""
             state['last_text_delta_time'] = current_time
 
     async def _flush_text_delta_buffer(self, state, context):
         """Flush any remaining text in the buffer."""
         if state['text_delta_buffer']:
-            await self._raise_text_delta(state['text_delta_buffer'], context)
+            await self._raise_text_delta(context, state['text_delta_buffer'])
             state['text_delta_buffer'] = ""
             state['last_text_delta_time'] = time.time()
 

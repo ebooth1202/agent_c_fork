@@ -83,7 +83,7 @@ class PromptBuilder:
 
         try:
             if hasattr(context, 'current_agent') and context.current_agent is not None:
-                agent_instruction_prompt, new_used_blocks = await self.render_template(starting_template, context, data)
+                agent_instruction_prompt, new_used_blocks = await self.render_template(context.current_agent.agent_instructions, context, data)
                 used_blocks = used_blocks.union(new_used_blocks)
                 data['rendered_agent_instructions'] = agent_instruction_prompt
         except Exception as e:

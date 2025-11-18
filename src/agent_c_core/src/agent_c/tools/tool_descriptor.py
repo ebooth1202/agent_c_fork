@@ -194,7 +194,7 @@ class ToolDescriptor(ToolDefinition):
         use_prefix = self._use_prefix if self._use_prefix is not None else getattr(owner, 'prefix_tool_names', True)
         if use_prefix:
             class_name = self._name_prefix if self._name_prefix else computed_name
-            tool_sep = self._name_sep if self._name_sep else getattr(owner, 'tool_sep', '')
+            tool_sep = self._name_sep if self._name_sep else getattr(owner, 'tool_sep', '_')
 
             prefix = f"{class_name}{tool_sep}" if class_name else ""
             tool_name = f"{prefix}{self._wrapped_func.__name__}"
@@ -210,7 +210,6 @@ class ToolDescriptor(ToolDefinition):
             self.schemas, self.user_description = self._build_schema(tool_name)
 
         ToolDefRegistry.register(self)
-
 
     def _build_schema(self, tool_name: str):
         """Build the tool schema from function signature and docstring"""
@@ -288,37 +287,54 @@ class ToolDescriptor(ToolDefinition):
                 if param.default == inspect.Parameter.empty:
                     required.append(param_name)
 
-            parameters: Optional[Dict[str, Any]] = None
+            # Build input_schema structure (always include type and properties)
+            parameters = {
+                "type": "object",
+                "properties": properties
+            }
 
-            if properties:
-                parameters = {
-                    "type": "object",
-                    "properties": properties
-                }
-                if required:
-                    parameters["required"] = required
+            # Only add required array if there are required parameters
+            if required:
+                parameters["required"] = required
         else:
-            parameters = self._forced_params
+            # Process forced params to extract required fields
+            properties = {}
+            required = []
 
+            for param_name, param_schema in self._forced_params.items():
+                # Copy the schema without the 'required' field
+                clean_schema = {k: v for k, v in param_schema.items() if k != 'required'}
+                properties[param_name] = clean_schema
+
+                # Check if this param was marked as required
+                if param_schema.get('required', False):
+                    required.append(param_name)
+
+            # Build the proper parameters structure
+            parameters = {
+                "type": "object",
+                "properties": properties
+            }
+
+            if required:
+                parameters["required"] = required
+
+        # Build Claude schema - always include input_schema matching the spec format
         claude_schema = {
             "name": tool_name,
             "description": schema_description,
+            "input_schema": parameters
         }
 
-        if parameters:
-            claude_schema["input_schema"] = parameters
-
-        # Build the complete schema
+        # Build OpenAI schema
         openai_schema = {
             "type": "function",
             "function": {
                 "name": tool_name,
-                "description": schema_description
+                "description": schema_description,
+                "parameters": parameters
             }
         }
-
-        if parameters:
-            openai_schema["function"]["parameters"] = parameters
 
         schema = {
             "openai": openai_schema,

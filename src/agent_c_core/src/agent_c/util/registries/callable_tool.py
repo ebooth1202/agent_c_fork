@@ -47,6 +47,7 @@ _XSD_TO_JSON_TYPES: Dict[str, str] = {
 class CallableToolRegistry:
     _registry: Dict[str, Dict[str, 'CallableTool']] = {}
     _by_source: Dict[str, Dict[str, List['CallableTool']]] = {}
+    _sources: Dict[str, Dict[str, 'ToolSource']] = {}
 
     @classmethod
     def registry(cls, user_or_user_id: ChatUserOrUserID = 'global') -> Dict[str, 'CallableTool']:
@@ -58,7 +59,7 @@ class CallableToolRegistry:
         return cls._registry[user_id]
 
     @classmethod
-    def source_registry(cls, user_or_user_id: ChatUserOrUserID = 'global') -> Dict[str, List['CallableTool']]:
+    def by_source_registry(cls, user_or_user_id: ChatUserOrUserID = 'global') -> Dict[str, List['CallableTool']]:
         user_id = ensure_user_id(user_or_user_id)
 
         if user_id not in cls._by_source:
@@ -67,14 +68,23 @@ class CallableToolRegistry:
         return cls._by_source[user_id]
 
     @classmethod
+    def active_sources_registry(cls, user_or_user_id: ChatUserOrUserID = 'global') -> Dict[str, 'ToolSource']:
+        user_id = ensure_user_id(user_or_user_id)
+
+        if user_id not in cls._sources:
+            cls._sources[user_id] = {}
+
+        return cls._sources[user_id]
+
+    @classmethod
     def register(cls, callable_tool: 'CallableTool', user_or_user_id: ChatUserOrUserID = 'global'):
         user_id = ensure_user_id(user_or_user_id)
 
         if callable_tool.definition.tool_source:
-            if callable_tool.definition.tool_source.name not in cls.source_registry(user_id):
-                cls.source_registry(user_id)[callable_tool.definition.tool_source.name] = []
+            if callable_tool.definition.tool_source.name not in cls.by_source_registry(user_id):
+                cls.by_source_registry(user_id)[callable_tool.definition.tool_source.name] = []
 
-            cls.source_registry(user_id)[callable_tool.definition.tool_source.name].append(callable_tool)
+            cls.by_source_registry(user_id)[callable_tool.definition.tool_source.name].append(callable_tool)
 
         cls.registry(user_id)[callable_tool.name] = callable_tool
 
@@ -99,12 +109,12 @@ class CallableToolRegistry:
 
     @classmethod
     def exists_source(cls, tool_source_name: str, chat_user_or_user_id: ChatUserOrUserID = 'global') -> bool:
-        user_source_registry = cls.source_registry(chat_user_or_user_id)
+        user_source_registry = cls.by_source_registry(chat_user_or_user_id)
         return tool_source_name in user_source_registry
 
     @classmethod
     def get_source_tools(cls, tool_source_name_or_names: Union[str, List[str]], chat_user_or_user_id: ChatUserOrUserID = 'global') -> Optional[List['CallableTool']]:
-        user_source_registry = cls.source_registry(chat_user_or_user_id)
+        user_source_registry = cls.by_source_registry(chat_user_or_user_id)
 
         if isinstance(tool_source_name_or_names, str):
             return user_source_registry.get(tool_source_name_or_names)
@@ -244,15 +254,15 @@ class CallableToolRegistry:
         sources = set(tool_source_or_sources) if isinstance(tool_source_or_sources, list) else {tool_source_or_sources}
 
         for source in sources:
-            if source in cls.source_registry(user_id):
-                callable_tools.extend(cls.source_registry(user_id)[source])
+            if source in cls.by_source_registry(user_id):
+                callable_tools.extend(cls.by_source_registry(user_id)[source])
                 continue  # Already instantiated for this user
 
             instantiated_source = cls.instantiate_source(source, user_id, providers, *args, **kwargs)
             if instantiated_source is None:
                 continue
             else:
-                callable_tools.extend(cls.source_registry(user_id)[instantiated_source.name])
+                callable_tools.extend(cls.by_source_registry(user_id)[instantiated_source.name])
 
         if len(callable_tools) == 0:
             return None
@@ -509,8 +519,9 @@ class CallableToolRegistry:
                 providers = getattr(chat_user_or_user_id, 'tool_providers')
 
         for tool_source in sources:
-            if tool_source in cls.source_registry(user):
-                instantiated_sources.append(cls.source_registry(user)[tool_source][0].source_instance)
+            instance = cls.active_sources_registry(user).get(tool_source, None)
+            if instance is not None:
+                instantiated_sources.append(instance)
                 continue  # Already instantiated for this user
 
             tool_source_class = ToolSourceRegistry.get(tool_source)
@@ -522,12 +533,9 @@ class CallableToolRegistry:
             # Check if __init__ has required parameters (beyond self)
             _, _, _, _, has_required_params = cls._get_callable_info(tool_source_class.__init__)
 
-            # Always filter based on the tool source class's __init__
-            filtered_args, filtered_kwargs = cls._filter_args_kwargs(tool_source_class.__init__, args, kwargs)
-
             if tool_source_class.provider in [None, 'agent_c'] or not has_required_params:
                 # Direct instantiation
-                instance = tool_source_class(*filtered_args, **filtered_kwargs)
+                instance = tool_source_class()
             else:
                 if providers is None:
                     raise ValueError(
@@ -543,14 +551,14 @@ class CallableToolRegistry:
                     )
 
                 # Pass the filtered args/kwargs to the provider
-                instance = provider.instantiate_source_for_user(chat_user_or_user_id, tool_source_class, *filtered_args,**filtered_kwargs)
+                instance = provider.instantiate_source_for_user(chat_user_or_user_id, tool_source_class)
 
             if instance is None:
                 continue  # Invalid source instance
 
             if hasattr(instance, 'valid') and not instance.valid:
                 continue
-
+            cls.active_sources_registry(user)[tool_source] = instance
             instantiated_sources.append(instance)
             for tool_def in instance.tool_defs:
                 callable_tool = CallableTool(definition=tool_def, instance=instance)

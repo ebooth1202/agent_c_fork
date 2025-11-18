@@ -4,7 +4,7 @@ from .context_helper_provider import ContextHelperProvider
 from .render_variable_provider import RenderVariableProvider
 from .env_provider import  AbstractEnvProvider
 
-DEFAULT_TOOL_SOURCE_SEPARATOR = "."
+DEFAULT_TOOL_SOURCE_SEPARATOR = "_"
 
 class AbstractToolSource(RenderVariableProvider, ContextHelperProvider):
     """
