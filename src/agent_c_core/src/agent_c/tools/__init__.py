@@ -1,3 +1,4 @@
+from agent_c.interfaces.tool_def import AbstractToolDefinition
 from .json_schema import json_schema
 from .tool_decorator import tool, agentc_tool
 from .tool_cache import ToolCache

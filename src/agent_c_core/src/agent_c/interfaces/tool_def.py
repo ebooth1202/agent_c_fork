@@ -1,7 +1,7 @@
 from typing import Callable, Any, Optional, Dict, List
 
 from agent_c.interfaces import StringOrTemplate
-from agent_c.tools.dependacy_spec import DependencySpec
+from agent_c.agent_runtimes.models.dependacy_spec import DependencySpec
 
 default_schema_dict = {'claude': {}, 'openai': {}}
 
