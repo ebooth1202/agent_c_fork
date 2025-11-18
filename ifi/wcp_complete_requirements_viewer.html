@@ -1,0 +1,1147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+    <title>Markdown Viewer</title>
+
+    <!-- Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com"/>
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet"/>
+
+    <!-- Highlight.js -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.7.0/styles/github.min.css"/>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.7.0/highlight.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.7.0/languages/csharp.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.7.0/languages/java.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.7.0/languages/python.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.7.0/languages/javascript.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.7.0/languages/typescript.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.7.0/languages/xml.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.7.0/languages/bash.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.7.0/languages/json.min.js"></script>
+
+    <!-- Marked -->
+    <script src="https://cdn.jsdelivr.net/npm/marked@4.0.0/marked.min.js"></script>
+
+    <!-- Mermaid -->
+    <script src="https://cdn.jsdelivr.net/npm/mermaid/dist/mermaid.min.js"></script>
+
+    <style>
+        :root {
+            --gold: #fdb825;
+            --indigo: #2c1a5d;
+            --peacock: #1f5d82;
+            --gulfstream: #6ca7d0;
+            --slate: #232d3d;
+            --glacier: #67686a;
+            --shamrock: #2fb677;
+            --cerulean: #2d84bb;
+            --midnight: #404041;
+            --light-gray: #ebebeb;
+            --sidebar-width: 300px;
+            --sidebar-min-width: 100px;
+            --sidebar-max-width: 600px;
+            --sidebar-bg: var(--light-gray);
+            --border-color: #e1e4e8;
+            --code-bg: #f8f9fa;
+            --text-color: var(--slate);
+            --heading-color: var(--indigo);
+            --link-color: var(--peacock);
+            --folder-icon-color: var(--gulfstream);
+            --file-icon-color: var(--glacier);
+            --toggle-btn-color: var(--glacier);
+            --toggle-btn-hover-color: var(--midnight);
+            --resize-handle-width: 8px;
+            --fullscreen-bg: rgba(0, 0, 0, 0.8);
+            --z-index-fullscreen: 1000;
+            --z-index-drag-handle: 10;
+            --z-index-back-to-top: 100;
+            --toc-bg-color: #f8f9fa;
+            --toc-border-color: var(--indigo);
+            --code-border-color: var(--gold);
+            --mermaid-bg-color: #f8f9fa;
+            --shadow-color: rgba(0, 0, 0, 0.1);
+            --section-spacing: 40px
+        }
+
+        * {
+            box-sizing: border-box
+        }
+
+        body {
+            font-family: 'Roboto', -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+            line-height: 1.6;
+            color: var(--text-color);
+            margin: 0;
+            padding: 0;
+            display: flex;
+            height: 100vh;
+            overflow: hidden
+        }
+
+        #sidebar {
+            width: var(--sidebar-width);
+            min-width: var(--sidebar-min-width);
+            max-width: var(--sidebar-max-width);
+            height: 100%;
+            overflow-y: auto;
+            background: var(--sidebar-bg);
+            border-right: 1px solid var(--border-color);
+            padding: 20px 0;
+            position: relative;
+            flex-shrink: 0
+        }
+
+        #sidebar-resize-handle {
+            position: absolute;
+            top: 0;
+            right: -5px;
+            width: var(--resize-handle-width);
+            height: 100%;
+            cursor: col-resize;
+            z-index: var(--z-index-drag-handle)
+        }
+
+        #content {
+            flex-grow: 1;
+            height: 100%;
+            overflow-y: auto;
+            padding: 20px 40px;
+            position: relative;
+            scroll-behavior: smooth
+        }
+
+        #sidebar-toggle {
+            position: absolute;
+            right: 10px;
+            top: 10px;
+            background: var(--sidebar-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 5px;
+            padding: 5px 8px;
+            cursor: pointer;
+            color: var(--toggle-btn-color);
+            font-weight: bold;
+            font-size: 14px;
+            z-index: 5
+        }
+
+        #sidebar-toggle:hover {
+            color: var(--toggle-btn-hover-color)
+        }
+
+        .tree-view {
+            list-style: none;
+            padding-left: 15px;
+            margin: 0
+        }
+
+        .tree-view li {
+            margin: 5px 0;
+            position: relative
+        }
+
+        .folder {
+            cursor: pointer;
+            user-select: none;
+            padding: 5px 8px;
+            border-radius: 3px;
+            display: flex;
+            align-items: center;
+            transition: background-color .2s, transform .1s
+        }
+
+        .folder:hover {
+            background: rgba(0, 0, 0, .05);
+            transform: translateX(2px)
+        }
+
+        .folder:before {
+            content: '📁';
+            margin-right: 8px;
+            color: var(--folder-icon-color)
+        }
+
+        .folder.open:before {
+            content: '📂'
+        }
+
+        .file {
+            padding: 5px 8px;
+            cursor: pointer;
+            user-select: none;
+            border-radius: 3px;
+            display: flex;
+            align-items: center;
+            transition: background-color .2s, transform .1s
+        }
+
+        .file:hover {
+            background: rgba(0, 0, 0, .05);
+            transform: translateX(2px)
+        }
+
+        .file:before {
+            content: '📄';
+            margin-right: 8px;
+            color: var(--file-icon-color)
+        }
+
+        .file.active {
+            background: rgba(44, 26, 93, 0.1);
+            color: var(--indigo);
+            font-weight: 500
+        }
+
+        .hidden {
+            display: none
+        }
+
+        .unresolved {
+            color: #dc3545 !important;
+            text-decoration: line-through !important;
+            cursor: help !important;
+            opacity: .7
+        }
+
+        .unresolved:hover {
+            opacity: 1;
+            background: rgba(220, 53, 69, 0.1);
+            padding: 2px 4px;
+            border-radius: 3px
+        }
+
+        #back-to-top {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            background: var(--indigo);
+            color: #fff;
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            cursor: pointer;
+            opacity: 0;
+            transition: opacity .3s, transform .3s;
+            z-index: var(--z-index-back-to-top);
+            box-shadow: 0 2px 5px var(--shadow-color)
+        }
+
+        #back-to-top.visible {
+            opacity: .7
+        }
+
+        #back-to-top:hover {
+            opacity: 1;
+            transform: translateY(-3px)
+        }
+
+        #markdown-content h1 {
+            padding-bottom: .3em;
+            font-size: 2em;
+            border-bottom: 1px solid var(--border-color);
+            margin-top: var(--section-spacing);
+            margin-bottom: 24px;
+            font-weight: 600;
+            color: var(--heading-color)
+        }
+
+        #markdown-content h2 {
+            padding-bottom: .3em;
+            font-size: 1.5em;
+            border-bottom: 1px solid var(--border-color);
+            margin-top: var(--section-spacing);
+            margin-bottom: 20px;
+            font-weight: 600;
+            color: var(--heading-color)
+        }
+
+        #markdown-content h3 {
+            font-size: 1.25em;
+            margin-top: 32px;
+            margin-bottom: 16px;
+            font-weight: 600;
+            color: var(--heading-color)
+        }
+
+        #markdown-content a {
+            color: var(--link-color);
+            text-decoration: none;
+            transition: color .2s
+        }
+
+        #markdown-content a:hover {
+            text-decoration: underline;
+            color: var(--indigo)
+        }
+
+        #markdown-content code {
+            font-family: SFMono-Regular, Consolas, Liberation Mono, Menlo, monospace;
+            padding: .2em .4em;
+            font-size: 85%;
+            background: var(--code-bg);
+            border-radius: 3px
+        }
+
+        #markdown-content pre {
+            background: var(--code-bg);
+            border-radius: 8px;
+            padding: 16px 16px 16px 20px;
+            overflow: auto;
+            margin: 0 0 24px;
+            position: relative;
+            border-left: 4px solid var(--code-border-color);
+            box-shadow: 0 2px 8px var(--shadow-color)
+        }
+
+        #markdown-content pre code {
+            padding: 0;
+            margin: 0;
+            background: transparent;
+            font-size: 85%;
+            line-height: 1.5;
+            display: block;
+            overflow-x: auto
+        }
+
+        #markdown-content > ul:first-of-type, #markdown-content > ol:first-of-type {
+            background: var(--toc-bg-color);
+            border-radius: 8px;
+            padding: 20px 20px 20px 40px;
+            margin-bottom: 32px;
+            border-left: 4px solid var(--toc-border-color);
+            box-shadow: 0 2px 8px var(--shadow-color)
+        }
+
+        #markdown-content > ul:first-of-type a, #markdown-content > ol:first-of-type a {
+            display: inline-block;
+            transition: transform .2s, color .2s;
+            padding: 2px 5px;
+            border-radius: 3px
+        }
+
+        #markdown-content > ul:first-of-type a:hover, #markdown-content > ol:first-of-type a:hover {
+            transform: translateX(3px);
+            background: rgba(44, 26, 93, 0.05)
+        }
+
+        #markdown-content > ul:first-of-type a.active, #markdown-content > ol:first-of-type a.active {
+            font-weight: 500;
+            background: rgba(44, 26, 93, 0.1);
+            color: var(--indigo)
+        }
+
+        #markdown-content blockquote {
+            padding: 0 1em;
+            color: #6a737d;
+            border-left: .25em solid #dfe2e5;
+            margin: 0 0 24px 0
+        }
+
+        #markdown-content table {
+            display: block;
+            width: 100%;
+            overflow: auto;
+            border-spacing: 0;
+            border-collapse: collapse;
+            margin: 0 0 24px
+        }
+
+        #markdown-content table tr {
+            background: #fff;
+            border-top: 1px solid #c6cbd1
+        }
+
+        #markdown-content table tr:nth-child(2n) {
+            background: #f6f8fa
+        }
+
+        #markdown-content table th, #markdown-content table td {
+            padding: 8px 13px;
+            border: 1px solid #dfe2e5
+        }
+
+        .code-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            position: absolute;
+            top: 0;
+            right: 0;
+            padding: 4px 10px;
+            font-size: 12px;
+            background: var(--code-bg);
+            border-bottom-left-radius: 6px;
+            z-index: 1
+        }
+
+        .code-language {
+            color: var(--glacier);
+            font-size: 12px;
+            text-transform: uppercase;
+            letter-spacing: .5px
+        }
+
+        .copy-btn {
+            background: transparent;
+            border: none;
+            cursor: pointer;
+            padding: 2px 6px;
+            margin-left: 10px;
+            color: var(--glacier);
+            font-size: 14px
+        }
+
+        .copy-btn:hover {
+            color: var(--indigo)
+        }
+
+        .fullscreen-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: var(--fullscreen-bg);
+            z-index: 1000;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            flex-direction: column
+        }
+
+        .fullscreen-content {
+            max-width: 95%;
+            max-height: 90%;
+            overflow: auto;
+            background: #fff;
+            padding: 20px;
+            border-radius: 10px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            box-shadow: 0 5px 20px rgba(0, 0, 0, .2)
+        }
+
+        .fullscreen-content img {
+            max-width: 100%;
+            max-height: 85vh;
+            object-fit: contain
+        }
+
+        .fullscreen-content .mermaid {
+            background: #fff;
+            padding: 30px;
+            border-radius: 8px
+        }
+
+        .fullscreen-close {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            color: #fff;
+            font-size: 30px;
+            cursor: pointer;
+            background: rgba(0, 0, 0, .5);
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            line-height: 1
+        }
+
+        .fullscreen-close:hover {
+            background: rgba(0, 0, 0, .7)
+        }
+
+        .fullscreen-trigger {
+            position: absolute;
+            top: 5px;
+            right: 5px;
+            background: rgba(0, 0, 0, .2);
+            color: #fff;
+            padding: 5px;
+            border-radius: 3px;
+            cursor: pointer;
+            display: none;
+            font-size: 16px;
+            z-index: 10
+        }
+
+        #markdown-content .mermaid-wrapper {
+            position: relative;
+            margin-bottom: 32px;
+            background: var(--mermaid-bg-color);
+            border-radius: 8px;
+            padding: 20px;
+            box-shadow: 0 2px 8px var(--shadow-color)
+        }
+
+        #markdown-content .mermaid-wrapper:hover .fullscreen-trigger, #markdown-content p:has(img):hover .fullscreen-trigger {
+            display: block
+        }
+
+        #markdown-content p:has(img) {
+            position: relative;
+            display: inline-block
+        }
+
+        @media (max-width: 768px) {
+            body {
+                flex-direction: column
+            }
+
+            #sidebar {
+                width: 100% !important;
+                height: auto;
+                max-height: 30vh;
+                border-right: none;
+                border-bottom: 1px solid var(--border-color)
+            }
+
+            #sidebar-resize-handle {
+                display: none
+            }
+
+            #content {
+                height: auto;
+                max-height: 70vh
+            }
+
+            #back-to-top {
+                bottom: 10px;
+                right: 10px;
+                width: 35px;
+                height: 35px
+            }
+        }
+    </style>
+</head>
+<body>
+<div id="sidebar">
+    <button id="sidebar-toggle" title="Toggle Sidebar">Hide</button>
+    <div id="sidebar-resize-handle" title="Drag to resize"></div>
+    <h3 style="margin:50px 16px 16px 16px;">IFI WCP Policy Level Coverages</h3>
+    <ul id="tree-view" class="tree-view"></ul>
+</div>
+
+<div id="content">
+    <div id="markdown-content"></div>
+    <div id="back-to-top" title="Back to top">↑</div>
+</div>
+
+<script>
+    // Injected by generator
+    const fileStructure = [{"name": "📊 Overview", "type": "file", "path": "final_requirements_split/wcp/_overview.md", "content": "# WCP (Workers Compensation) Policy Level Coverages Requirements\n\n**Line of Business:** WCP (Workers Compensation)  \n**Module:** Policy Level Coverages  \n**Document Version:** 1.0  \n**Effective Date:** 2024-12-19\n\n---\n\n## Overview\n\nThis document provides a comprehensive view of the Workers Compensation Policy Level Coverages requirements, created through reverse engineering by Agent C's specialized extraction team. The analysis captures field specifications, endorsement coverages, validation rules, and user interactions—all verified against source code with complete evidence trails.\n\n## What's Included\n\n- **4 General Information Fields:** Core policy configuration including Employer's Liability limits and Experience Modification\n- **7 Endorsement Coverages:** Optional coverage add-ons available for Indiana, Illinois, and Kentucky\n- **Complete Specifications:** Field details, validation rules, and user interactions\n- **Source Code References:** All requirements include file paths and line numbers for verification\n"}, {"name": "📝 General Information Fields (4)", "type": "folder", "path": "📝 General Information Fields (4)", "children": [{"name": "GI-001: Employer's Liability", "type": "file", "path": "final_requirements_split/wcp/general_info/employers_liability.md", "content": "# Employer's Liability\n\n## Field Specifications\n\n- **Field Type:** Dropdown selection\n- **Label:** *Employer's Liability\n- **Control ID:** ddlEmployersLiability\n- **Required:** Yes (asterisk indicates required status)\n- **Default Value:** **\"500 / 500 / 500\"** (Value ID: 313)\n- **Options:** 4 user-selectable limit combinations\n- **Data Binding:** Loaded from DiamondStaticData.xml configuration\n- **Page Location:** General Information section, Policy Level Coverages page\n\n## Complete Option Set\n\nUsers can select from the following Employer's Liability limit combinations:\n\n- **\"100 / 500 / 100\"** (Value ID: 311)\n- **\"500 / 500 / 500\"** (Value ID: 313) - (Default)\n- **\"500 / 1,000 / 500\"** (Value ID: 314)\n- **\"1,000 / 1,000 / 1,000\"** (Value ID: 316)\n\n**Hidden Options:** The configuration file contains 9 additional options marked with `ignoreForLists=\"Yes\"` that are not presented to users in the dropdown. These hidden options represent deprecated or system-reserved limit combinations.\n\n## User Selections/User Interactions\n\nUpon initial page load, the **\"Employer's Liability\"** dropdown defaults to **\"500 / 500 / 500\"**. Users must select one of the four available limit combinations from the dropdown before saving or rating the quote. The field is mandatory and cannot be left unselected.\n\nIf the policy requires umbrella coverage restart, the system automatically adjusts the Employer's Liability selection to meet underwriting requirements. When a user has previously selected **\"100 / 500 / 100\"** (the lowest available limit) and the policy now requires umbrella coverage, the system automatically upgrades the selection to **\"500 / 500 / 500\"** without user intervention. The system then displays an informational alert notifying the user of this automatic adjustment: **\"The Employers Liability limit defaulted to 500/500/500, which is the minimum limit required to quote an umbrella.\"**\n\nUsers can manually change their Employer's Liability selection at any time by selecting a different option from the dropdown and clicking any of the save buttons (**\"Save General Info\"**, **\"Save Endorsements\"**, **\"Save\"**, or **\"Save Classifications\"**).\n\n## Data Storage\n\nThe selected Employer's Liability limit value is stored on ALL state-level SubQuote objects in the Quote hierarchy using the `EmployersLiabilityId` property. This state-level storage pattern ensures each state on the quote has the same Employer's Liability limit, reflecting the policy-level nature of this coverage selection.\n\n**Storage Pattern:**\n- **Property Name:** SubQuote.EmployersLiabilityId\n- **Storage Level:** State-level SubQuotes (all states on quote)\n- **Data Type:** String (stores Value ID from DiamondStaticData.xml)\n- **Persistence:** Saved to database via QuoteSaveHelpers.SaveQuote method\n\nOn page load, the Coverage page Populate method reads the `EmployersLiabilityId` value from the first SubQuote object (`SubQuoteFirst.EmployersLiabilityId`) and sets the dropdown's selected value accordingly.\n\n## Conditional Validation\n\n**Required Field Validation:** The **\"Employer's Liability\"** field is subject to required field validation when users attempt to save the Coverage page. If the dropdown has no selection (`SelectedIndex < 0`), the system adds a validation error to the validation summary.\n\n**Error Message:** **\"Missing Employers Liability\"**\n\n**Umbrella Business Rule:** When a policy requires umbrella coverage restart (determined by `EffectiveDateHelper.doesRequireAPolicyHolderRestart` method), the system enforces a minimum Employer's Liability limit of **\"500 / 500 / 500\"**. If the user has previously selected **\"100 / 500 / 100\"** (Value ID 311), the system automatically upgrades the selection to **\"500 / 500 / 500\"** (Value ID 313) during the Populate method and displays an informational alert.\n\nThis business rule ensures underlying Employer's Liability limits meet umbrella policy underwriting requirements without requiring manual user correction.\n\n## UI Alert Messages\n\n<div style=\"background-color: #fff3cd; border-left: 4px solid #ffc107; padding: 12px 16px; margin: 16px 0; border-radius: 4px;\">\n\n### ⚠️ Alert 1: Missing Employers Liability\n\n- **Trigger:** User leaves ddlEmployersLiability dropdown unselected and attempts to save\n- **Message:** **\"Missing Employers Liability\"**\n- **Type:** Validation error (appears in validation summary)\n\n</div>\n\n<div style=\"background-color: #fff3cd; border-left: 4px solid #ffc107; padding: 12px 16px; margin: 16px 0; border-radius: 4px;\">\n\n### ⚠️ Alert 2: Umbrella Minimum Requirement Auto-Upgrade\n\n- **Trigger:** Policy requires umbrella restart AND previous limit was **\"100 / 500 / 100\"** → System auto-upgrades to **\"500 / 500 / 500\"**\n- **Message:** **\"The Employers Liability limit defaulted to 500/500/500, which is the minimum limit required to quote an umbrella.\"**\n- **Type:** Informational (JavaScript alert popup)\n\n</div>\n\n## Source Code Details\n\n**Primary Location:** ctl_WCP_Coverages.ascx Line 39 (dropdown definition)\n\n**Secondary Location:** ctl_WCP_Coverages.ascx.vb Lines 167-183 (ResetEmpLiabilityCheck umbrella logic), Lines 244-247 (Populate method LoadStaticData call), Lines 616-653 (Save method SubQuote storage), Lines 790-792 (required field validation), Line 136 (umbrella alert message)\n\n**External Dependencies:** DiamondStaticData.xml Lines 12110-12164 for option loading\n"}, {"name": "GI-002: Experience Modification", "type": "file", "path": "final_requirements_split/wcp/general_info/experience_modification.md", "content": "# Experience Modification\n\n## Field Specifications\n\n- **Field Type:** Textbox (numeric input)\n- **Label:** *Experience Modification\n- **Control ID:** txtExpMod\n- **Required:** Yes (asterisk indicates required status)\n- **Default Value:** \"1\" (no modification applied)\n- **Input Restrictions:** Numeric values greater than 0\n- **Validation:** Required field, numeric format, range validation (value > 0)\n- **Page Location:** General Information section, Policy Level Coverages page\n- **AutoPostBack:** Yes (triggers bdpExpModEffDate field enablement logic)\n\n## User Selections/User Interactions\n\nThe **\"Experience Modification\"** field defaults to \"1\" on new quotes, representing the standard rate with no experience modification applied. Users must enter a numeric value greater than 0 in this field. Common values include \"1\" for standard rates, or decimal values such as \"0.75\" (favorable experience credit) or \"1.25\" (unfavorable experience debit).\n\nWhen users change the **\"Experience Modification\"** value, the system immediately processes the change to control the **\"Experience Mod.Eff. Date\"** field. This progressive disclosure pattern creates a dynamic relationship between the two fields:\n\n- **When Experience Modification = 1:** The **\"Experience Mod.Eff. Date\"** field becomes disabled and not required. The field label changes to **\"Experience Mod.Eff. Date\"** (no asterisk). The business logic recognizes that an experience modification factor of 1.0 means \"no modification\" (standard rate), making an effective date unnecessary.\n\n- **When Experience Modification ≠ 1 (greater than or less than 1):** The **\"Experience Mod.Eff. Date\"** field becomes enabled and required. The field label changes to **\"*Experience Mod.Eff. Date\"** (asterisk added). Users must select an effective date from the date picker, documenting when the modified rate became effective.\n\nThis conditional enablement logic provides immediate visual feedback to users about whether the Experience Mod Effective Date is required for their specific quote.\n\n## Data Storage\n\nThe Experience Modification factor is stored at the top-level Quote object using the `ExperienceModificationFactor` property. This policy-level storage reflects that the experience modification applies to the entire Workers Compensation policy, not individual states.\n\n**Storage Pattern:**\n- **Property Name:** Quote.ExperienceModificationFactor\n- **Storage Level:** Top-level Quote object (policy-level)\n- **Data Type:** Decimal (stored as string representation)\n- **Persistence:** Saved to database via QuoteSaveHelpers.SaveQuote method\n\nDuring the Save method, if the `txtExpMod.Text` is blank or contains \"0\", the system defaults the value to \"1\" before saving to the Quote object. On page load, the Populate method reads `Quote.ExperienceModificationFactor` and populates the textbox, applying this default logic if the stored value is blank or zero.\n\n## Conditional Validation\n\n**Required Field Validation:** The **\"Experience Modification\"** field is always required. If the textbox is blank when users attempt to save, the system adds a validation error.\n\n**Error Message:** **\"Missing Experience Modification\"**\n\n**Format and Range Validation:** After verifying the field is not blank, the system validates that the value is numeric and greater than 0. If the value is non-numeric (e.g., \"abc\", \"N/A\") or less than or equal to 0 (e.g., \"0\", \"-5\"), the system adds a validation error.\n\n**Error Message:** **\"Invalid Experience Modification\"**\n\n**Cross-Field Dependency:** When Experience Modification value is greater than 1, the system enforces conditional required validation on the **\"Experience Mod.Eff. Date\"** field. The validation logic checks if `bdpExpModEffDate.SelectedValue Is Nothing` when `txtExpMod > 1`, and if so, adds a validation error for the missing date.\n\nThis cross-field dependency ensures that modified rates (ExpMod ≠ 1) are properly documented with an effective date, while standard rates (ExpMod = 1) do not require date documentation.\n\n## UI Alert Messages\n\n<div style=\"background-color: #fff3cd; border-left: 4px solid #ffc107; padding: 12px 16px; margin: 16px 0; border-radius: 4px;\">\n\n### ⚠️ Alert 1: Missing Experience Modification\n\n- **Trigger:** User leaves txtExpMod textbox blank and attempts to save\n- **Message:** **\"Missing Experience Modification\"**\n- **Type:** Validation error (appears in validation summary)\n\n</div>\n\n<div style=\"background-color: #fff3cd; border-left: 4px solid #ffc107; padding: 12px 16px; margin: 16px 0; border-radius: 4px;\">\n\n### ⚠️ Alert 2: Invalid Experience Modification\n\n- **Trigger 1:** User enters non-numeric value and attempts to save\n- **Trigger 2:** User enters numeric value ≤ 0 and attempts to save\n- **Message:** **\"Invalid Experience Modification\"**\n- **Type:** Validation error (appears in validation summary)\n\n</div>\n\n## Source Code Details\n\n**Primary Location:** ctl_WCP_Coverages.ascx Lines 43-44 (txtExpMod textbox definition with AutoPostBack)\n\n**Secondary Location:** ctl_WCP_Coverages.ascx.vb Lines 303-309 (Populate method default value logic), Lines 655-658 (Save method storage), Lines 913-923 (txtExpMod_TextChanged event handler), Lines 793-806 (validation logic), Lines 794-795 (Missing error), Lines 798-799 (Invalid error)\n\n**External Dependencies:** NA\n"}, {"name": "GI-003: Experience Mod Eff Date", "type": "file", "path": "final_requirements_split/wcp/general_info/experience_mod_eff_date.md", "content": "# Experience Mod Effective Date\n\n## Field Specifications\n\n- **Field Type:** Date Picker (BasicDatePicker control)\n- **Label:** *Experience Mod.Eff. Date (asterisk appears/disappears dynamically)\n- **Control ID:** bdpExpModEffDate\n- **Required:** Conditionally (required only when Experience Modification > 1)\n- **Default Value:** None (blank unless previously saved)\n- **Validation:** Conditional required field validation based on txtExpMod value\n- **Page Location:** General Information section, Policy Level Coverages page\n- **Dynamic Enablement:** Enabled/disabled based on Experience Modification value\n\n## User Selections/User Interactions\n\nThe **\"Experience Mod.Eff. Date\"** field has dynamic required status controlled by the **\"Experience Modification\"** field value. The field label and enablement state change automatically when users modify the Experience Modification value:\n\n- **When Experience Modification = 1:** The label displays **\"Experience Mod.Eff. Date\"** (no asterisk), indicating the field is not required. The date picker is disabled (grayed out), preventing users from entering a date. This reflects the business rule that standard rates (ExpMod = 1) do not need an effective date.\n\n- **When Experience Modification ≠ 1:** The label displays **\"*Experience Mod.Eff. Date\"** (asterisk added), indicating the field is now required. The date picker is enabled, allowing users to select an effective date. Users must select a valid date before saving the quote when the Experience Modification is greater than or less than 1.\n\nThis conditional enablement provides clear visual feedback about field requirements. Users cannot accidentally enter a date when it's not needed (field disabled), and the required asterisk clearly indicates when date entry is mandatory.\n\nIf users attempt to save the Coverage page with Experience Modification greater than 1 and no date selected, the system displays a validation error requiring date entry before proceeding.\n\n## Data Storage\n\nThe Experience Mod Effective Date is stored at the top-level Quote object using the `RatingEffectiveDate` property. This policy-level storage reflects that the experience modification effective date applies to the entire Workers Compensation policy rating calculation.\n\n**Storage Pattern:**\n- **Property Name:** Quote.RatingEffectiveDate\n- **Storage Level:** Top-level Quote object (policy-level)\n- **Data Type:** Date\n- **Persistence:** Saved to database via QuoteSaveHelpers.SaveQuote method\n\nDuring the Save method, the system reads the date picker's selected value (`bdpExpModEffDate.SelectedValue`) and stores it in `Quote.RatingEffectiveDate`. On page load, the Populate method reads `Quote.RatingEffectiveDate` and populates the date picker control.\n\n## Conditional Validation\n\n**Conditional Required Field Validation:** The **\"Experience Mod.Eff. Date\"** field is subject to conditional required validation based on the **\"Experience Modification\"** value. The validation logic only applies when Experience Modification is greater than 1:\n\n- **When txtExpMod > 1 AND bdpExpModEffDate has no value:** System adds validation error\n- **When txtExpMod = 1:** Field validation is skipped (field is disabled and not required)\n\n**Error Message:** **\"Missing Experience Mod. Eff. Date\"**\n\n**Business Rule:** Experience Modification factor of 1.0 means \"no modification\" (standard rate). Since there is no modified rate to document, an effective date is unnecessary. Only modified rates (ExpMod ≠ 1) require documenting when the modification became effective for accurate premium calculation.\n\n## UI Alert Messages\n\n<div style=\"background-color: #fff3cd; border-left: 4px solid #ffc107; padding: 12px 16px; margin: 16px 0; border-radius: 4px;\">\n\n### ⚠️ Alert 1: Missing Experience Mod. Eff. Date\n\n- **Trigger:** txtExpMod value > 1 AND bdpExpModEffDate is blank and user attempts to save\n- **Message:** **\"Missing Experience Mod. Eff. Date\"**\n- **Type:** Validation error (appears in validation summary)\n- **Note:** This alert only triggers when Experience Modification is greater than 1. When Experience Modification equals 1, the field is disabled and validation is skipped.\n\n</div>\n\n## Source Code Details\n\n**Primary Location:** ctl_WCP_Coverages.ascx Lines 45-48 (bdpExpModEffDate date picker and label definition)\n\n**Secondary Location:** ctl_WCP_Coverages.ascx.vb Lines 913-923 (txtExpMod_TextChanged event handler), Lines 659-661 (Save method storage), Lines 800-805 (conditional validation), Lines 802-804 (validation error message)\n\n**External Dependencies:** NA\n"}, {"name": "GI-004: Policyholder Tax ID (Hidden Required)", "type": "file", "path": "final_requirements_split/wcp/general_info/policyholder_tax_id.md", "content": "# Policyholder Tax Identification (Business)\n\n## Field Specifications\n\n- **Field Type:** Progressive disclosure field set - dropdown reveals one of two textboxes\n- **Primary Control:** Tax ID Type dropdown (ddTaxIDType)\n  - **Label:** \"Tax ID Type:\" (no asterisk)\n  - **Options:** Blank, \"FEIN\" (Value: 2), \"SSN\" (Value: 1)\n  - **Default Value:** Blank (no selection)\n  - **Visibility:** Only visible for Business policyholders (divCommName section)\n  \n- **Secondary Control 1:** SSN textbox (txtSSNBusiness)\n  - **Label:** \"SSN:\" (no asterisk despite being REQUIRED for WCP)\n  - **Max Length:** 11 characters (including hyphens)\n  - **Input Mask:** \"000-00-0000\" (XXX-XX-XXXX format)\n  - **Initial State:** Hidden (`style=\"display: none;\"`)\n  - **Progressive Disclosure:** Revealed when ddTaxIDType = \"SSN\" (Value: 1)\n  \n- **Secondary Control 2:** TIN textbox (txtFEIN)\n  - **Label:** \"TIN:\" (no asterisk despite being REQUIRED for WCP)\n  - **Max Length:** 11 characters (including hyphens)\n  - **Input Mask:** \"00-0000000\" (XX-XXXXXXX format)\n  - **Initial State:** Hidden (`style=\"display: none;\"`)\n  - **Progressive Disclosure:** Revealed when ddTaxIDType = \"FEIN\" (Value: 2)\n\n- **Page Context:** Application page > Policyholder section (ctlInsured.ascx control, divCommName section)\n- **Policyholder Type:** Business policyholders only (not visible for Personal/Individual policyholders)\n- **Control Location:** Between Legal Entity dropdown and Business Started Date field\n\n## Complete Option Set\n\n**Tax ID Type Dropdown (ddTaxIDType):**\n- **\"\"** (blank - no selection)\n- **\"FEIN\"** (Value ID: 2) - Federal Employer Identification Number\n- **\"SSN\"** (Value ID: 1) - Social Security Number\n\n**Note:** Selection of FEIN or SSN reveals corresponding input field (txtFEIN or txtSSNBusiness).\n\n## User Selections/User Interactions\n\n**Progressive Disclosure Workflow:**\n\nFor business policyholders on the WCP Application page, users must provide Tax Identification information using a two-step progressive disclosure pattern:\n\n**Step 1: Tax ID Type Selection**\nUsers select the type of Tax ID they will provide from the **\"Tax ID Type\"** dropdown. When users change the dropdown selection, the system immediately reveals the appropriate input field while hiding the other field.\n\n**Step 2: Tax Number Entry**\nOnce the Tax ID Type is selected, the corresponding field appears:\n- When **\"FEIN\"** is selected: The **\"TIN:\"** field appears. Users enter the Federal Employer Identification Number in XX-XXXXXXX format (9 digits with hyphen after 2nd digit). The system restricts input to numeric characters and automatically formats with hyphen.\n- When **\"SSN\"** is selected: The **\"SSN:\"** field appears. Users enter the Social Security Number in XXX-XX-XXXX format (9 digits with hyphens after 3rd and 5th digits). The system restricts input to numeric characters and automatically formats with hyphens.\n\n**For Workers Compensation (WCP) LOB:** Despite the fields having no asterisks in their labels, business policyholders **MUST provide either FEIN or SSN**. The system validates the selected Tax ID field when users attempt to save or proceed. If the field is empty or invalid, the system displays validation errors blocking progression until corrected.\n\n**For Personal/Individual Policyholders:** The Tax ID Type dropdown and progressive disclosure pattern are NOT visible. Personal policyholders see a single **\"SSN:\"** field (txtSSN) which is OPTIONAL - validation only applies if the user enters a value.\n\n## Data Storage\n\n**Storage Location:** Application database, Policyholder.Name object\n\n**Fields:**\n- **TaxTypeId:** Stores Tax ID Type selection\n  - \"1\" = SSN (from txtSSNBusiness)\n  - \"2\" = FEIN (from txtFEIN)\n  - NULL = No Tax ID Type selected\n  \n- **TaxNumber:** Stores the Tax Identification Number (SSN or FEIN)\n  - Format: 9 digits (hyphens removed before storage)\n  - Storage: String format (e.g., \"123456789\")\n  - Source: txtSSNBusiness.Text OR txtFEIN.Text (depending on TaxTypeId selection)\n\n**Storage Method:** ctlInsured.ascx.vb Save method sets Policyholder.Name.TaxTypeId and Policyholder.Name.TaxNumber properties based on dropdown selection and corresponding textbox value.\n\n**Data Retrieval:** ctlInsured.ascx.vb Populate method loads TaxTypeId and TaxNumber from database, sets ddTaxIDType selection, reveals appropriate field (txtSSNBusiness or txtFEIN), and populates with saved TaxNumber value.\n\n## Conditional Validation\n\n**Validation Status: CONDITIONALLY REQUIRED based on LOB**\n\n**For Workers Compensation (WCP) LOB - Business Policyholders:**\n\n**REQUIRED:** When Quote.LobType = WorkersCompensation AND Policyholder Type = Business (divCommName), validation is ALWAYS bound to the selected Tax ID field (txtSSNBusiness OR txtFEIN), making it **REQUIRED** despite no asterisk in UI label.\n\n**Validation Rules:**\n- **Tax Number Required:** When Tax ID Type is selected (FEIN or SSN), the corresponding field MUST contain a valid value\n- **Format Validation:** Tax number must be exactly 9 digits (after removing hyphens)\n- **Invalid Value Check:** Tax number cannot be \"000000000\"\n- **Pattern Match:** Tax number must match regex `\\d{9}$` (9 consecutive digits)\n\n**Validation Binding Logic:**\n- **txtSSNBusiness:** Validation bound when `(field is not empty) OR (LOB = WorkersCompensation)`\n- **txtFEIN:** Validation bound when `(LOB = WorkersCompensation) OR (field is not empty AND commercial data prefill did not leave TaxNumber empty)`\n\n**For Other LOBs - Business Policyholders:**\n\n**OPTIONAL:** Validation is only bound if user enters a value in the field. If field is left empty, no validation error occurs.\n\n**For Personal/Individual Policyholders (All LOBs):**\n\n**OPTIONAL:** txtSSN field validation is only bound if user enters a value. Field can remain empty without validation error.\n\n**Cross-Field Dependency:**\n\n**Tax ID Type Selection → Field Requirement:**\n- When ddTaxIDType is blank: No Tax ID field visible, no validation\n- When ddTaxIDType = \"FEIN\": txtFEIN field revealed and REQUIRED for WCP\n- When ddTaxIDType = \"SSN\": txtSSNBusiness field revealed and REQUIRED for WCP\n\n**Conditional Logic:** The requirement exists at the SERVER-SIDE validation level, not at the UI label level. This creates a \"hidden required field\" pattern where users may not realize the field is required until validation fails.\n\n## UI Alert Messages\n\n<div style=\"background-color: #fff3cd; border-left: 4px solid #ffc107; padding: 12px 16px; margin: 16px 0; border-radius: 4px;\">\n\n### ⚠️ Alert 1: Invalid SSN\n\n- **Trigger:** txtSSNBusiness contains value that fails format validation\n- **Conditions:** SSN is not 9 digits, contains non-numeric characters, or is \"000000000\"\n- **User Action Required:** Correct SSN format to XXX-XX-XXXX with valid 9 digits\n- **Type:** Validation error (blocks save/progression)\n\n</div>\n\n<div style=\"background-color: #fff3cd; border-left: 4px solid #ffc107; padding: 12px 16px; margin: 16px 0; border-radius: 4px;\">\n\n### ⚠️ Alert 2: Invalid FEIN\n\n- **Trigger:** txtFEIN contains value that fails format validation\n- **Conditions:** FEIN is not 9 digits, contains non-numeric characters, or is \"000000000\"\n- **User Action Required:** Correct FEIN format to XX-XXXXXXX with valid 9 digits\n- **Type:** Validation error (blocks save/progression)\n\n</div>\n\n**Note:** For WCP LOB business policyholders, if user attempts to save without providing Tax ID (leaving Tax ID Type blank or selected Tax ID field empty), the system displays the appropriate validation error message.\n\n## Source Code Details\n\n**Primary Location:** ctlInsured.ascx Lines 79-88 (ddTaxIDType dropdown, txtFEIN textbox, txtSSNBusiness textbox definitions within divCommName section)\n\n**Secondary Location:** ctlInsured.ascx.vb Lines 515-538 (conditional validation binding based on LOB type), Lines 586-594 (PolicyholderTaxNumEmptyAfterCommercialDataPrefillFirmographics helper function), Line 610 (txtSSN input mask), Line 611 (txtSSNBusiness input mask), Line 612 (txtFEIN input mask), Line 624 (ddTaxIDType onChange progressive disclosure logic), InsuredValidator.cs Lines 132-138 (routes validation to NameValidator), NameValidator.cs Lines 198-212 (Personal vs Commercial validation logic), VRGeneralValidations.cs Lines 38-40 (Val_IsValidSSN method), Lines 307-312 (isValidSSN test case), Lines 561 and 581 (error message generation), CommonValidations.cs Lines 358-366 (IsValidSSN format validation method)\n\n**External Dependencies:** NA\n"}]}, {"name": "📋 Endorsement Coverages (7)", "type": "folder", "path": "📋 Endorsement Coverages (7)", "children": [{"name": "END-001: Inclusion of Sole Proprietors (IN/IL/KY)", "type": "file", "path": "final_requirements_split/wcp/endorsements/END-001_inclusion_sole_proprietors.md", "content": "# Inclusion of Sole Proprietors, Partners, and LLC Members\n\n## Field Specifications\n\n- **Field Type:** Checkbox\n- **Label:** Inclusion of Sole Proprietors, Partners, and LLC Members (WC 00 03 10)(IN/IL/KY)\n  - **Note:** Label text changes dynamically based on quote effective date and governing state. When Kentucky WCP is enabled (effective date >= Kentucky WCP launch date), label displays \"(IN/IL/KY)\". On older quotes (effective date < Kentucky launch date), label displays \"(IN/IL)\" only.\n- **Control ID:** chkInclusionOfSoleProp\n- **Required:** No (optional endorsement selection)\n- **Default Value:** Unchecked\n- **State Availability:** Indiana (IN), Illinois (IL), Kentucky (KY) - available when any of these states is on the quote\n- **Page Location:** Endorsements section, Policy Level Coverages page\n- **Progressive Disclosure:** When checked, triggers Application page requirements for individual-level data entry\n\n## User Selections/User Interactions\n\nThe **\"Inclusion of Sole Proprietors, Partners, and LLC Members\"** checkbox allows users to add coverage for business owners and LLC members who elect to be included under the Workers Compensation policy. This endorsement is available when Indiana, Illinois, or Kentucky is present on the quote.\n\nWhen users check this checkbox, the system immediately displays a confirmation message with important health insurance documentation requirements: **'Sole Proprietors, Partners & LLC Members who elect to be included must provide written proof of health insurance coverage via the Upload tool in VelociRater or sent to your Underwriter.'** This informational alert educates users about regulatory requirements before they proceed to the Application page for data entry.\n\nIf users attempt to uncheck the checkbox after previously selecting it, the system displays a confirmation dialog: **'Are you sure you want to delete this coverage?'** Users can click **\"OK\"** to confirm deletion (checkbox unchecks and Application page records are cleared) or **\"Cancel\"** to keep the endorsement selected (checkbox remains checked).\n\nUpon saving the Coverage page with this endorsement selected, users must navigate to the Application page to complete additional required data entry. The Application page displays a Named Individual section requiring users to enter information for each sole proprietor, partner, or LLC member to be included under the policy.\n\n## Application Page Requirements\n\nWhen the **\"Inclusion of Sole Proprietors\"** endorsement is selected on the Coverage page, the Application page displays a Named Individual section with the following required fields for each individual:\n\n**Required Fields:**\n\n- **Name** (txtName) - Full name of the individual to be included\n  - **Validation:** Required field (cannot be blank)\n  - **Error Message:** **\"Missing Name\"**\n  - **Storage:** Name.CommercialName1 property on QuickQuoteInclusionOfSoleProprietorRecord object\n\n- **Type** (ddlType) - Position/title type for the individual\n  - **Validation:** Required field (must select an option)\n  - **Error Message:** **\"Missing Type\"**\n  - **Options:** Loaded from DiamondStaticData.xml via QuickQuotePropertyName.PositionTitleTypeId\n  - **Default Value:** \"7\" (Sole Proprietor)\n  - **Example Options:** Sole Proprietor, Partner, LLC Member, Managing Member\n  - **Storage:** PositionTitleTypeId property on QuickQuoteInclusionOfSoleProprietorRecord object\n\n**Informational Guidance:**\n\nThe Application page displays the same health insurance requirement message shown on the Coverage page: **\"Sole Proprietors, Partners & LLC Members who elect to be included must provide written proof of health insurance coverage via the Upload tool in VelociRater or sent to your Underwriter.\"** This reminder reinforces the documentation requirement during individual data entry.\n\n**Record Management:**\n\nUsers can add multiple individual records using the **\"Add New\"** link button. Each individual creates a new QuickQuoteInclusionOfSoleProprietorRecord in the governing state quote's InclusionOfSoleProprietorRecords collection. Users can delete individual records using the **\"Delete\"** link button.\n\n## Data Storage\n\n**Coverage Page Storage:**\n- **Property Name:** GoverningStateQuote.HasInclusionOfSoleProprietorsPartnersOfficersAndOthers\n- **Storage Level:** Governing state quote only (not stored per state)\n- **Data Type:** Boolean (True when checkbox checked, False when unchecked)\n- **Persistence:** Saved to database via QuoteSaveHelpers.SaveQuote method\n\n**Application Page Storage:**\n- **Collection Property:** GoverningStateQuote.InclusionOfSoleProprietorRecords\n- **Collection Type:** List(Of QuickQuoteInclusionOfSoleProprietorRecord)\n- **Record Properties:**\n  - Name.CommercialName1 (individual's full name)\n  - Name.TypeId = \"2\" (hardcoded commercial name type)\n  - PositionTitleTypeId (selected from ddlType dropdown)\n- **Storage Level:** Governing state quote only\n\nWhen users check the endorsement checkbox on the Coverage page, the Save method sets `HasInclusionOfSoleProprietorsPartnersOfficersAndOthers = True` on the governing state quote. When users uncheck the checkbox, the property is set to False. On the Application page, individual records are added to or removed from the `InclusionOfSoleProprietorRecords` collection.\n\n## UI Alert Messages\n\n<div style=\"background-color: #fff3cd; border-left: 4px solid #ffc107; padding: 12px 16px; margin: 16px 0; border-radius: 4px;\">\n\n### ⚠️ Alert 1: Health Insurance Requirement\n\n- **Trigger:** User checks the Inclusion of Sole Proprietors checkbox\n- **Message:** **\"Sole Proprietors, Partners & LLC Members who elect to be included must provide written proof of health insurance coverage via the Upload tool in VelociRater or sent to your Underwriter.\"**\n- **Type:** Informational (JavaScript alert popup)\n\n</div>\n\n<div style=\"background-color: #fff3cd; border-left: 4px solid #ffc107; padding: 12px 16px; margin: 16px 0; border-radius: 4px;\">\n\n### ⚠️ Alert 2: Coverage Deletion Confirmation\n\n- **Trigger:** User unchecks the checkbox (previously checked)\n- **Message:** **\"Are you sure you want to delete this coverage?\"**\n- **Type:** Confirmation (JavaScript confirm dialog)\n- **User Options:** **\"OK\"** (confirm deletion) or **\"Cancel\"** (keep endorsement selected)\n\n</div>\n\n<div style=\"background-color: #fff3cd; border-left: 4px solid #ffc107; padding: 12px 16px; margin: 16px 0; border-radius: 4px;\">\n\n### ⚠️ Alert 3: Missing Name (Application Page)\n\n- **Trigger:** User leaves Name field blank on Application page and attempts to save\n- **Message:** **\"Missing Name\"**\n- **Type:** Validation error (appears in validation summary)\n\n</div>\n\n<div style=\"background-color: #fff3cd; border-left: 4px solid #ffc107; padding: 12px 16px; margin: 16px 0; border-radius: 4px;\">\n\n### ⚠️ Alert 4: Missing Type (Application Page)\n\n- **Trigger:** User does not select Type dropdown option on Application page and attempts to save\n- **Message:** **\"Missing Type\"**\n- **Type:** Validation error (appears in validation summary)\n\n</div>\n\n## Source Code Details\n\n**Primary Location:** ctl_WCP_Coverages.ascx Line 77 (chkInclusionOfSoleProp checkbox definition)\n\n**Secondary Location:** ctl_WCP_Coverages.ascx.vb Lines 251-280 (Populate method label updates), Lines 260-263 (KY gov state logic), Lines 275-280 (KY effective date check), Lines 706-710 (Save method storage), Line 95 (AddScriptWhenRendered event binding), vrWCP.js Lines 67-106 (CoverageCheckboxChanged function), Lines 71-72 (health insurance alert), Line 86 (deletion confirmation), ctl_WCP_NamedIndividual.ascx.vb Lines 22-28 (MyNamedIndividual property), Lines 351-360 (lnkNew_Click), Lines 423-433 (lnkDelete_Click), Lines 260-265 (Save method), Lines 305-318 (ValidateControl), Lines 309-311 (Name validation), Lines 316-318 (Type validation), Lines 127-148 (SetControlType), Line 191 (Populate default Type)\n\n**External Dependencies:** NA\n"}, {"name": "END-002: Blanket Waiver of Subrogation (IN/IL)", "type": "file", "path": "final_requirements_split/wcp/endorsements/END-002_blanket_waiver_subrogation.md", "content": "# Blanket Waiver of Subrogation\n\n## Field Specifications\n\n- **Field Type:** Checkbox\n- **Label:** Blanket Waiver of Subrogation (WCP 1001)(IN/IL)\n- **Control ID:** chkBlanketWaiverOfSubro\n- **Required:** No (optional endorsement selection)\n- **Default Value:** Unchecked\n- **State Availability:** Indiana (IN) and/or Illinois (IL) - available when either state is on the quote\n  - **Special Visibility Rule:** When Kentucky is the governing state, this endorsement is visible only if Indiana or Illinois is also present as a subquote state\n- **Page Location:** Endorsements section, Policy Level Coverages page\n- **Application Page Requirements:** None (no downstream data entry required)\n\n## User Selections/User Interactions\n\nThe **\"Blanket Waiver of Subrogation\"** checkbox allows users to add blanket waiver coverage that waives the insurer's subrogation rights for all contracts or agreements without requiring individual waiver documentation. This endorsement is available when Indiana or Illinois is present on the quote.\n\nUsers can check or uncheck this checkbox at any time. When users check the checkbox, no additional alerts or progressive disclosure occurs - users simply save the Coverage page to persist their selection. Unlike the named **\"Waiver of Subrogation\"** endorsement, the blanket waiver does not require specifying a number of waivers or entering individual waiver records on the Application page.\n\nIf users attempt to uncheck the checkbox after previously selecting it, the system displays a confirmation dialog: **'Are you sure you want to delete this coverage?'** Users can click **\"OK\"** to confirm deletion (checkbox unchecks) or **\"Cancel\"** to keep the endorsement selected (checkbox remains checked).\n\n## Data Storage\n\n**Coverage Page Storage:**\n- **Property Name:** GoverningStateQuote.BlanketWaiverOfSubrogation\n- **Storage Level:** Governing state quote only (not stored per state)\n- **Data Type:** String (stores value \"4\" when checked, empty string when unchecked)\n- **Persistence:** Saved to database via QuoteSaveHelpers.SaveQuote method\n\nThe Save method sets the `BlanketWaiverOfSubrogation` property to \"4\" when the checkbox is checked, or to an empty string when unchecked. This string value \"4\" likely represents a flat premium or rate code used by the rating engine for blanket waiver calculations.\n\n**No Application Page Storage:** The Blanket Waiver of Subrogation endorsement does not require Application page data entry and has no associated record collections.\n\n## UI Alert Messages\n\n<div style=\"background-color: #fff3cd; border-left: 4px solid #ffc107; padding: 12px 16px; margin: 16px 0; border-radius: 4px;\">\n\n### ⚠️ Alert 1: Coverage Deletion Confirmation\n\n- **Trigger:** User unchecks the checkbox (previously checked)\n- **Message:** **\"Are you sure you want to delete this coverage?\"**\n- **Type:** Confirmation (JavaScript confirm dialog)\n- **User Options:** **\"OK\"** (confirm deletion) or **\"Cancel\"** (keep endorsement selected)\n\n</div>\n\n## Source Code Details\n\n**Primary Location:** ctl_WCP_Coverages.ascx Line 82 (checkbox definition)\n\n**Secondary Location:** ctl_WCP_Coverages.ascx.vb Lines 264-268 (KY visibility logic), Lines 334-338 (IN/IL visibility), Lines 712-716 (Save method storage), Line 96 (event binding), vrWCP.js Lines 67-106 (JavaScript handler), Line 86 (deletion confirmation)\n\n**External Dependencies:** NA\n"}, {"name": "END-003: Waiver of Subrogation (IN/IL)", "type": "file", "path": "final_requirements_split/wcp/endorsements/END-003_waiver_subrogation.md", "content": "# Waiver of Subrogation\n\n## Field Specifications\n\n- **Field Type:** Checkbox with progressive disclosure textbox\n- **Label:** Waiver of Subrogation (WC 00 03 13)(IN/IL)\n- **Control ID:** chkWaiverofSubro\n- **Required:** No (optional endorsement selection)\n- **Default Value:** Unchecked\n- **State Availability:** Indiana (IN) and/or Illinois (IL) - available when either state is on the quote\n  - **Special Visibility Rule:** When Kentucky is the governing state, this endorsement is visible only if Indiana or Illinois is also present as a subquote state\n- **Page Location:** Endorsements section, Policy Level Coverages page\n- **Progressive Disclosure:** When checked, reveals **\"Number of Waivers\"** field (txtNumberOfWaivers)\n- **Application Page Requirements:** Yes (requires individual waiver records with count matching Number of Waivers value)\n\n## Complete Option Set (Number of Waivers Field)\n\n**Progressive Disclosure Field:**\n- **Field Type:** Textbox (numeric input)\n- **Label:** *Number of Waivers (asterisk indicates required when visible)\n- **Control ID:** txtNumberOfWaivers\n- **Required:** Yes (when Waiver of Subrogation checkbox is checked)\n- **Input Restrictions:** Numeric characters only (0-9), enforced via client-side onkeypress attribute\n- **Validation:** Required field (when visible), numeric format, range validation (value > 0)\n- **Visibility:** Hidden by default (display:none), becomes visible when chkWaiverofSubro is checked\n\nUsers must enter a positive integer specifying how many individual waiver records they need to create on the Application page. Common values include 1, 2, 5, 10, or any positive integer representing the number of contracts or entities for which subrogation rights are being waived.\n\n## User Selections/User Interactions\n\nThe **\"Waiver of Subrogation\"** checkbox allows users to add named waiver coverage that waives the insurer's subrogation rights for specific contracts or entities. Unlike the blanket waiver, this endorsement requires documenting each individual waiver on the Application page.\n\nWhen users check the **\"Waiver of Subrogation\"** checkbox, the system immediately reveals the **\"Number of Waivers\"** field. Additional fields appear below the checkbox, and users must enter a numeric value specifying how many waiver records they need to create on the Application page. For example, if a business has 5 contracts requiring waivers, the user enters \"5\" in the **\"Number of Waivers\"** field.\n\nThe **\"Number of Waivers\"** textbox restricts input to numeric characters only (0-9). If users attempt to type alphabetic or special characters, those keystrokes are blocked. However, users can still paste non-numeric text, so server-side validation enforces the numeric requirement definitively.\n\nWhen users save the Coverage page with this endorsement selected and a valid number of waivers entered, they must navigate to the Application page to complete individual waiver data entry. The Application page displays Named Individual sections matching the count specified in the **\"Number of Waivers\"** field.\n\nIf users attempt to uncheck the checkbox after previously selecting it, the system displays a confirmation dialog: **'Are you sure you want to delete this coverage?'** If users click **\"OK\"**, the checkbox unchecks, the **\"Number of Waivers\"** field row becomes hidden again, the field value is cleared, and any Application page waiver records are removed. If users click **\"Cancel\"**, the checkbox remains checked and the field remains visible.\n\n## Application Page Requirements\n\nWhen the **\"Waiver of Subrogation\"** endorsement is selected on the Coverage page, the Application page displays Named Individual sections with the following required fields for each waiver:\n\n**Required Fields:**\n\n- **Name** (txtName) - Name of entity or description of contract for which subrogation is waived\n  - **Validation:** Required field (cannot be blank)\n  - **Error Message:** **\"Missing Name\"**\n  - **Storage:** Name.CommercialName1 property on QuickQuoteWaiverOfSubrogationRecord object\n\n**Record Count Requirement:**\n\nThe number of individual waiver records entered on the Application page must exactly match the count specified in the **\"Number of Waivers\"** field on the Coverage page. For example, if users entered \"5\" for Number of Waivers, they must create exactly 5 Named Individual records on the Application page before the quote can proceed to rating.\n\nThis count-matching requirement is enforced implicitly through the Application page workflow - the page displays individual entry sections matching the specified count, and users must complete all sections.\n\n**Premium Calculation:**\n\nEach waiver incurs a flat premium of $50. This premium amount is hardcoded as PremiumId \"3\" and is stored on the governing state quote's `WaiverOfSubrogationPremiumId` property during the Coverage page Save method. The rating engine uses this premium ID to calculate the total waiver premium (Number of Waivers × $50).\n\n**Record Management:**\n\nUsers can add individual waiver records using the **\"Add New\"** link button and remove records using the **\"Delete\"** link button on the Application page. Each waiver creates a new QuickQuoteWaiverOfSubrogationRecord in the governing state quote's WaiverOfSubrogationRecords collection.\n\n## Data Storage\n\n**Coverage Page Storage (Endorsement Selection and Count):**\n- **Property Name:** GoverningStateQuote.HasWaiverOfSubrogation\n- **Storage Level:** Governing state quote only\n- **Data Type:** Boolean (True when checkbox checked, False when unchecked)\n\n- **Property Name:** GoverningStateQuote.WaiverOfSubrogationNumberOfWaivers\n- **Data Type:** Integer (stored as string or numeric)\n- **Value:** Equals txtNumberOfWaivers.Text value when checkbox checked, 0 when unchecked\n\n- **Property Name:** GoverningStateQuote.WaiverOfSubrogationPremiumId\n- **Data Type:** String\n- **Value:** \"3\" (represents $50 flat premium per waiver) when checkbox checked, empty string when unchecked\n\n**Application Page Storage (Individual Waiver Records):**\n- **Collection Property:** GoverningStateQuote.WaiverOfSubrogationRecords\n- **Collection Type:** List(Of QuickQuoteWaiverOfSubrogationRecord)\n- **Record Properties:**\n  - Name.CommercialName1 (entity name or contract description)\n  - Name.TypeId = \"2\" (hardcoded commercial name type)\n- **Storage Level:** Governing state quote only\n\n## UI Alert Messages\n\n<div style=\"background-color: #fff3cd; border-left: 4px solid #ffc107; padding: 12px 16px; margin: 16px 0; border-radius: 4px;\">\n\n### ⚠️ Alert 1: Coverage Deletion Confirmation\n\n- **Trigger:** User unchecks the checkbox (previously checked)\n- **Message:** **\"Are you sure you want to delete this coverage?\"**\n- **Type:** Confirmation (JavaScript confirm dialog)\n- **User Options:** **\"OK\"** (confirm deletion - checkbox unchecks, field hidden, value cleared) or **\"Cancel\"** (keep endorsement - checkbox remains checked, field remains visible)\n\n</div>\n\n<div style=\"background-color: #fff3cd; border-left: 4px solid #ffc107; padding: 12px 16px; margin: 16px 0; border-radius: 4px;\">\n\n### ⚠️ Alert 2: Missing Number of Waivers\n\n- **Trigger:** Checkbox checked AND txtNumberOfWaivers is blank and user attempts to save Coverage page\n- **Message:** **\"Missing Number of Waivers\"**\n- **Type:** Validation error (appears in validation summary)\n\n</div>\n\n<div style=\"background-color: #fff3cd; border-left: 4px solid #ffc107; padding: 12px 16px; margin: 16px 0; border-radius: 4px;\">\n\n### ⚠️ Alert 3: Invalid Number of Waivers\n\n- **Trigger 1:** Checkbox checked AND txtNumberOfWaivers contains non-numeric value and user attempts to save\n- **Trigger 2:** Checkbox checked AND txtNumberOfWaivers value ≤ 0 and user attempts to save\n- **Message:** **\"Invalid Number of Waivers\"**\n- **Type:** Validation error (appears in validation summary)\n\n</div>\n\n<div style=\"background-color: #fff3cd; border-left: 4px solid #ffc107; padding: 12px 16px; margin: 16px 0; border-radius: 4px;\">\n\n### ⚠️ Alert 4: Missing Name (Application Page)\n\n- **Trigger:** User leaves Name field blank for any waiver record on Application page and attempts to save\n- **Message:** **\"Missing Name\"**\n- **Type:** Validation error (appears in validation summary)\n\n</div>\n\n## Source Code Details\n\n**Primary Location:** ctl_WCP_Coverages.ascx Line 85 (checkbox definition)\n\n**Secondary Location:** ctl_WCP_Coverages.ascx Lines 107-116 (progressive disclosure row), Line 113 (numeric textbox), ctl_WCP_Coverages.ascx.vb Lines 264-268 (KY visibility), Lines 334-338 (IN/IL visibility), Lines 625-631 (progressive disclosure server logic), Line 97 (event binding), Lines 717-726 (Save method storage), Lines 807-816 (validation), Lines 769-771 (missing validation), Lines 772-776 (invalid validation), vrWCP.js Lines 67-106 (JavaScript handler), Line 73 (show field), Lines 86-94 (hide/clear field), ctl_WCP_NamedIndividual.ascx.vb Lines 30-36 (record collection property), Lines 361-370 (add record), Lines 434-444 (delete record), Lines 266-269 (Save method), Lines 309-311 (Name validation)\n\n**External Dependencies:** NA\n"}, {"name": "END-004: Exclusion of Amish Workers (IN)", "type": "file", "path": "final_requirements_split/wcp/endorsements/END-004_exclusion_amish_workers.md", "content": "# Exclusion of Amish Workers\n\n## Field Specifications\n\n- **Field Type:** Checkbox\n- **Label:** Exclusion of Amish Workers (WC 00 03 08)(IN)\n- **Control ID:** chkExclusionOfAmishWorkers\n- **Required:** No (optional endorsement selection)\n- **Default Value:** Unchecked\n- **State Availability:** Indiana (IN) only - visible only when Indiana is present on the quote\n- **Page Location:** Endorsements section, Policy Level Coverages page\n- **Application Page Requirements:** Yes (requires individual exclusion records with Name field)\n\n## User Selections/User Interactions\n\nThe **\"Exclusion of Amish Workers\"** checkbox allows users to exclude Amish workers from Workers Compensation coverage. This Indiana-specific endorsement accommodates religious exemptions permitted under Indiana workers compensation law for Amish community members.\n\nThis endorsement is visible only when Indiana is present as a covered state on the quote. Users can check or uncheck the checkbox at any time. When users check the checkbox and save the Coverage page, they must navigate to the Application page to enter individual-level data for each Amish worker being excluded.\n\nIf users attempt to uncheck the checkbox after previously selecting it, the system displays a confirmation dialog: **'Are you sure you want to delete this coverage?'** If users click **\"OK\"**, the checkbox unchecks and any Application page exclusion records are removed. If users click **\"Cancel\"**, the checkbox remains checked.\n\n## Application Page Requirements\n\nWhen the **\"Exclusion of Amish Workers\"** endorsement is selected on the Coverage page, the Application page displays a Named Individual section with the following required fields for each excluded worker:\n\n**Required Fields:**\n\n- **Name** (txtName) - Full name of the Amish worker being excluded from coverage\n  - **Validation:** Required field (cannot be blank)\n  - **Error Message:** **\"Missing Name\"**\n  - **Storage:** Name.CommercialName1 property on QuickQuoteExclusionOfAmishWorkerRecord object\n\n**Record Management:**\n\nUsers can add multiple exclusion records using the **\"Add New\"** link button and remove records using the **\"Delete\"** link button on the Application page. Each excluded worker creates a new QuickQuoteExclusionOfAmishWorkerRecord in the Indiana SubQuote's ExclusionOfAmishWorkerRecords collection.\n\n## Data Storage\n\n**Coverage Page Storage:**\n- **Property Name:** Indiana SubQuote.HasExclusionOfAmishWorkers\n- **Storage Level:** Indiana state quote only (not governing state or other states)\n- **Data Type:** Boolean (True when checkbox checked, False when unchecked)\n- **Persistence:** Saved to database via QuoteSaveHelpers.SaveQuote method\n\n**Application Page Storage:**\n- **Collection Property:** Indiana SubQuote.ExclusionOfAmishWorkerRecords\n- **Collection Type:** List(Of QuickQuoteExclusionOfAmishWorkerRecord)\n- **Record Properties:**\n  - Name.CommercialName1 (worker's full name)\n  - Name.TypeId = \"2\" (hardcoded commercial name type)\n- **Storage Level:** Indiana state quote only\n\nThe Save method checks if Indiana is present on the quote using `SubQuotesContainsState(\"IN\")` and, if so, sets the `HasExclusionOfAmishWorkers` property on the Indiana SubQuote. On the Application page, records are stored in the Indiana SubQuote's ExclusionOfAmishWorkerRecords collection.\n\n## UI Alert Messages\n\n<div style=\"background-color: #fff3cd; border-left: 4px solid #ffc107; padding: 12px 16px; margin: 16px 0; border-radius: 4px;\">\n\n### ⚠️ Alert 1: Coverage Deletion Confirmation\n\n- **Trigger:** User unchecks the checkbox (previously checked)\n- **Message:** **\"Are you sure you want to delete this coverage?\"**\n- **Type:** Confirmation (JavaScript confirm dialog)\n- **User Options:** **\"OK\"** (confirm deletion) or **\"Cancel\"** (keep endorsement selected)\n\n</div>\n\n<div style=\"background-color: #fff3cd; border-left: 4px solid #ffc107; padding: 12px 16px; margin: 16px 0; border-radius: 4px;\">\n\n### ⚠️ Alert 2: Missing Name (Application Page)\n\n- **Trigger:** User leaves Name field blank for any exclusion record on Application page and attempts to save\n- **Message:** **\"Missing Name\"**\n- **Type:** Validation error (appears in validation summary)\n\n</div>\n\n## Source Code Details\n\n**Primary Location:** ctl_WCP_Coverages.ascx Line 137 (checkbox definition)\n\n**Secondary Location:** ctl_WCP_Coverages.ascx.vb Lines 373-382 (IN visibility logic), Lines 727-731 (Save method storage), Line 98 (event binding), vrWCP.js Lines 67-106 (JavaScript handler), Line 86 (deletion confirmation), ctl_WCP_NamedIndividual.ascx.vb Lines 38-46 (record collection property), Lines 371-380 (add record), Lines 445-455 (delete record), Lines 270-273 (Save method), Lines 309-311 (Name validation)\n\n**External Dependencies:** NA\n"}, {"name": "END-005: Exclusion of Executive Officer (IN/KY)", "type": "file", "path": "final_requirements_split/wcp/endorsements/END-005_exclusion_executive_officer.md", "content": "# Exclusion of Executive Officer\n\n## Field Specifications\n\n- **Field Type:** Checkbox with conditional informational guidance\n- **Label:** Exclusion of Executive Officer (WC 00 03 08)(IN/KY)\n  - **Note:** Label text changes dynamically based on quote effective date. When Kentucky WCP is enabled (effective date >= Kentucky WCP launch date), label displays \"(IN/KY)\". On older quotes, label displays \"(IN)\" only.\n- **Control ID:** chkExclusionOfExecutiveOfficer\n- **Required:** No (optional endorsement selection)\n- **Default Value:** Unchecked\n- **State Availability:** Indiana (IN) and/or Kentucky (KY) - visible when either state is present on the quote\n- **Page Location:** Endorsements section, Policy Level Coverages page\n- **Progressive Disclosure:** When checked AND Indiana is on the quote, reveals informational guidance row (trInfo1) about Indiana Form 36097 requirement\n- **Application Page Requirements:** Yes (requires individual exclusion records with Name field)\n\n## User Selections/User Interactions\n\nThe **\"Exclusion of Executive Officer\"** checkbox allows users to exclude executive officers (corporate officers, LLC managers, sole proprietors, or partners) from Workers Compensation coverage. This endorsement accommodates state laws allowing business owners and executive officers to opt out of workers compensation coverage.\n\nThis endorsement is available when Indiana or Kentucky is present as a covered state on the quote. Users can check or uncheck the checkbox at any time. When users check the checkbox on a quote that includes Indiana, the system immediately reveals an informational guidance row below the checkbox containing important form submission requirements:\n\n**Indiana Form 36097 Guidance (displayed when Indiana is on quote):**\n**\"The State of Indiana requires that you complete and submit form 36097 (Notice For Workers Compensation And Occupational Diseases Coverage) when excluding officers from workers compensation coverage. For your convenience this form can be found [here]. Please mail the form to the WC board as instructed, also submit a copy to your underwriter.\"**\n\nThis informational guidance educates users about regulatory documentation requirements specific to Indiana. The guidance row is only visible when both the checkbox is checked AND Indiana is present on the quote. For Kentucky-only quotes, the guidance does not appear.\n\nWhen users save the Coverage page with this endorsement selected, they must navigate to the Application page to enter individual-level data for each executive officer being excluded.\n\nIf users attempt to uncheck the checkbox after previously selecting it, the system displays a confirmation dialog: **'Are you sure you want to delete this coverage?'** If users click **\"OK\"**, the checkbox unchecks, the Indiana form guidance row becomes hidden (if it was visible), and any Application page exclusion records are removed. If users click **\"Cancel\"**, the checkbox remains checked and the guidance row remains visible (if Indiana is on quote).\n\n## Application Page Requirements\n\nWhen the **\"Exclusion of Executive Officer\"** endorsement is selected on the Coverage page, the Application page displays a Named Individual section with the following required fields for each excluded officer:\n\n**Required Fields:**\n\n- **Name** (txtName) - Full name of the executive officer being excluded from coverage\n  - **Validation:** Required field (cannot be blank)\n  - **Error Message:** **\"Missing Name\"**\n  - **Storage:** Name.CommercialName1 property on QuickQuoteExclusionOfSoleProprietorRecord object\n\n**Record Management:**\n\nUsers can add multiple exclusion records using the **\"Add New\"** link button and remove records using the **\"Delete\"** link button on the Application page. Each excluded officer creates a new QuickQuoteExclusionOfSoleProprietorRecord in the appropriate state quote's ExclusionOfSoleProprietorRecords collection.\n\n## Data Storage\n\n**Coverage Page Storage (Multi-State Fallback Pattern):**\n- **Property Name:** Indiana SubQuote.HasExclusionOfSoleProprietorsPartnersOfficersAndOthers OR Kentucky SubQuote.HasExclusionOfSoleProprietorsPartnersOfficersAndOthers\n- **Storage Level:** State-specific (preference given to Indiana, fallback to Kentucky)\n- **Data Type:** Boolean (True when checkbox checked, False when unchecked)\n- **Persistence:** Saved to database via QuoteSaveHelpers.SaveQuote method\n- **Fallback Logic:** If Indiana is on the quote, property is set on Indiana SubQuote. If Indiana is NOT on the quote but Kentucky is, property is set on Kentucky SubQuote.\n\n**Application Page Storage (Multi-State Fallback Pattern):**\n- **Collection Property:** Indiana SubQuote.ExclusionOfSoleProprietorRecords OR Kentucky SubQuote.ExclusionOfSoleProprietorRecords\n- **Collection Type:** List(Of QuickQuoteExclusionOfSoleProprietorRecord)\n- **Record Properties:**\n  - Name.CommercialName1 (officer's full name)\n  - Name.TypeId = \"2\" (hardcoded commercial name type)\n- **Storage Level:** State-specific with same fallback logic (prefer IN, fallback to KY)\n- **Fallback Logic:** Application page MyNamedIndividual property checks for Indiana SubQuote first. If Indiana quote exists, returns Indiana's ExclusionOfSoleProprietorRecords. If Indiana quote does not exist, checks for Kentucky SubQuote and returns Kentucky's ExclusionOfSoleProprietorRecords.\n\nThis multi-state fallback pattern ensures the endorsement data is stored on the appropriate state quote when both Indiana and Kentucky are present on the policy, or when only one of the two states is present.\n\n## UI Alert Messages\n\n<div style=\"background-color: #fff3cd; border-left: 4px solid #ffc107; padding: 12px 16px; margin: 16px 0; border-radius: 4px;\">\n\n### ⚠️ Alert 1: Coverage Deletion Confirmation\n\n- **Trigger:** User unchecks the checkbox (previously checked)\n- **Message:** **\"Are you sure you want to delete this coverage?\"**\n- **Type:** Confirmation (JavaScript confirm dialog)\n- **User Options:** **\"OK\"** (confirm deletion - checkbox unchecks, trInfo1 guidance hidden if visible) or **\"Cancel\"** (keep endorsement - checkbox remains checked, trInfo1 remains visible if Indiana on quote)\n\n</div>\n\n<div style=\"background-color: #fff3cd; border-left: 4px solid #ffc107; padding: 12px 16px; margin: 16px 0; border-radius: 4px;\">\n\n### ⚠️ Alert 2: Missing Name (Application Page)\n\n- **Trigger:** User leaves Name field blank for any exclusion record on Application page and attempts to save\n- **Message:** **\"Missing Name\"**\n- **Type:** Validation error (appears in validation summary)\n\n</div>\n\n## Source Code Details\n\n**Primary Location:** ctl_WCP_Coverages.ascx Line 145 (checkbox definition)\n\n**Secondary Location:** ctl_WCP_Coverages.ascx Lines 148-152 (IN form guidance row), ctl_WCP_Coverages.ascx.vb Lines 253-280 (dynamic label logic), Lines 260-263 (KY label change), Lines 275-280 (effective date check), Lines 357-370 (IN/KY visibility), Lines 397-407 (guidance progressive disclosure), Lines 681-704 (Save method IN/KY fallback), Lines 693-697 (prefer IN), Lines 698-702 (fallback KY), Line 108 (event binding with IN), Line 114 (event binding without IN), vrWCP.js Lines 67-106 (JavaScript handler), Line 86 (deletion confirmation), Lines 86-94 (hide guidance row), ctl_WCP_NamedIndividual.ascx.vb Lines 48-59 (record collection IN/KY fallback), Lines 381-390 (add record), Lines 456-466 (delete record), Lines 274-277 (Save method), Lines 309-311 (Name validation)\n\n**External Dependencies:** NA\n"}, {"name": "END-006: Exclusion of Sole Proprietors (IL)", "type": "file", "path": "final_requirements_split/wcp/endorsements/END-006_exclusion_sole_proprietors_il.md", "content": "# Exclusion of Sole Proprietors, Partners, Officers, LLC Members & others (IL)\n\n## Field Specifications\n\n- **Field Type:** Checkbox\n- **Label:** Exclusion of Sole Proprietors, Partners, Officers, LLC Members & others (WC 12 03 07)(IL)\n- **Control ID:** chkExclusionOfSoleProprietorsEtc_IL\n- **Required:** No (optional endorsement selection)\n- **Default Value:** Unchecked\n- **State Availability:** Illinois (IL) only - visible only when Illinois is present on the quote AND effective date supports multistate functionality\n- **Page Location:** Endorsements section, Policy Level Coverages page\n- **Application Page Requirements:** Yes (requires individual exclusion records with Name field)\n\n## User Selections/User Interactions\n\nThe **\"Exclusion of Sole Proprietors, Partners, Officers, LLC Members & others (IL)\"** checkbox allows users to exclude business owners, partners, officers, and LLC members from Workers Compensation coverage under Illinois law. This is the Illinois-specific version of the executive officer exclusion endorsement.\n\nThis endorsement is visible only when Illinois is present as a covered state on the quote AND the quote's effective date is on or after the multistate WCP launch date (determined by `IsMultistateCapableEffectiveDate` helper method). For pre-multistate quotes, this endorsement is not available even if Illinois is covered.\n\nUsers can check or uncheck the checkbox at any time. When users check the checkbox and save the Coverage page, they must navigate to the Application page to enter individual-level data for each person being excluded.\n\nIf users attempt to uncheck the checkbox after previously selecting it, the system displays a confirmation dialog: **'Are you sure you want to delete this coverage?'** If users click **\"OK\"**, the checkbox unchecks and any Application page exclusion records are removed. If users click **\"Cancel\"**, the checkbox remains checked.\n\n## Application Page Requirements\n\nWhen the **\"Exclusion of Sole Proprietors (IL)\"** endorsement is selected on the Coverage page, the Application page displays a Named Individual section with the following required fields for each excluded individual:\n\n**Required Fields:**\n\n- **Name** (txtName) - Full name of the individual being excluded from coverage\n  - **Validation:** Required field (cannot be blank)\n  - **Error Message:** **\"Missing Name\"**\n  - **Storage:** Name.CommercialName1 property on QuickQuoteExclusionOfSoleProprietorRecord_IL object\n\n**Record Management:**\n\nUsers can add multiple exclusion records using the **\"Add New\"** link button and remove records using the **\"Delete\"** link button on the Application page. Each excluded individual creates a new QuickQuoteExclusionOfSoleProprietorRecord_IL in the Illinois SubQuote's ExclusionOfSoleProprietorRecords_IL collection.\n\n## Data Storage\n\n**Coverage Page Storage:**\n- **Property Name:** Illinois SubQuote.HasExclusionOfSoleProprietorsPartnersOfficersAndOthers_IL\n- **Storage Level:** Illinois state quote only\n- **Data Type:** Boolean (True when checkbox checked, False when unchecked)\n- **Persistence:** Saved to database via QuoteSaveHelpers.SaveQuote method\n- **Conditional Availability:** Only stored when `IsMultistateCapableEffectiveDate(Quote.EffectiveDate) = True` AND Illinois is on quote\n\n**Application Page Storage:**\n- **Collection Property:** Illinois SubQuote.ExclusionOfSoleProprietorRecords_IL\n- **Collection Type:** List(Of QuickQuoteExclusionOfSoleProprietorRecord_IL)\n- **Record Properties:**\n  - Name.CommercialName1 (individual's full name)\n  - Name.TypeId = \"2\" (hardcoded commercial name type)\n- **Storage Level:** Illinois state quote only\n\nThe Save method checks if the effective date supports multistate functionality AND Illinois is present on the quote using `IsMultistateCapableEffectiveDate(Quote.EffectiveDate) AndAlso SubQuotesContainsState(\"IL\")`. If both conditions are true, the `HasExclusionOfSoleProprietorsPartnersOfficersAndOthers_IL` property is set on the Illinois SubQuote.\n\n## UI Alert Messages\n\n<div style=\"background-color: #fff3cd; border-left: 4px solid #ffc107; padding: 12px 16px; margin: 16px 0; border-radius: 4px;\">\n\n### ⚠️ Alert 1: Coverage Deletion Confirmation\n\n- **Trigger:** User unchecks the checkbox (previously checked)\n- **Message:** **\"Are you sure you want to delete this coverage?\"**\n- **Type:** Confirmation (JavaScript confirm dialog)\n- **User Options:** **\"OK\"** (confirm deletion) or **\"Cancel\"** (keep endorsement selected)\n\n</div>\n\n<div style=\"background-color: #fff3cd; border-left: 4px solid #ffc107; padding: 12px 16px; margin: 16px 0; border-radius: 4px;\">\n\n### ⚠️ Alert 2: Missing Name (Application Page)\n\n- **Trigger:** User leaves Name field blank for any exclusion record on Application page and attempts to save\n- **Message:** **\"Missing Name\"**\n- **Type:** Validation error (appears in validation summary)\n\n</div>\n\n## Source Code Details\n\n**Primary Location:** ctl_WCP_Coverages.ascx Line 157 (checkbox definition)\n\n**Secondary Location:** ctl_WCP_Coverages.ascx.vb Lines 386-394 (IL date-dependent visibility), Lines 735-741 (Save method storage), Line 101 (event binding), vrWCP.js Lines 67-106 (JavaScript handler), Line 86 (deletion confirmation), ctl_WCP_NamedIndividual.ascx.vb Lines 61-68 (record collection property), Lines 391-400 (add record), Lines 467-477 (delete record), Lines 278-281 (Save method), Lines 309-311 (Name validation)\n\n**External Dependencies:** NA\n"}, {"name": "END-007: Rejection of Coverage (KY)", "type": "file", "path": "final_requirements_split/wcp/endorsements/END-007_rejection_coverage_ky.md", "content": "# Rejection of Coverage Endorsement\n\n## Field Specifications\n\n- **Field Type:** Checkbox\n- **Label:** Rejection of Coverage Endorsement (WC 16 03 01)(KY)\n- **Control ID:** chkRejectionOfCoverageEndorsement\n- **Required:** No (optional endorsement selection)\n- **Default Value:** Unchecked\n- **State Availability:** Kentucky (KY) only - visible only when Kentucky is present on the quote AND effective date is on or after Kentucky WCP launch date\n- **Page Location:** Endorsements section, Policy Level Coverages page\n- **Application Page Requirements:** Yes (requires individual rejection records with Name field)\n\n## User Selections/User Interactions\n\nThe **\"Rejection of Coverage Endorsement (KY)\"** checkbox allows users to document individuals who are rejecting Workers Compensation coverage under Kentucky law. This Kentucky-specific endorsement accommodates state regulations allowing certain individuals to opt out of coverage.\n\nThis endorsement is visible only when Kentucky is present as a covered state on the quote AND the quote's effective date is on or after the Kentucky WCP effective date (stored in configuration as `IFM.VR.Common.Helpers.MultiState.General.KentuckyWCPEffectiveDate`). For pre-Kentucky-launch quotes, this endorsement is not available even if Kentucky becomes a covered state.\n\nUsers can check or uncheck this checkbox at any time. When users check the checkbox and save the Coverage page, they must navigate to the Application page to enter individual-level data for each person rejecting coverage.\n\n**Implementation Note:** Unlike the other 6 endorsement checkboxes, the Rejection of Coverage Endorsement checkbox does NOT have a deselection confirmation dialog in the current implementation. Users can uncheck this checkbox without receiving a **'Are you sure you want to delete this coverage?'** confirmation. This represents an inconsistency in the user experience compared to other endorsements.\n\n## Application Page Requirements\n\nWhen the **\"Rejection of Coverage Endorsement\"** is selected on the Coverage page, the Application page displays a Named Individual section with the following required fields for each individual rejecting coverage:\n\n**Required Fields:**\n\n- **Name** (txtName) - Full name of the individual rejecting coverage\n  - **Validation:** Required field (cannot be blank)\n  - **Error Message:** **\"Missing Name\"**\n  - **Storage:** Name.CommercialName1 property on QuickQuoteKentuckyRejectionOfCoverageEndorsement object\n\n**Record Management:**\n\nUsers can add multiple rejection records using the **\"Add New\"** link button and remove records using the **\"Delete\"** link button on the Application page. Each rejection creates a new QuickQuoteKentuckyRejectionOfCoverageEndorsement in the Kentucky SubQuote's KentuckyRejectionOfCoverageEndorsementRecords collection.\n\n## Data Storage\n\n**Coverage Page Storage:**\n- **Property Name:** Kentucky SubQuote.HasKentuckyRejectionOfCoverageEndorsement\n- **Storage Level:** Kentucky state quote only\n- **Data Type:** Boolean (True when checkbox checked, False when unchecked)\n- **Persistence:** Saved to database via QuoteSaveHelpers.SaveQuote method\n- **Conditional Availability:** Only stored when (effective date >= Kentucky WCP effective date AND Kentucky is subquote state) OR Kentucky is governing state\n\n**Application Page Storage:**\n- **Collection Property:** Kentucky SubQuote.KentuckyRejectionOfCoverageEndorsementRecords\n- **Collection Type:** List(Of QuickQuoteKentuckyRejectionOfCoverageEndorsement)\n- **Record Properties:**\n  - Name.CommercialName1 (individual's full name)\n  - Name.TypeId = \"2\" (hardcoded commercial name type)\n- **Storage Level:** Kentucky state quote only\n\nThe Save method checks if the effective date is on or after the Kentucky WCP launch date AND Kentucky is present on the quote, OR if Kentucky is the governing state. If either condition is true, the `HasKentuckyRejectionOfCoverageEndorsement` property is set on the Kentucky SubQuote.\n\n## UI Alert Messages\n\n<div style=\"background-color: #fff3cd; border-left: 4px solid #ffc107; padding: 12px 16px; margin: 16px 0; border-radius: 4px;\">\n\n### ⚠️ Alert 1: Missing Name (Application Page)\n\n- **Trigger:** User leaves Name field blank for any rejection record on Application page and attempts to save\n- **Message:** **\"Missing Name\"**\n- **Type:** Validation error (appears in validation summary)\n\n</div>\n\n**Note:** No coverage deletion confirmation dialog exists for this endorsement in the current implementation (see User Selections/User Interactions section above).\n\n## Source Code Details\n\n**Primary Location:** ctl_WCP_Coverages.ascx Line 162 (checkbox definition)\n\n**Secondary Location:** ctl_WCP_Coverages.ascx.vb Lines 257-263 (KY governing state visibility), Lines 397-421 (KY subquote date-dependent visibility), Lines 744-750 (Save method storage), ctl_WCP_NamedIndividual.ascx.vb Lines 70-77 (record collection property), Lines 401-410 (add record), Lines 478-488 (delete record), Lines 282-285 (Save method), Lines 309-311 (Name validation)\n\n**External Dependencies:** NA\n"}]}];
+
+    // DOM refs
+    const treeView = document.getElementById('tree-view');
+    const markdownContent = document.getElementById('markdown-content');
+    const sidebar = document.getElementById('sidebar');
+    const sidebarToggle = document.getElementById('sidebar-toggle');
+    const sidebarResizeHandle = document.getElementById('sidebar-resize-handle');
+    const content = document.getElementById('content');
+    const backToTopButton = document.getElementById('back-to-top');
+
+    // Sidebar width persistence
+    const savedSidebarWidth = localStorage.getItem('sidebarWidth');
+    if (savedSidebarWidth) sidebar.style.width = savedSidebarWidth + 'px';
+
+    let sidebarHidden = false;
+    sidebarToggle.addEventListener('click', () => {
+        sidebarHidden = !sidebarHidden;
+        if (sidebarHidden) {
+            const w = sidebar.offsetWidth;
+            localStorage.setItem('lastSidebarWidth', w);
+            sidebar.style.width = '0';
+            sidebarToggle.textContent = 'Show';
+            sidebarToggle.style.right = '10px';
+            sidebarToggle.style.position = 'fixed';
+            sidebarResizeHandle.style.display = 'none';
+        } else {
+            const last = localStorage.getItem('lastSidebarWidth') || 300;
+            sidebar.style.width = last + 'px';
+            sidebarToggle.textContent = 'Hide';
+            sidebarToggle.style.right = '10px';
+            sidebarToggle.style.position = 'absolute';
+            sidebarResizeHandle.style.display = 'block';
+        }
+    });
+
+    // Sidebar resize
+    let isResizing = false;
+    sidebarResizeHandle.addEventListener('mousedown', e => {
+        isResizing = true;
+        document.body.style.cursor = 'col-resize';
+        document.addEventListener('mousemove', onMove);
+        document.addEventListener('mouseup', stopResize);
+        e.preventDefault();
+    });
+
+    function onMove(e) {
+        if (!isResizing) return;
+        let newWidth = e.clientX;
+        const min = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--sidebar-min-width'));
+        const max = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--sidebar-max-width'));
+        if (newWidth < min) newWidth = min;
+        if (newWidth > max) newWidth = max;
+        sidebar.style.width = newWidth + 'px';
+        localStorage.setItem('sidebarWidth', newWidth);
+    }
+
+    function stopResize() {
+        isResizing = false;
+        document.body.style.cursor = '';
+        document.removeEventListener('mousemove', onMove);
+        document.removeEventListener('mouseup', stopResize);
+    }
+
+    // Back to top visibility
+    content.addEventListener('scroll', () => {
+        backToTopButton.classList.toggle('visible', content.scrollTop > 300);
+    });
+    backToTopButton.addEventListener('click', () => content.scrollTo({top: 0, behavior: 'smooth'}));
+
+    // Marked configuration & renderer hooks
+    marked.setOptions({
+        highlight: (code, lang) => {
+            if (lang && hljs.getLanguage(lang)) {
+                try {
+                    return hljs.highlight(code, {language: lang}).value;
+                } catch {
+                }
+            }
+            return hljs.highlightAuto(code).value;
+        },
+        langPrefix: 'hljs language-',
+        headerIds: true,
+        mangle: false,
+        gfm: true
+    });
+
+    const renderer = new marked.Renderer();
+    const origCode = renderer.code.bind(renderer);
+    const origImage = renderer.image.bind(renderer);
+
+    renderer.code = (code, language, escaped) => {
+        if (language === 'mermaid') {
+            return `<div class="mermaid-wrapper">
+                  <div class="fullscreen-trigger" onclick="openFullscreen(this.nextElementSibling)">⛶</div>
+                  <div class="mermaid">${code}</div>
+                </div>`;
+        }
+        const langDisplay = language || 'text';
+        const rendered = origCode(code, language, escaped);
+        return `<div style="position:relative;">
+                <div class="code-header">
+                  <span class="code-language">${langDisplay}</span>
+                  <button class="copy-btn" onclick="copyCode(this)" title="Copy code">Copy</button>
+                </div>
+                ${rendered}
+              </div>`;
+    };
+
+    renderer.image = (href, title, text) => {
+        const img = origImage(href, title, text);
+        return `<span style="position:relative;display:inline-block;">
+                <span class="fullscreen-trigger" onclick="openFullscreen(this.nextElementSibling)">⛶</span>
+                ${img}
+              </span>`;
+    };
+
+    marked.use({renderer});
+
+    // Helpers: copy & fullscreen
+    window.copyCode = (button) => {
+        const codeBlock = button.parentElement.nextElementSibling.querySelector('code');
+        navigator.clipboard.writeText(codeBlock.textContent || '').then(() => {
+            const t = button.textContent;
+            button.textContent = 'Copied!';
+            button.style.color = '#2fb677';
+            setTimeout(() => {
+                button.textContent = t;
+                button.style.color = '';
+            }, 1500);
+        }).catch(() => {
+            const t = button.textContent;
+            button.textContent = 'Failed';
+            button.style.color = 'red';
+            setTimeout(() => {
+                button.textContent = t;
+                button.style.color = '';
+            }, 1500);
+        });
+    };
+
+    window.openFullscreen = (element) => {
+        const overlay = document.createElement('div');
+        overlay.className = 'fullscreen-overlay';
+        const content = document.createElement('div');
+        content.className = 'fullscreen-content';
+        const closeBtn = document.createElement('div');
+        closeBtn.className = 'fullscreen-close';
+        closeBtn.textContent = '×';
+        closeBtn.onclick = () => document.body.removeChild(overlay);
+
+        if (element.tagName === 'IMG') {
+            const img = document.createElement('img');
+            img.src = element.src;
+            img.alt = element.alt;
+            content.appendChild(img);
+        } else if (element.classList.contains('mermaid')) {
+            const clone = element.cloneNode(true);
+            clone.removeAttribute('style');
+            content.appendChild(clone);
+            setTimeout(() => mermaid.init(undefined, [clone]), 100);
+        }
+
+        overlay.appendChild(closeBtn);
+        overlay.appendChild(content);
+        document.body.appendChild(overlay);
+        document.addEventListener('keydown', function esc(e) {
+            if (e.key === 'Escape') {
+                document.body.removeChild(overlay);
+                document.removeEventListener('keydown', esc);
+            }
+        });
+        overlay.addEventListener('click', e => {
+            if (e.target === overlay) document.body.removeChild(overlay);
+        });
+    };
+
+    // Display tree
+    function createTreeView(structure, parent) {
+        function formatDisplayName(filename) {
+            let n = filename.replace(/^\d+\./, '');   // drop leading numbers
+            n = n.replace(/\.(md|markdown|mdx)$/i, ''); // drop ext
+            n = n.replace(/_/g, ' ');
+            n = n.split(' ').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+            return n;
+        }
+
+        structure.forEach(item => {
+            const li = document.createElement('li');
+
+            if (item.type === 'folder') {
+                const folder = document.createElement('div');
+                folder.className = 'folder';
+                folder.textContent = formatDisplayName(item.name);
+                li.appendChild(folder);
+
+                const ul = document.createElement('ul');
+                ul.className = 'tree-view hidden';
+                li.appendChild(ul);
+
+                folder.addEventListener('click', e => {
+                    e.stopPropagation();
+                    folder.classList.toggle('open');
+                    ul.classList.toggle('hidden');
+                });
+
+                if (item.children?.length) {
+                    createTreeView(item.children, ul);
+                    if (item.children.length === 1 && item.children[0].type === 'folder') {
+                        folder.classList.add('open');
+                        ul.classList.remove('hidden');
+                    }
+                }
+            } else if (item.type === 'file') {
+                // Only show markdown-like files by PATH (not name)
+                if (/\.(md|markdown|mdx)$/i.test(item.path)) {
+                    const file = document.createElement('div');
+                    file.className = 'file';
+                    file.textContent = formatDisplayName(item.name);
+                    file.dataset.path = item.path;
+                    file.dataset.content = item.content;
+                    li.appendChild(file);
+
+                    file.addEventListener('click', e => {
+                        e.stopPropagation();
+                        document.querySelectorAll('.file.active').forEach(el => el.classList.remove('active'));
+                        file.classList.add('active');
+                        renderMarkdown(file.dataset.content);
+                        updateHistory(item.path);
+                        if (window.innerWidth <= 768) {
+                            sidebarHidden = true;
+                            sidebar.style.width = '0';
+                        }
+                    });
+                }
+            }
+            parent.appendChild(li);
+        });
+    }
+
+    function ensureHeadingIds() {
+        // Fallback: ensure headings have ids
+        document.querySelectorAll('#markdown-content h1,#markdown-content h2,#markdown-content h3,#markdown-content h4,#markdown-content h5,#markdown-content h6')
+            .forEach(h => {
+                if (!h.id) {
+                    let id = h.textContent.trim().toLowerCase()
+                        .replace(/[^a-z0-9]+/g, '-')
+                        .replace(/(^-|-$)/g, '');
+                    h.id = id || 'heading';
+                }
+            });
+    }
+
+    function renderMarkdown(contentStr) {
+        markdownContent.innerHTML = marked.parse(contentStr || '');
+        ensureHeadingIds();
+
+        // Mermaid
+        if (window.mermaid) {
+            mermaid.initialize({startOnLoad: false, theme: 'default', securityLevel: 'loose', logLevel: 5});
+            try {
+                mermaid.init(undefined, document.querySelectorAll('.mermaid'));
+            } catch (e) {
+                console.warn('Mermaid init failed', e);
+            }
+        }
+
+        // Highlight
+        document.querySelectorAll('pre code').forEach(block => hljs.highlightElement(block));
+
+        // Process links inside content
+        document.querySelectorAll('#markdown-content a').forEach(link => {
+            const href = link.getAttribute('href') || '';
+            if (/^https?:\/\//i.test(href)) { // external
+                link.setAttribute('target', '_blank');
+                link.setAttribute('rel', 'noopener noreferrer');
+            } else if (href.startsWith('#')) {    // same-doc
+                link.addEventListener('click', e => {
+                    e.preventDefault();
+                    scrollToAnchor(href.slice(1));
+                });
+            }
+            // viewer:// handled globally by the bridge
+        });
+
+        addTableOfContentsInteractivity();
+
+        // If page has a hash on first render
+        if (window.location.hash) {
+            const el = document.getElementById(window.location.hash.slice(1));
+            if (el) el.scrollIntoView({behavior: 'smooth'});
+        }
+    }
+
+    function addTableOfContentsInteractivity() {
+        const tocList = markdownContent.querySelector('ul:first-of-type, ol:first-of-type');
+        if (!tocList) return;
+        const tocLinks = tocList.querySelectorAll('a');
+        if (!tocLinks.length) return;
+
+        const headings = markdownContent.querySelectorAll('h1,h2,h3,h4,h5,h6');
+
+        function updateActive() {
+            tocLinks.forEach(a => a.classList.remove('active'));
+            const visible = [];
+            headings.forEach(h => {
+                const r = h.getBoundingClientRect();
+                if (r.top > 0 && r.top < window.innerHeight * 0.5) visible.push(h);
+            });
+            if (visible.length) {
+                const active = visible[0].id;
+                tocLinks.forEach(a => {
+                    if (a.getAttribute('href') === `#${active}`) a.classList.add('active');
+                });
+            } else if (content.scrollTop < 200) {
+                tocLinks[0].classList.add('active');
+            }
+        }
+
+        content.addEventListener('scroll', updateActive);
+        updateActive();
+
+        tocLinks.forEach(a => {
+            a.addEventListener('click', e => {
+                e.preventDefault();
+                scrollToAnchor(a.getAttribute('href').slice(1));
+            });
+        });
+    }
+
+    function updateHistory(filePath) {
+        const url = new URL(window.location);
+        url.searchParams.set('file', filePath);
+        history.pushState({filePath}, '', url);
+    }
+
+    function openMarkdownFile(filePath, anchor = '') {
+        try {
+            filePath = decodeURIComponent(filePath);
+        } catch {
+        }
+
+        // Directory path? pick first file under
+        if (filePath.endsWith('/') || !filePath.includes('.')) {
+            const dir = filePath.endsWith('/') ? filePath : filePath + '/';
+            const els = document.querySelectorAll('.file[data-path]');
+            for (const el of els) {
+                if (el.dataset.path.startsWith(dir)) return openMarkdownFile(el.dataset.path, anchor);
+            }
+        }
+
+        const fileEl = document.querySelector(`.file[data-path="${CSS.escape(filePath)}"]`);
+
+        if (!fileEl) return false;
+
+        document.querySelectorAll('.file.active').forEach(el => el.classList.remove('active'));
+        fileEl.classList.add('active');
+
+        renderMarkdown(fileEl.dataset.content);
+        updateHistory(filePath);
+
+        // expand parent folders
+        let p = fileEl.parentElement;
+        while (p) {
+            if (p.tagName === 'UL' && p.classList.contains('tree-view')) {
+                p.classList.remove('hidden');
+                const folderDiv = p.previousElementSibling;
+                if (folderDiv?.classList.contains('folder')) folderDiv.classList.add('open');
+            }
+            p = p.parentElement;
+        }
+
+        if (anchor) {
+            const el = document.getElementById(anchor.replace(/^#/, ''));
+            if (el) setTimeout(() => el.scrollIntoView({behavior: 'smooth'}), 100);
+        }
+        return true;
+    }
+
+    function findFileInStructure(structure, path) {
+        for (const item of structure) {
+            if (item.type === 'file' && item.path === path) return item;
+            if (item.type === 'folder' && item.children) {
+                const f = findFileInStructure(item.children, path);
+                if (f) return f;
+            }
+        }
+        return null;
+    }
+
+    function findAndDisplayFirstMarkdownFile(structure) {
+        const findFirst = (items) => {
+            for (const it of items) {
+                if (it.type === 'file' && /\.(md|markdown|mdx)$/i.test(it.path)) return it;
+                if (it.type === 'folder' && it.children?.length) {
+                    const f = findFirst(it.children);
+                    if (f) return f;
+                }
+            }
+            return null;
+        };
+
+        const params = new URLSearchParams(window.location.search);
+        const fileParam = params.get('file');
+        if (fileParam) {
+            const item = findFileInStructure(structure, fileParam);
+            if (item) {
+                setTimeout(() => openMarkdownFile(item.path), 100);
+                return;
+            }
+        }
+
+        const first = findFirst(structure);
+        if (first) setTimeout(() => openMarkdownFile(first.path), 100);
+        else markdownContent.innerHTML = '<h1>No markdown files found</h1>';
+    }
+
+    window.addEventListener('popstate', (e) => {
+        if (e.state?.filePath) openMarkdownFile(e.state.filePath);
+        else findAndDisplayFirstMarkdownFile(fileStructure);
+    });
+
+    function initializeViewer() {
+        createTreeView(fileStructure, treeView);
+        findAndDisplayFirstMarkdownFile(fileStructure);
+    }
+
+    function scrollToAnchor(anchorId) {
+        try {
+            anchorId = decodeURIComponent(anchorId);
+        } catch {
+        }
+        const el = document.getElementById(anchorId);
+        if (el) {
+            el.scrollIntoView({behavior: 'smooth'});
+            const orig = el.style.backgroundColor;
+            el.style.backgroundColor = 'rgba(253,184,37,0.2)';
+            setTimeout(() => el.style.backgroundColor = orig, 1200);
+        }
+    }
+
+    // expose for bridge
+    window.openMarkdownFile = openMarkdownFile;
+    window.scrollToAnchor = scrollToAnchor;
+
+    window.addEventListener('DOMContentLoaded', initializeViewer);
+</script>
+
+<!-- Viewer Bridge -->
+<script>
+    // Simple slugger for anchor normalization (browser source of truth)
+    class Slugger {
+        slug(value) {
+            return (value ?? '')
+                .toString()
+                .trim()
+                .toLowerCase()
+                .replace(/[^\w\s-]/g, '')
+                .replace(/[\s_-]+/g, '-')
+                .replace(/^-+|-+$/g, '');
+        }
+    }
+
+    class ViewerBridge {
+        constructor() {
+            this.slugger = new Slugger();
+            this.setupLinkHandlers();
+            this.setupScrollHandlers();
+        }
+
+        setupLinkHandlers() {
+            document.addEventListener('click', (event) => {
+                const link = event.target.closest('a');
+                if (!link) return;
+                const href = link.getAttribute('href') || '';
+
+                // 1) Show popup for unresolved FIRST
+                if (link.classList.contains('unresolved')) {
+                    event.preventDefault();
+                    this.showNotification(link.getAttribute('title') || 'Link not available', 'warning');
+                } else if (href.startsWith('viewer://')) {
+                    event.preventDefault();
+                    this.handleViewerLink(href);
+                } else if (href.startsWith('#')) {
+                    event.preventDefault();
+                    this.handleViewerLink(href);
+                } else if (/^https?:\/\//i.test(href)) {
+                    if (!link.hasAttribute('target')) {
+                        link.setAttribute('target', '_blank');
+                        link.setAttribute('rel', 'noopener noreferrer');
+                    }
+                }
+            });
+        }
+
+        setupScrollHandlers() {
+            window.addEventListener('hashchange', () => {
+                const hash = window.location.hash.slice(1);
+                if (hash) this.scrollToAnchor(hash);
+            });
+            if (window.location.hash) {
+                setTimeout(() => this.scrollToAnchor(window.location.hash.slice(1)), 100);
+            }
+        }
+
+        handleViewerLink(href) {
+            // href like: viewer://dir2/02%20meeting-notes.md#section
+            const raw = href.slice('viewer://'.length);
+
+            // Split path and fragment, then decode both
+            let [pathPart, frag] = raw.split('#', 2);
+            try {
+                pathPart = decodeURIComponent(pathPart);
+            } catch {
+            }
+            try {
+                frag = frag ? decodeURIComponent(frag) : '';
+            } catch {
+            }
+
+            // Ask the app to open the file; if it worked, scroll to anchor
+            const ok = (typeof openMarkdownFile === 'function') ? openMarkdownFile(pathPart) : false;
+            if (ok && frag) {
+                setTimeout(() => this.scrollToAnchor(frag), 150);
+            } else if (!ok) {
+                this.showNotification(`Document not found: ${pathPart}`, 'error');
+            }
+        }
+
+
+        scrollToAnchor(anchor) {
+            if (!anchor) return;
+
+            // 1) direct id
+            let el = document.getElementById(anchor);
+            if (el) return this.performScroll(el, anchor);
+
+            // 2) normalized id
+            const norm = this.slugger.slug(anchor);
+            if (norm && norm !== anchor) {
+                el = document.getElementById(norm);
+                if (el) return this.performScroll(el, anchor);
+            }
+
+            // 3) case-insensitive id match
+            for (const node of document.querySelectorAll('[id]')) {
+                if (node.id.toLowerCase() === anchor.toLowerCase()) return this.performScroll(node, anchor);
+            }
+
+            // 4) match by heading text slug
+            for (const h of document.querySelectorAll('#markdown-content h1,h2,h3,h4,h5,h6')) {
+                const s = this.slugger.slug(h.textContent);
+                if (s === norm || s === anchor.toLowerCase()) return this.performScroll(h, anchor);
+            }
+
+            this.showNotification(`Section not found: ${anchor}`, 'warning');
+        }
+
+        performScroll(el, originalAnchor) {
+            el.scrollIntoView({behavior: 'smooth', block: 'start'});
+            this.highlight(el);
+            if (window.location.hash !== `#${originalAnchor}`) {
+                history.replaceState(null, '', `#${originalAnchor}`);
+            }
+        }
+
+        highlight(el) {
+            const bg = el.style.backgroundColor, tr = el.style.transition;
+            el.style.transition = 'background-color .3s ease';
+            el.style.backgroundColor = 'rgba(253,184,37,0.3)';
+            setTimeout(() => {
+                el.style.backgroundColor = bg;
+                setTimeout(() => el.style.transition = tr, 300);
+            }, 1200);
+        }
+
+        showNotification(message, type = 'info') {
+            let n = document.getElementById('viewer-notification');
+            if (!n) {
+                n = document.createElement('div');
+                n.id = 'viewer-notification';
+                n.style.cssText = `
+            position:fixed;top:20px;right:20px;padding:12px 16px;border-radius:6px;color:#fff;
+            font-family:'Roboto',sans-serif;font-size:14px;z-index:10000;opacity:0;transition:opacity .3s;
+            max-width:320px;box-shadow:0 4px 12px rgba(0,0,0,.2);
+          `;
+                document.body.appendChild(n);
+            }
+            const colors = {info: '#2d84bb', warning: '#fdb825', error: '#dc3545', success: '#2fb677'};
+            n.style.backgroundColor = colors[type] || colors.info;
+            n.textContent = message;
+            n.style.opacity = '1';
+            setTimeout(() => n.style.opacity = '0', 2500);
+        }
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', () => {
+            window.viewerBridge = new ViewerBridge();
+        });
+    } else {
+        window.viewerBridge = new ViewerBridge();
+    }
+</script>
+</body>
+</html>

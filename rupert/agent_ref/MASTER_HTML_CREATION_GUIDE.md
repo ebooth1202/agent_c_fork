@@ -25,10 +25,6 @@ When Master Ethan requests HTML conversion, respond:
 ```
 I'll create an interactive HTML version with clickable TOC, Centric branding, and professional styling.
 
-Before I proceed, I'll reference:
-- //project/rupert/agent_ref/creating_html_documentation_guide.md
-- //project/rupert/agent_ref/creating_interactive_html_quick_reference.md
-
 This will use the Python script approach (NOT generate_md_viewer tool) to create a professional, self-contained HTML file.
 
 Creating the script now...
@@ -38,24 +34,7 @@ Creating the script now...
 
 ---
 
-## Step 2: Reference Document Review (MANDATORY)
-
-**YOU MUST READ THESE FILES BEFORE PROCEEDING**:
-1. `//project/rupert/agent_ref/creating_html_documentation_guide.md` (comprehensive technical guide)
-2. `//project/rupert/agent_ref/creating_interactive_html_quick_reference.md` (quick reference)
-
-**Why**: These documents contain:
-- Exact CSS positioning values
-- JavaScript requirements
-- Centric branding specifications
-- Common mistakes to avoid
-- Working examples
-
-**Use `workspace_read` to review these documents** before creating the Python script.
-
----
-
-## Step 3: Python Script Creation
+## Step 2: Python Script Creation
 
 ### Script Location and Naming
 - **Location**: `//project/.scratch/`
@@ -136,7 +115,7 @@ with open('output/path/document.html', 'w', encoding='utf-8') as f:
 
 ---
 
-## Step 4: Critical CSS Requirements
+## Step 3: Critical CSS Requirements
 
 ### Centric Branding Colors (EXACT VALUES REQUIRED)
 ```css
@@ -505,7 +484,7 @@ body {
 
 ---
 
-## Step 5: HTML Structure Requirements
+## Step 4: HTML Structure Requirements
 
 ```html
 <div id="sidebar">
@@ -535,7 +514,7 @@ body {
 
 ---
 
-## Step 6: JavaScript Requirements
+## Step 5: JavaScript Requirements
 
 ### Main Initialization Function
 ```javascript
@@ -721,7 +700,7 @@ function setupBackToTop() {
 
 ---
 
-## Step 7: Script Execution and File Paths
+## Step 6: Script Execution and File Paths
 
 ### Project Root Reference
 **Absolute Path**: `/Users/Ebooth/Agent_C/agent_c_fork`
@@ -749,7 +728,7 @@ output_path = 'rupert/agent_c/learning/learning_html_final/My_Guide.html'
 
 ---
 
-## Step 8: Final Deliverable Format (CRITICAL)
+## Step 7: Final Deliverable Format (CRITICAL)
 
 After creating and testing the script, present to Master Ethan in EXACTLY this format:
 
@@ -801,7 +780,7 @@ file:///Users/Ebooth/Agent_C/agent_c_fork/rupert/agent_c/learning/learning_html_
 
 ---
 
-## Step 9: Testing Checklist
+## Step 8: Testing Checklist
 
 Before presenting final deliverable, verify:
 
@@ -842,7 +821,7 @@ Before presenting final deliverable, verify:
 
 ---
 
-## Step 10: Common Anti-Patterns (AVOID AT ALL COSTS)
+## Step 9: Common Anti-Patterns (AVOID AT ALL COSTS)
 
 ### ❌ NEVER Use generate_md_viewer for Single Documents
 ```python

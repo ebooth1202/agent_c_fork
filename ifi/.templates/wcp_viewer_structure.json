@@ -1,0 +1,225 @@
+{
+  "items": [
+    {
+      "type": "file",
+      "name": "📊 Executive Summary",
+      "path": "final_requirements/wcp/_overview.md"
+    },
+    {
+      "type": "folder",
+      "name": "📝 General Information Fields",
+      "children": [
+        {
+          "type": "file",
+          "name": "Employer's Liability",
+          "path": "final_requirements/wcp/general_info/employers_liability.md"
+        },
+        {
+          "type": "file",
+          "name": "Experience Modification",
+          "path": "final_requirements/wcp/general_info/experience_modification.md"
+        },
+        {
+          "type": "file",
+          "name": "Experience Mod Eff Date",
+          "path": "final_requirements/wcp/general_info/experience_mod_eff_date.md"
+        },
+        {
+          "type": "file",
+          "name": "Policyholder Tax ID",
+          "path": "final_requirements/wcp/general_info/policyholder_tax_id.md"
+        }
+      ]
+    },
+    {
+      "type": "folder",
+      "name": "📋 Endorsements",
+      "children": [
+        {
+          "type": "folder",
+          "name": "Multi-State (IN/IL/KY or IN/IL)",
+          "children": [
+            {
+              "type": "file",
+              "name": "END-001: Inclusion of Sole Proprietors (IN/IL/KY)",
+              "path": "final_requirements/wcp/endorsements/multi_state/END-001_inclusion_sole_proprietors.md"
+            },
+            {
+              "type": "file",
+              "name": "END-002: Blanket Waiver (IN/IL)",
+              "path": "final_requirements/wcp/endorsements/multi_state/END-002_blanket_waiver_subrogation.md"
+            },
+            {
+              "type": "file",
+              "name": "END-003: Waiver of Subrogation (IN/IL)",
+              "path": "final_requirements/wcp/endorsements/multi_state/END-003_waiver_subrogation.md"
+            },
+            {
+              "type": "file",
+              "name": "END-005: Exclusion of Executive Officer (IN/KY)",
+              "path": "final_requirements/wcp/endorsements/multi_state/END-005_exclusion_executive_officer.md"
+            }
+          ]
+        },
+        {
+          "type": "folder",
+          "name": "Indiana Only",
+          "children": [
+            {
+              "type": "file",
+              "name": "END-004: Exclusion of Amish Workers",
+              "path": "final_requirements/wcp/endorsements/indiana_only/END-004_exclusion_amish_workers.md"
+            }
+          ]
+        },
+        {
+          "type": "folder",
+          "name": "Illinois Only",
+          "children": [
+            {
+              "type": "file",
+              "name": "END-006: Exclusion of Sole Proprietors (IL)",
+              "path": "final_requirements/wcp/endorsements/illinois_only/END-006_exclusion_sole_proprietors_il.md"
+            }
+          ]
+        },
+        {
+          "type": "folder",
+          "name": "Kentucky Only",
+          "children": [
+            {
+              "type": "file",
+              "name": "END-007: Rejection of Coverage",
+              "path": "final_requirements/wcp/endorsements/kentucky_only/END-007_rejection_coverage_ky.md"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "folder",
+      "name": "🎯 Use Cases",
+      "children": [
+        {
+          "type": "file",
+          "name": "UC-001: New Quote Workflow",
+          "path": "final_requirements/wcp/use_cases/UC-001_new_quote_workflow.md"
+        },
+        {
+          "type": "file",
+          "name": "UC-002: Endorsement Change",
+          "path": "final_requirements/wcp/use_cases/UC-002_endorsement_change.md"
+        },
+        {
+          "type": "file",
+          "name": "UC-003: Renewal Quote",
+          "path": "final_requirements/wcp/use_cases/UC-003_renewal_quote.md"
+        },
+        {
+          "type": "file",
+          "name": "UC-004: Classification Management",
+          "path": "final_requirements/wcp/use_cases/UC-004_classification_management.md"
+        }
+      ]
+    },
+    {
+      "type": "folder",
+      "name": "📏 Business Rules",
+      "children": [
+        {
+          "type": "file",
+          "name": "RULE-001: Tax ID Requirement",
+          "path": "final_requirements/wcp/rules/RULE-001_tax_id_requirement.md"
+        },
+        {
+          "type": "file",
+          "name": "RULE-002: Umbrella Minimum Liability",
+          "path": "final_requirements/wcp/rules/RULE-002_umbrella_minimum_liability.md"
+        },
+        {
+          "type": "file",
+          "name": "RULE-003: ExpMod Eff Date Conditional",
+          "path": "final_requirements/wcp/rules/RULE-003_expmod_eff_date_conditional.md"
+        },
+        {
+          "type": "file",
+          "name": "RULE-004: Waiver Count Matching",
+          "path": "final_requirements/wcp/rules/RULE-004_waiver_count_matching.md"
+        },
+        {
+          "type": "file",
+          "name": "RULE-005: Health Insurance Proof",
+          "path": "final_requirements/wcp/rules/RULE-005_health_insurance_proof.md"
+        }
+      ]
+    },
+    {
+      "type": "folder",
+      "name": "🗄️ Data Model",
+      "children": [
+        {
+          "type": "file",
+          "name": "Quote Object Structure",
+          "path": "final_requirements/wcp/data_model/quote_object_structure.md"
+        },
+        {
+          "type": "file",
+          "name": "SubQuote Properties",
+          "path": "final_requirements/wcp/data_model/subquote_properties.md"
+        },
+        {
+          "type": "file",
+          "name": "Endorsement Record Collections",
+          "path": "final_requirements/wcp/data_model/endorsement_record_collections.md"
+        },
+        {
+          "type": "file",
+          "name": "Named Individual Types",
+          "path": "final_requirements/wcp/data_model/named_individual_types.md"
+        }
+      ]
+    },
+    {
+      "type": "folder",
+      "name": "🖥️ UI Specifications",
+      "children": [
+        {
+          "type": "file",
+          "name": "Coverage Page Layout",
+          "path": "final_requirements/wcp/ui_specifications/coverage_page_layout.md"
+        },
+        {
+          "type": "file",
+          "name": "Application Page Layout",
+          "path": "final_requirements/wcp/ui_specifications/application_page_layout.md"
+        },
+        {
+          "type": "file",
+          "name": "Progressive Disclosure Patterns",
+          "path": "final_requirements/wcp/ui_specifications/progressive_disclosure_patterns.md"
+        }
+      ]
+    },
+    {
+      "type": "folder",
+      "name": "🔗 Integrations",
+      "children": [
+        {
+          "type": "file",
+          "name": "Rating Engine Integration",
+          "path": "final_requirements/wcp/integrations/rating_engine_integration.md"
+        },
+        {
+          "type": "file",
+          "name": "Workflow Navigation",
+          "path": "final_requirements/wcp/integrations/workflow_navigation.md"
+        },
+        {
+          "type": "file",
+          "name": "Data Persistence",
+          "path": "final_requirements/wcp/integrations/data_persistence.md"
+        }
+      ]
+    }
+  ]
+}
