@@ -1,5 +1,3 @@
-import re
-import json
 import mimetypes
 from pathlib import Path
 from types import MethodType
@@ -8,15 +6,13 @@ from typing import Any, List, Tuple, Optional, Callable, Awaitable, Union, Dict,
 
 from agent_c.tools.tool_set import Toolset
 from agent_c.tools.tool_decorator import agentc_tool
-from agent_c.models.context.base import BaseContext
 from agent_c.tools.json_schema import json_schema
 from agent_c.util.uncish_path import UNCishPath
-from agent_c_tools.helpers.validate_kwargs import validate_required_fields
 from agent_c.tools.base_workspace import BaseWorkspace, WorkspacePath
 from agent_c_tools.tools.workspace.executors.local_storage.secure_command_executor import CommandExecutionResult
 from agent_c_tools.tools.workspace.executors.local_storage.media_event_helper.media_helper import MediaEventHelper
 from agent_c_tools.tools.workspace.util import ReplaceStringsHelper
-from agent_c_tools.tools.workspace.context import WorkspaceToolsContext
+
 
 if TYPE_CHECKING:
     from agent_c.agent_runtimes.models.interaction_context import InteractionContext
@@ -925,7 +921,13 @@ class WorkspaceTools(Toolset):
         return language_map.get(file_extension, '')
 
 
-    async def run_command(self, context: 'InteractionContext',  **kwargs: Any) -> str:
+    async def run_command(self,
+                            context: 'InteractionContext',
+                            path: str,
+                            command: str,
+                            timeout: Optional[int] = None,
+                            suppress_success_output: Optional[bool] = None,
+                            max_tokens: int = 1000) -> str:
         """Run an os level command over files in workspaces using an UNC-style path.
 
         Args:
@@ -937,26 +939,12 @@ class WorkspaceTools(Toolset):
         Returns:
             str: output of the command.
         """
-        unc_path = kwargs.get('path')
-        tool_context = kwargs.get("tool_context", {})
-        max_tokens = kwargs.get("max_tokens", 1000)
-        command = kwargs.get('command', '').strip()
-        timeout: Optional[int] = kwargs.get('timeout', None)
-        suppress_success_output: Optional[bool] = kwargs.get('suppress_success_output', None)
+        unc_path = WorkspacePath(path, context)
+        if unc_path.error_message is not None:
+            return unc_path.error_message
 
-        # validate required fields exist
-        success, message = validate_required_fields(kwargs=kwargs, required_fields=['command', 'path'])
-
-        if not success:
-            return message
-
-        # Ensure workspace path is valid and get relative path
-        # for Joe: this converts the UNC path to a workspace object and the relative path inside that workspace
-        # so \\ALPHA\project\readme.md becomes (Workspace('ALPHA'), 'project/readme.md')
-        err, workspace, rel_path = self.validate_and_get_workspace_path(context, unc_path)
-
-        if err:
-            return f"ERROR: {err}"
+        workspace = unc_path.workspace
+        rel_path = unc_path.path
 
         if not workspace or not hasattr(workspace, 'run_command'):
             return f"ERROR: Workspace: {workspace.name if workspace else 'None'} does not support OS level run commands"
@@ -978,16 +966,13 @@ class WorkspaceTools(Toolset):
         # Create UI message
         html_content = await MediaEventHelper.stdout_html(result.to_dict())
         await self._raise_render_media(
+            context=context,
             sent_by_class=workspace.__class__.__name__,
             sent_by_function='execute_command',
             content_type="text/html",
-            content=html_content,
-            tool_context=tool_context
+            content=html_content
         )
 
         # Trim response to max tokens back to LLM in a smart way if agent_runtime and count_token function exists
-        counter = tool_context.get("agent_runtime").count_tokens if tool_context else None
+        counter = context.agent_runtime.count_tokens
         return result.to_yaml_capped(max_tokens, counter) if counter else result.to_yaml()
-
-
-Toolset.register(WorkspaceTools)
