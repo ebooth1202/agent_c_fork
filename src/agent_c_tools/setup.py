@@ -4,6 +4,14 @@ setup(
     name="agent_c-tools",
     packages=find_namespace_packages(include=["agent_c.*"]),
     package_dir={'': 'src'},
+    package_data={
+        'agent_c_tools.tools.markdown_to_html_report.templates': [
+            '*.html',
+            '*.js',
+            '*.css'
+        ]
+    },
+    include_package_data=True,
     author="Centric Consulting",
     author_email="donavan.stanley@centricconsulting.com",
     description="Reference toolsets for Agent C.",
