@@ -86,20 +86,20 @@ class Toolset(ToolSource):
 
         if instance is not None:
             if isinstance(instance, expected_type):
-                context.chat_user.tool_cache(self.name)[tool_source_name] = instance
+                context.chat_user.tool_memcache(self.name)[tool_source_name] = instance
                 return instance
             raise TypeError(f"Expected {expected_type.__name__}, got {type(instance).__name__}")
 
         return None
 
     def get_dependency(self, tool_source_name: str, context: 'InteractionContext') -> Optional['ToolSource']:
-        cached_instance: Optional['ToolSource'] = context.chat_user.tool_cache(self.name).get(tool_source_name)
+        cached_instance: Optional['ToolSource'] = context.chat_user.tool_memcache(self.name).get(tool_source_name)
         if cached_instance is not None:
             return cached_instance  # type: ignore
 
         instance = CallableToolRegistry.instantiate_source(tool_source_name, context.chat_user, context.chat_user.tool_providers)
         if instance is not None:
-            context.chat_user.tool_cache(self.name)[tool_source_name] = instance
+            context.chat_user.tool_memcache(self.name)[tool_source_name] = instance
             return instance  # type: ignore
 
         return None
