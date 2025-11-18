@@ -53,50 +53,29 @@ class DynamicCommandTools(Toolset):
 
         # Create the tool function with proper closure over base_cmd
         def make_tool_impl(cmd: str, desc: str):
-            @tool(
-                name=f"run_{cmd}",
-                description=f"{desc} (secured via Workspace).",
-                use_prefix=False,  # Don't prefix these tools
-                params={
-                    "path": {
-                        "type": "string",
-                        "description": "UNC working directory, e.g., //ALPHA/project or //ALPHA/project/subdir",
-                        "required": True,
-                    },
-                    "args": {
-                        "type": "string",
-                        "description": f"Arguments to pass after '{cmd}'. No pipes/redirection/globbing.",
-                        "required": False,
-                        "default": "",
-                    },
-                    "timeout": {
-                        "type": "integer",
-                        "description": "Requested timeout (seconds). May be lowered by policy/validator.",
-                        "required": False,
-                    },
-                    "max_tokens": {
-                        "type": "integer",
-                        "description": "Max tokens to return to the LLM (output is smart-trimmed).",
-                        "required": False,
-                        "default": 1000,
-                    },
-                    "suppress_success_output": {
-                        "type": "boolean",
-                        "description": "Override policy setting and suppress or do not suppress full output if command is successful. None = follow policy.",
-                        "required": False,
-                    },
-                }
-            )
+
+            @tool(name=f"run_{cmd}", description=f"{desc} (secured via Workspace).", use_prefix=False)
             async def tool_impl(
                     context: 'InteractionContext',
                     path: str,
                     args: str = "",
                     timeout: Optional[int] = None,
                     max_tokens: int = 1000,
-                    suppress_success_output: Optional[bool] = None,
-                    tool_context: Optional[Dict[str, Any]] = None
+                    suppress_success_output: Optional[bool] = None
             ) -> str:
-                """Execute a whitelisted command through the secure workspace pipeline"""
+                """
+                Execute a command within the user's workspace securely.
+
+                Args:
+                    path (str): UNCish path to working directory
+                    args (str): Arguments to pass to the command
+                    timeout (int): Timeout in seconds
+                    max_tokens (int): Max tokens for output capping
+                    suppress_success_output (bool): Whether to suppress output on success
+                Returns:
+                    str: YAML-formatted command execution result or error message
+
+                """
                 # Validate required fields
                 success, message = validate_required_fields(
                     kwargs={"path": path},
