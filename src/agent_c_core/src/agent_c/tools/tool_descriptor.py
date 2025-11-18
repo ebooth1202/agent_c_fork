@@ -3,6 +3,7 @@ import inspect
 from textwrap import dedent
 from typing import Callable, Dict, Any, Optional, Union, List, get_origin, get_args
 from agent_c.util.registries.tool_defs import ToolDefRegistry
+from .dependacy_spec import DependencySpec
 from .tool_definition import ToolDefinition
 
 def parse_docstring_params(docstring: str) -> Dict[str, str]:
@@ -96,18 +97,41 @@ class ToolDescriptor(ToolDefinition):
     is_async = False  # Set during initialization, if the tool function is async
     requires_tool_call_id = False  # Set during schema building, if the tool function has a tool_call_id parameter
 
-    def __init__(self, func: Callable, user_description: Optional[str]=None, block: Optional[str]=None,
-                 skip_params: Optional[List[str]]=None, name_prefix: Optional[str]=None, name_sep: Optional[str]=None,
-                 use_prefix: Optional[bool]=None, provider: Optional[str] = None, name: Optional[str] = None,
-                 register: bool = True, params: Optional[Dict[str, Any]] = None, description: Optional[str] = None,
-                 title: Optional[str] = None, icons: Optional[List['Icon']] = None,
-                 meta: Optional[Dict[str, Any]] = None, structured_output: Optional[bool] = None,
+    def __init__(self,
+                 func: Callable,
+                 user_description: Optional[str]=None,
+                 block: Optional[str]=None,
+                 skip_params: Optional[List[str]]=None,
+                 name_prefix: Optional[str]=None,
+                 name_sep: Optional[str]=None,
+                 use_prefix: Optional[bool]=None,
+                 provider: Optional[str] = None,
+                 name: Optional[str] = None,
+                 register: bool = True,
+                 params: Optional[Dict[str, Any]] = None,
+                 description: Optional[str] = None,
+                 title: Optional[str] = None,
+                 icons: Optional[List['Icon']] = None,
+                 meta: Optional[Dict[str, Any]] = None,
+                 structured_output: Optional[bool] = None,
                  annotations: Optional['ToolAnnotations'] = None,
-                 force_schema: Optional[Dict[str, Any]] = None
+                 force_schema: Optional[Dict[str, Any]] = None,
+                 dependencies: List[DependencySpec] = None,
+                 requires_tool_call_id: Optional[bool] = None,
+                 multi_user: bool = True
                  ):
-        super().__init__(user_description=user_description, block=block, provider=provider, register=False,
-                         title=title, icons=icons, meta=meta,
-                         structured_output=structured_output, annotations=annotations)
+        super().__init__(user_description=user_description,
+                         block=block,
+                         provider=provider,
+                         register=False,
+                         title=title,
+                         icons=icons,
+                         meta=meta,
+                         structured_output=structured_output,
+                         annotations=annotations,
+                         dependencies=dependencies,
+                         requires_tool_call_id=requires_tool_call_id,
+                         multi_user=multi_user)
         self.func = func
         self._user_description = user_description
         self.block = block
