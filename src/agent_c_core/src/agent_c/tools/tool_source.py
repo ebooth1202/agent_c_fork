@@ -1,11 +1,8 @@
 from textwrap import dedent
-from typing import Optional, Dict, Any, List, TYPE_CHECKING, Mapping
-
-from agent_c.interfaces import UserOrUserID
+from typing import Optional, Dict, Any, List,  Mapping
 from agent_c.interfaces.interaction_context import AbstractInteractionContext
 from agent_c.interfaces.tool_def import AbstractToolDefinition
 from agent_c.tools.dependacy_spec import DependencySpec
-from agent_c.util.registries.callable_tool import CallableToolRegistry
 from agent_c.util.registries.tool_source import ToolSourceRegistry
 from agent_c.util.string import to_snake_case
 from agent_c.interfaces.tool_source import AbstractToolSource
