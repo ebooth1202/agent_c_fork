@@ -5,64 +5,46 @@ from agent_c.util.registries.tool_defs import ToolDefRegistry
 from .dependacy_spec import DependencySpec
 
 class ToolDefinition(AbstractToolDefinition):
-    name: str
-    func: Callable
-    schemas: Dict[str, Dict[str, Any]]
-    tool_source: Any
-    block: Optional[str]
-    description: Optional[str]
-    user_description: Optional[str]
-    provider: str = None  # The tool provider name, or None for no provider
-    requires_context = False  # Set during schema building, if the tool function has a context parameter
-    is_async = False  # Set during initialization, if the tool function is async
-    requires_tool_call_id = False  # Set during schema building, if the tool function has a tool_call_id parameter
-    dependencies: List[DependencySpec] = None
-    # MCP support fields
-    title: Optional[str] = None  # An optional title for the tool
-    icons: Optional[List['Icon']] = None
-    meta: Optional[Dict[str, Any]] = None
-    structured_output: Optional[bool] = None
-    annotations: Optional['ToolAnnotations'] = None
-
-    def __init__(self, name: Optional[str] = None, func: Optional[Callable] = None,
-                 schemas: Optional[Dict[str, Dict[str, Any]]] = None, tool_source: Any = None,
-                 block: Optional[str] = None, user_description: Optional[str] = None, provider: str = "agent_c",
-                 description: Optional[str] = None, title: Optional[str] = None, icons: Optional[List['Icon']] = None,
-                 meta: Optional[Dict[str, Any]] = None, structured_output: Optional[bool] = None,
-                 annotations: Optional['ToolAnnotations'] = None, register: bool = True,
-                 is_async: Optional[bool] = None, requires_context: Optional[bool] = None,
+    def __init__(self,
+                 name: Optional[str] = None,
+                 func: Optional[Callable] = None,
+                 schemas: Optional[Dict[str, Dict[str, Any]]] = None,
+                 tool_source: Any = None,
+                 block: Optional[str] = None,
+                 user_description: Optional[str] = None,
+                 provider: str = "agent_c",
+                 description: Optional[str] = None,
+                 title: Optional[str] = None,
+                 icons: Optional[List['Icon']] = None,
+                 meta: Optional[Dict[str, Any]] = None,
+                 structured_output: Optional[bool] = None,
+                 annotations: Optional['ToolAnnotations'] = None,
+                 is_async: Optional[bool] = None,
+                 requires_context: Optional[bool] = None,
                  dependencies: List[DependencySpec] = None,
-                 requires_tool_call_id: Optional[bool] = None):
-        if name is not None:
-            self.name = name
-        if func is not None:
-            self.func = func
-        if schemas is not None:
-            self.schemas = schemas
-        if tool_source is not None:
-            self.tool_source = tool_source
-        if block is not None:
-            self.block = block
-        if user_description is not None:
-            self.user_description = user_description
-        if provider is not None:
-            self.provider = provider
-        if description is not None:
-            self.description = description
-        if is_async is not None:
-            self.is_async = is_async
-        if requires_context is not None:
-            self.requires_context = requires_context
-        if requires_tool_call_id is not None:
-            self.requires_tool_call_id = requires_tool_call_id
+                 requires_tool_call_id: Optional[bool] = None,
+                 register: bool = True,
+                 multi_user: bool = True
+                 ):
 
-        self.dependencies = dependencies or []
-
-        self.title = title
-        self.icons = icons
-        self.meta = meta
-        self.structured_output = structured_output
-        self.annotations = annotations
+        super().__init__(name=name,
+                         func=func,
+                         schemas=schemas,
+                         tool_source=tool_source,
+                         block=block,
+                         user_description=user_description,
+                         provider=provider,
+                         description=description,
+                         title=title,
+                         icons=icons,
+                         meta=meta,
+                         structured_output=structured_output,
+                         annotations=annotations,
+                         is_async=is_async,
+                         requires_context=requires_context,
+                         dependencies=dependencies,
+                         requires_tool_call_id=requires_tool_call_id,
+                         multi_user=multi_user)
         if register:
             ToolDefRegistry.register(self)
 
