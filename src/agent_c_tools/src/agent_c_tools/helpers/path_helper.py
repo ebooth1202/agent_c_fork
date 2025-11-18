@@ -39,16 +39,12 @@ def ensure_file_extension(filename: str, extension: str) -> str:
         return f"{filename}{extension}"
     return filename
 
-def os_file_system_path(workspace_tool: WorkspaceTools, unc_path: str) -> str|None:
+def os_file_system_path(context: 'InteractionContext', unc_path: str) -> str|None:
     w_path = WorkspacePath(unc_path, context)
     if w_path.error_message is not None:
-        return w_path.error_message, None
+        return  None
 
-    abs_path = w_path.os_path(mkdirs)
-    if abs_path is not None:
-        return f"Invalid path: {w_path.path!r}", abs_path
-
-    return None, abs_path
+    return w_path.os_path(False)
 
 def os_path(context: 'InteractionContext', workspace_tools: WorkspaceTools,
                         unc_path: str,
@@ -64,7 +60,7 @@ def os_path(context: 'InteractionContext', workspace_tools: WorkspaceTools,
         return w_path.error_message, None
 
     abs_path = w_path.os_path(mkdirs)
-    if abs_path is not None:
+    if abs_path is None:
         return f"Invalid path: {w_path.path!r}", abs_path
 
     return None, abs_path

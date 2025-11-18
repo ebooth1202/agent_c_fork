@@ -6,15 +6,13 @@ from types import MethodType
 
 from typing import Any, List, Tuple, Optional, Callable, Awaitable, Union, Dict, TYPE_CHECKING, Mapping
 
-from isort.parse import file_contents
-
 from agent_c.tools.tool_set import Toolset
 from agent_c.tools.tool_decorator import agentc_tool
 from agent_c.models.context.base import BaseContext
 from agent_c.tools.json_schema import json_schema
 from agent_c.util.uncish_path import UNCishPath
 from agent_c_tools.helpers.validate_kwargs import validate_required_fields
-from agent_c.tools.base_workspace  import BaseWorkspace
+from agent_c.tools.base_workspace import BaseWorkspace, WorkspacePath
 from agent_c_tools.tools.workspace.executors.local_storage.secure_command_executor import CommandExecutionResult
 from agent_c_tools.tools.workspace.executors.local_storage.media_event_helper.media_helper import MediaEventHelper
 from agent_c_tools.tools.workspace.util import ReplaceStringsHelper
@@ -31,21 +29,11 @@ class WorkspaceTools(Toolset):
     and cloud storage seamlessly using simple path-based commands.
     """
     name: str = "workspace"
-    UNC_PATH_PATTERN = r'^//([^/]+)(?:/(.*))?$'
 
     def __init__(self, **kwargs: Any) -> None:
         super().__init__(**kwargs)
         self.replace_helper = ReplaceStringsHelper()
 
-    @classmethod
-    def default_context(cls) -> Optional[BaseContext]:
-        """Return the default context for this toolset."""
-        return WorkspaceToolsContext()
-
-    def add_workspace(self, workspace: BaseWorkspace) -> None:
-        """Add a workspace to the list of workspaces."""
-        #self.workspaces.append(workspace)
-        pass
 
     def populate_render_variables(self, context: 'AbstractInteractionContext', data: Dict[str, Any]):
         """Populate render variables for the workspace toolset."""
@@ -83,7 +71,7 @@ class WorkspaceTools(Toolset):
 
             return ""
 
-        async def render_workspace_file(self: 'InteractionContext', path: Optional[str]) -> str:
+        async def render_workspace_file(self, context: 'InteractionContext', path: Optional[str]) -> str:
             unc_path = UNCishPath(path)
             workspace = context.chat_user.workspaces.get(unc_path.source)
             if workspace is None:
@@ -99,31 +87,34 @@ class WorkspaceTools(Toolset):
         ns.render_workspace_info = MethodType(render_workspace_info, context)
         ns.render_workspace_file = MethodType(render_workspace_file, context)
 
-    async def _run_cp_or_mv(self, operation: Callable[[object, str, str], Awaitable[str]], *, src_path: str,
+    async def _run_cp_or_mv(self, context: 'InteractionContext',  operation: Callable[[object, str, str], Awaitable[str]], *, src_path: str,
                             dest_path: str) -> str:
         """
         Validate UNC paths, ensure same workspace, then perform the operation.
         """
-        # Validate paths
-        src_error, src_workspace, src_relative_path = self.validate_and_get_workspace_path(src_path)
-        if src_error:
-            return json.dumps({'error': src_error})
+        src_unc_path = WorkspacePath(src_path, context)
+        if src_unc_path.error_message is not None:
+            return src_unc_path.error_message
 
-        dest_error, dest_workspace, dest_relative_path = self.validate_and_get_workspace_path(dest_path)
-        if dest_error:
-            return json.dumps({'error': dest_error})
+        src_workspace = src_unc_path.workspace
+
+        dest_unc_path = WorkspacePath(dest_path, context)
+        if dest_unc_path.error_message is not None:
+            return dest_unc_path.error_message
+
+        dest_workspace = src_unc_path.workspace
 
         # Same-workspace check
         if src_workspace != dest_workspace:
             error_msg = ("Cross-workspace operations are not supported. "
                          "Source and destination must be in the same workspace.")
             self.logger.error(error_msg)
-            return json.dumps({'error': error_msg})
+            return error_msg
 
         # Do the copy or move
-        return await operation(src_workspace, src_relative_path, dest_relative_path)
+        return await operation(src_workspace, src_unc_path.path, dest_unc_path.path)
 
-    def validate_and_get_workspace_path(self, unc_path: str, context: 'InteractionContext') -> Tuple[
+    def validate_and_get_workspace_path(self, context: 'InteractionContext', path: str, ) -> Tuple[
         Optional[str], Optional[BaseWorkspace], Optional[str]]:
         """
         Validate a UNC path and return the workspace object and relative path.
@@ -137,27 +128,11 @@ class WorkspaceTools(Toolset):
                 - Workspace object (if no error)
                 - Relative path (if no error)
         """
-        error, workspace, relative_path = self._parse_unc_path(unc_path)
-        if error:
-            self.logger.error(error)
-            return error, None, None
+        unc_path = WorkspacePath(path, context)
+        if unc_path.error_message is not None:
+            return unc_path.error_message, None, None
 
-        return None, workspace, relative_path
-
-    def workspace_for_path(self, unc_path: Union[str, UNCishPath]) -> Optional[BaseWorkspace]:
-        """
-        Get the workspace object for a given UNC path.
-
-        Args:
-            unc_path (Union[str, UNCishPath]): UNC-style path to get the workspace for
-        Returns:
-            Optional[BaseWorkspace]: The workspace object, or None if not found
-        """
-
-        if isinstance(unc_path, str):
-            return self.find_workspace_by_name(UNCishPath(unc_path).source)
-
-        return self.find_workspace_by_name(unc_path.source)
+        return None, unc_path.workspace, unc_path.path
 
     @agentc_tool()
     async def ls(self, context: 'InteractionContext', path: str, max_tokens: int = 5000) -> str:
@@ -171,11 +146,11 @@ class WorkspaceTools(Toolset):
         Returns:
             str: JSON string with the listing or an error message.
         """
-        unc_path = UNCishPath(path)
-        workspace = self.workspace_for_path(unc_path)
+        unc_path = WorkspacePath(path, context)
+        if unc_path.error_message is not None:
+            return unc_path.error_message
 
-        if workspace is None:
-            return f'ERROR: No workspace found with the name: {unc_path.source}'
+        workspace = unc_path.workspace
 
         content = await workspace.ls(unc_path.path)
         if not isinstance(content, str):
@@ -204,10 +179,11 @@ class WorkspaceTools(Toolset):
         Returns:
             str: string representation of the directory tree or an error message.
         """
-        unc_path: UNCishPath = UNCishPath(path)
-        workspace: Optional[BaseWorkspace] = self.workspace_for_path(unc_path)
-        if workspace is None:
-            return f'ERROR: No workspace found with the name: {unc_path.source}'
+        unc_path = WorkspacePath(path, context)
+        if unc_path.error_message is not None:
+            return unc_path.error_message
+
+        workspace = unc_path.workspace
 
         tree_content = await workspace.tree(unc_path.path, folder_depth, file_depth)
         token_count = self._count_tokens(tree_content, context)
@@ -227,10 +203,11 @@ class WorkspaceTools(Toolset):
             encoding (str): The encoding to use for reading the file, default is "utf-8"
             max_tokens (int): Maximum size in tokens for the response. Default is 25k.
         """
-        unc_path: UNCishPath = UNCishPath(path)
-        workspace: Optional[BaseWorkspace] = self.workspace_for_path(unc_path)
-        if workspace is None:
-            return f'ERROR: No workspace found with the name: {unc_path.source}'
+        unc_path = WorkspacePath(path, context)
+        if unc_path.error_message is not None:
+            return unc_path.error_message
+
+        workspace = unc_path.workspace
 
         try:
             file_content = await workspace.read_internal(unc_path.path, encoding)
@@ -248,7 +225,7 @@ class WorkspaceTools(Toolset):
         return file_content
 
     @agentc_tool()
-    async def write(self, path: str, data: str, mode: str = "write", encoding: str = 'utf-8', max_tokens: int = 25000) -> str:
+    async def write(self, context: 'InteractionContext',  path: str, data: str, mode: str = "write", encoding: str = 'utf-8', max_tokens: int = 25000) -> str:
         """
         Writes or appends text data to a file in a workspace using UNC-style path
         Args:
@@ -262,15 +239,14 @@ class WorkspaceTools(Toolset):
             str: A success or error message
 
         """
-        unc_path: UNCishPath = UNCishPath(path)
-        workspace: Optional[BaseWorkspace] = self.workspace_for_path(unc_path)
-        if workspace is None:
-            return f'ERROR: No workspace found with the name: {unc_path.source}'
+        unc_path = WorkspacePath(path, context)
+        if unc_path.error_message is not None:
+            return unc_path.error_message
 
-
+        workspace = unc_path.workspace
         return await workspace.write(unc_path.path, mode, data)
 
-    async def internal_write_bytes(self, path: str, data: Union[str, bytes], mode: str = "write") -> str:
+    async def internal_write_bytes(self, context:'InteractionContext', path: str, data: Union[str, bytes], mode: str = "write") -> str:
         """Asynchronously writes or appends binary data to a file.  This is an internal workspace function, not available to agents.
 
         Arguments:
@@ -283,14 +259,14 @@ class WorkspaceTools(Toolset):
         """
 
         unc_path: UNCishPath = UNCishPath(path)
-        workspace: Optional[BaseWorkspace] = self.workspace_for_path(unc_path)
+        workspace: Optional[BaseWorkspace] = context.chat_user.workspaces.get(unc_path.source)
         if workspace is None:
             raise ValueError(f'No workspace found with the name: {unc_path.source}')
 
         return await workspace.write_bytes(unc_path.path, mode, data)
 
     @agentc_tool()
-    async def cp(self, comtext: 'InteractionContext', src_path: str, dest_path: str) -> str:
+    async def cp(self, context: 'InteractionContext', src_path: str, dest_path: str) -> str:
         """
         Copies a file or directory from source to destination.
 
@@ -302,21 +278,21 @@ class WorkspaceTools(Toolset):
             str: A success or error message.
         """
         src_unc_path: UNCishPath = UNCishPath(src_path)
-        workspace: Optional[BaseWorkspace] = self.workspace_for_path(src_unc_path)
+        workspace: Optional[BaseWorkspace] =context.chat_user.workspaces.get(src_unc_path.source)
         if workspace is None:
             return f'ERROR: No workspace found with the name: {src_unc_path.source}'
 
         dest_unc_path: UNCishPath = UNCishPath(dest_path)
-        workspace: Optional[BaseWorkspace] = self.workspace_for_path(dest_unc_path)
+        workspace: Optional[BaseWorkspace] = context.chat_user.workspaces.get(dest_unc_path.source)
         if workspace is None:
             return f'ERROR: No workspace found with the name: {dest_unc_path.source}'
 
-        return await self._run_cp_or_mv(
+        return await self._run_cp_or_mv(context,
             operation=lambda workspace, source_path, destination_path: workspace.cp(source_path, destination_path),
             src_path=src_unc_path.path, dest_path=dest_unc_path.path)
 
     @agentc_tool()
-    async def is_directory(self, comtext: 'InteractionContext', path: str) -> str:
+    async def is_directory(self, context: 'InteractionContext', path: str) -> str:
         """
         Checks if a path is a directory.
 
@@ -326,14 +302,12 @@ class WorkspaceTools(Toolset):
         Returns:
             str: "True", "False", or an error message.
         """
-        unc_path = UNCishPath(path)
-
-        workspace: Optional[BaseWorkspace] = self.workspace_for_path(unc_path)
-        if workspace is None:
-            return f'ERROR: No workspace found with the name: {unc_path.source}'
+        unc_path = WorkspacePath(path, context)
+        if unc_path.error_message is not None:
+            return unc_path.error_message
 
         try:
-            result = await workspace.is_directory(unc_path.path)
+            result = await unc_path.workspace.is_directory(unc_path.path)
             return "True" if result else "False"
         except Exception as e:
             error_msg = f'Error checking if path is a directory: {e}'
@@ -341,7 +315,7 @@ class WorkspaceTools(Toolset):
             return error_msg
 
     @agentc_tool()
-    async def mv(self, comtext: 'InteractionContext', src_path: str, dest_path: str) -> str:
+    async def mv(self, context: 'InteractionContext', src_path: str, dest_path: str) -> str:
         """
         Moves  a file or directory from source to destination.
 
@@ -353,16 +327,8 @@ class WorkspaceTools(Toolset):
             str: A success or error message.
         """
         src_unc_path: UNCishPath = UNCishPath(src_path)
-        workspace: Optional[BaseWorkspace] = self.workspace_for_path(src_unc_path)
-        if workspace is None:
-            return f'ERROR: No workspace found with the name: {src_unc_path.source}'
-
         dest_unc_path: UNCishPath = UNCishPath(dest_path)
-        workspace: Optional[BaseWorkspace] = self.workspace_for_path(dest_unc_path)
-        if workspace is None:
-            return f'ERROR: No workspace found with the name: {dest_unc_path.source}'
-
-        return await self._run_cp_or_mv(
+        return await self._run_cp_or_mv(context,
             operation=lambda workspace, source_path, destination_path: workspace.mv(source_path, destination_path),
             src_path=src_unc_path.path, dest_path=dest_unc_path.path,
         )
@@ -379,15 +345,13 @@ class WorkspaceTools(Toolset):
         Returns:
             str: YAML string with a success message or an error message.
         """
-        unc_path: UNCishPath = UNCishPath(path)
-        workspace: Optional[BaseWorkspace] = self.workspace_for_path(unc_path)
-        if workspace is None:
-            return f'ERROR: No workspace found with the name: {unc_path.source}'
-
+        unc_path = WorkspacePath(path, context)
+        if unc_path.error_message is not None:
+            return unc_path.error_message
 
         try:
             result = await self.replace_helper.process_replace_strings(
-                read_function=workspace.read_internal, write_function=workspace.write,
+                read_function=unc_path.workspace.read_internal, write_function=unc_path.workspace.write,
                 path=unc_path.path, updates=updates, encoding='utf-8')
 
             return self._serialize(result)
@@ -413,10 +377,9 @@ class WorkspaceTools(Toolset):
         Returns:
             str: JSON string containing the requested lines or an error message.
         """
-        unc_path: UNCishPath = UNCishPath(path)
-        workspace: Optional[BaseWorkspace] = self.workspace_for_path(unc_path)
-        if workspace is None:
-            return f'ERROR: No workspace found with the name: {unc_path.source}'
+        unc_path = WorkspacePath(path, context)
+        if unc_path.error_message is not None:
+            return unc_path.error_message
 
         try:
             # Validate line indices
@@ -426,7 +389,7 @@ class WorkspaceTools(Toolset):
                 return 'Error: Invalid end_line value'
 
             try:
-                file_content = await workspace.read_internal(unc_path.path, encoding)
+                file_content = await unc_path.workspace.read_internal(unc_path.path, encoding)
             except Exception as e:
                 self.logger.exception(f'Error reading file {unc_path}: {str(e)}', exc_info=True)
                 return f'Error reading file: {str(e)}'
@@ -473,15 +436,13 @@ class WorkspaceTools(Toolset):
         Returns:
             str: A markdown overview of the code
         """
-        unc_path = UNCishPath(path)
-
-        workspace: Optional[BaseWorkspace] = self.workspace_for_path(unc_path)
-        if workspace is None:
-            return f'ERROR: No workspace found with the name: {unc_path.source}'
+        unc_path = WorkspacePath(path, context)
+        if unc_path.error_message is not None:
+            return unc_path.error_message
 
         try:
             from ts_tool import api
-            file_content = await workspace.read_internal(unc_path.path)
+            file_content = await unc_path.workspace.read_internal(unc_path.path)
         except Exception as e:
             self.logger.exception(f'Error fetching file {path}: {str(e)}', exc_info=True)
             return f'Error fetching {path}: {str(e)}'
@@ -509,18 +470,13 @@ class WorkspaceTools(Toolset):
         Returns:
             str: JSON string with the list of matching files or an error message.
         """
-        unc_path = UNCishPath(path)
-
-        if not unc_path:
-            return f"ERROR: `path` cannot be empty"
-
-        workspace: Optional[BaseWorkspace] = self.workspace_for_path(unc_path)
-        if workspace is None:
-            return f'ERROR: No workspace found with the name: {unc_path.source}'
+        unc_path = WorkspacePath(path, context)
+        if unc_path.error_message is not None:
+            return unc_path.error_message
 
         try:
             # Use the workspace's glob method to find matching files
-            matching_files = await workspace.glob(unc_path.path, recursive=recursive, include_hidden=include_hidden)
+            matching_files = await unc_path.workspace.glob(unc_path.path, recursive=recursive, include_hidden=include_hidden)
 
             # Convert the files back to UNC paths
             unc_files = [f'//{unc_path.source}/{file}' for file in matching_files]
@@ -558,17 +514,15 @@ class WorkspaceTools(Toolset):
         results = []
 
         for path in paths:
-            unc_path = UNCishPath(path)
-
-            workspace = self.workspace_for_path(unc_path)
-            if workspace is None:
-                errors.append(f'No workspace found with the name: {unc_path.source}')
+            unc_path = WorkspacePath(path, context)
+            if unc_path.error_message is not None:
+                errors.append(unc_path.error_message)
                 continue
 
-            if workspace not in queue:
-                queue[workspace] = []
+            if unc_path.workspace not in queue:
+                queue[unc_path.workspace] = []
 
-            queue[workspace].append(unc_path.path)
+            queue[unc_path.workspace].append(unc_path.path)
 
         # Now process each workspace's files
         for workspace, paths in queue.items():
@@ -600,42 +554,28 @@ class WorkspaceTools(Toolset):
 
         return response
 
-    @json_schema(
-        description="Read a from the metadata for a workspace using a UNC style path. Nested paths are supported using slash notation ",
-        params={
-            "path": {
-                "type": "string",
-                "description": "UNC style path in the form of //[workspace]/meta/toplevel/subkey1/subkey2",
-                "required": True
-            },
-            "max_tokens": {
-                "type": "integer",
-                "description": "Maximum size in tokens for the response.  Default is 20k.",
-                "required": False
-            }
-        }
-    )
-    async def read_meta(self, context: 'InteractionContext',  **kwargs: Any) -> str:
+    @agentc_tool()
+    async def read_meta(self, context: 'InteractionContext',  path: str, max_tokens: Optional[int] = 20000) -> str:
         """
-        Asynchronously reads a specific value from the workspace's metadata file.
+        Read a from the metadata for a workspace using a UNC style path. Nested paths are supported using slash notation
 
         Args:
-            **kwargs: Keyword arguments.
-                path (str): The UNC path to the key to read, supports slash notation for nested keys (e.g., 'parent/child')
-        Returns:
-            str: The value for the specified key as a YAML formatted string or an error message.
+            path (str): The UNC path to the key to read, supports slash notation for nested keys (e.g., 'parent/child')
+            max_tokens (int): Maximum size in tokens for the response.  Default is 20k
         """
-        path = kwargs.get("path")
-        max_tokens = kwargs.get("max_tokens", 20000)
-        error, workspace, key = self._parse_unc_path(path)
+        unc_path = WorkspacePath(path, context)
+        if unc_path.error_message is not None:
+            return unc_path.error_message
+
+        workspace = unc_path.workspace
+
+        key = unc_path.path
+
         if not key:
             key = "meta/"
 
-        if error is not None:
-            return f"error {str(error)}"
-
         try:
-            value = await workspace.safe_metadata(key)
+            value = await unc_path.workspace.safe_metadata(key)
             if value is None:
                 self.logger.warning(f"Key '{key}' not found in metadata for workspace '{workspace.name}'")
 
@@ -654,42 +594,26 @@ class WorkspaceTools(Toolset):
             self.logger.exception(f"Failed to read metadata {key} from workspace {workspace.name}: {str(e)}")
             return f"Failed to read metadata {key} error: {str(e)}"
 
-    @json_schema(
-        description="List the keys in a section of the metadata for a workspace using a UNC style path. Nested paths are supported using slash notation ",
-        params={
-            "path": {
-                "type": "string",
-                "description": "UNC style path in the form of //[workspace]/meta/toplevel/subkey1/subkey2",
-                "required": True
-            },
-            "max_tokens": {
-                "type": "integer",
-                "description": "Maximum size in tokens for the response.  Default is 20k.",
-                "required": False
-            }
-        }
-    )
-    async def get_meta_keys(self, context: 'InteractionContext', **kwargs: Any) -> str:
+    @agentc_tool()
+    async def get_meta_keys(self, context: 'InteractionContext', path: str, max_tokens: Optional[int] = 20000) -> str:
         """
-        Asynchronously reads a specific value from the workspace's metadata file.
+        List the keys in a section of the metadata for a workspace using a UNC style path. Nested paths are supported using slash notation
 
         Args:
-            **kwargs: Keyword arguments.
-                path (str): The UNC path to the key to read, supports slash notation for nested keys (e.g., 'parent/child')
-        Returns:
-            str: The value for the specified key as a YAML formatted string or an error message.
-        """
-        path = kwargs.get("path")
-        max_tokens = kwargs.get("max_tokens", 20000)
-        error, workspace, key = self._parse_unc_path(path)
+            path (str): The UNC path to the key to read, supports slash notation for nested
+            max_tokens (int): Maximum size in tokens for the response.  Default is 20k
 
-        if error is not None:
-            return f"Error: {str(error)}"
+        Returns:
+            str: A serialized list of keys or an error message
+        """
+        unc_path = WorkspacePath(path, context)
+        if unc_path.error_message is not None:
+            return unc_path.error_message
 
         try:
-            value = await workspace.safe_metadata(key)
+            value = await unc_path.workspace.safe_metadata(unc_path.pat)
             if value is None:
-                self.logger.warning(f"Key '{key}' not found in metadata for workspace '{workspace.name}'")
+                self.logger.warning(f"Key '{unc_path.path}' not found in metadata for workspace '{unc_path.workspace.name}'")
             elif isinstance(value, dict):
                 response = self._serialize(list(value.keys()))
                 token_count = self._count_tokens(response, context)
@@ -698,10 +622,10 @@ class WorkspaceTools(Toolset):
 
                 return response
 
-            return f"'{key}' is not a dictionary it is a {type(value).__name__}."
+            return value
         except Exception as e:
-            self.logger.exception(f"Failed to read metadata {key} from workspace {workspace.name}: {str(e)}")
-            return f"Failed to read metadata {key} error: {str(e)}"
+            self.logger.exception(f"Failed to read metadata {unc_path.pat} from workspace {unc_path.workspace.name}: {str(e)}")
+            return f"Failed to read metadata {unc_path.pat} error: {str(e)}"
 
     @json_schema(
         description="Write to a key in the metadata for a workspace using a UNC style path. Nested paths are supported using slash notation ",
@@ -736,35 +660,36 @@ class WorkspaceTools(Toolset):
             }
         }
     )
-    async def write_meta(self, **kwargs: Any) -> str:
+    async def write_meta(self, context: 'InteractionContext', **kwargs: Any) -> str:
         data = kwargs.get("data")
         path = kwargs.get("path")
-        error, workspace, key = self._parse_unc_path(path)
 
-        if error is not None:
-            return error
+        unc_path = WorkspacePath(path, context)
+        if unc_path.error_message is not None:
+            return unc_path.error_message
+
+        workspace = unc_path.workspace
 
         if workspace.read_only:
             return f"Workspace '{workspace.name}' is read-only"
 
         try:
-            await workspace.safe_metadata_write(key, data)
-            return f"Saved metadata to '{key}' in {workspace.name} workspace."
+            await workspace.safe_metadata_write(unc_path.path, data)
+            return f"Saved metadata to '{unc_path.path}' in {workspace.name} workspace."
         except Exception as e:
-            return f"Failed to write metadata to '{key}' in {workspace.name} workspace: {str(e)}"
+            return f"Failed to write metadata to '{unc_path.path}' in {workspace.name} workspace: {str(e)}"
 
-    @json_schema(
-        description="Set a workspace as the active workspace for this chat session",
-        params={
-            "workspace_name": {
-                "type": "string",
-                "description": "Name of the workspace to make the active workspace",
-                "required": True
-            }
-        }
-    )
-    async def set_active(self, context: 'InteractionContext', **kwargs: Any) -> str:
-        workspace_name = kwargs.get("workspace_name")
+    @agentc_tool()
+    async def set_active(self, context: 'InteractionContext', workspace_name: str) -> str:
+        """
+        Set the active workspace for this chat session.
+
+        Args:
+            workspace_name (str): Name of the workspace to set as active
+
+        Returns:
+            str: Success message or error description
+        """
         if workspace_name in context.chat_user.workspaces:
             context.chat_session.metadata['active_workspace'] = workspace_name
             await context.n ['bridge'].send_system_message(f"Active workspace set to {workspace_name}", severity="info")
@@ -773,35 +698,12 @@ class WorkspaceTools(Toolset):
         return f"ERROR: Workspace '{workspace_name}' not found."
 
 
-    @json_schema(
-        description="Send a render media event to the UI to display file content from the workspace. "
-                    "Supports images, text, code, markdown, and HTML files. Use this when a user asks you to show them a file in the workspace.",
-        params={
-            "path": {
-                "type": "string",
-                "description": "UNC-style workspace path (//WORKSPACE/path/to/file.ext)",
-                "required": True
-            },
-            "mime_type": {
-                "type": "string",
-                "description": "Optional MIME type override (e.g., 'image/png', 'text/markdown'). "
-                               "If not provided, will be detected from file extension.",
-                "required": False
-            },
-            "start_line": {
-                "type": "integer",
-                "description": "Optional 0-based starting line for text files (inclusive)",
-                "required": False
-            },
-            "end_line": {
-                "type": "integer",
-                "description": "Optional 0-based ending line for text files (inclusive)",
-                "required": False
-            }
-        }
-    )
-    async def render_media(self, context: 'InteractionContext',  **kwargs: Any) -> str:
-        """Render file content from workspace to the UI.
+    @agentc_tool()
+    async def render_media(self, context: 'InteractionContext',  path: str, mime_type: Optional[str] = None,
+                           start_line: Optional[int] = None, end_line: Optional[int] = None) -> str:
+        """
+        Send a render media event to the UI to display file content from the workspace. supports images, text, code, markdown, and HTML files.
+
         
         Args:
             path (str): UNC-style workspace path
@@ -812,25 +714,18 @@ class WorkspaceTools(Toolset):
         Returns:
             str: Success message or error description
         """
-        unc_path = kwargs.get('path', '')
-        mime_type_override = kwargs.get('mime_type')
-        start_line = kwargs.get('start_line')
-        end_line = kwargs.get('end_line')
+        unc_path = WorkspacePath(path, context)
+        if unc_path.error_message is not None:
+            return unc_path.error_message
 
-        
-        # Validate path
-        error, workspace, relative_path = self.validate_and_get_workspace_path(unc_path)
-        if error:
-            return f"ERROR: {error}"
-        
+        workspace = unc_path.workspace
+
+
         # Get file extension for mime type detection
-        file_path = Path(relative_path)
+        file_path = Path(unc_path.path)
         file_extension = file_path.suffix.lower()
 
-        # Determine mime type
-        if mime_type_override:
-            mime_type = mime_type_override
-        else:
+        if mime_type is None:
             mime_type = self._detect_mime_type(file_extension)
             if not mime_type:
                 return (f"ERROR: Could not determine MIME type for file extension '{file_extension}'. "
@@ -845,16 +740,16 @@ class WorkspaceTools(Toolset):
                 if start_line is not None or end_line is not None:
                     return "ERROR: start_line and end_line are not supported for binary files"
                 
-                content_bytes = await workspace.read_bytes_internal(relative_path)
+                content_bytes = await workspace.read_bytes_internal(unc_path.path)
                 
                 await self._raise_render_media(context=context, content_bytes=content_bytes, content_type=mime_type,
-                                               file_name=unc_path, sent_by_class="render_media" )
+                                               file_name=path, sent_by_class="render_media" )
                 
                 return f"Successfully rendered {mime_type} file: {unc_path}"
             
             else:
                 # Handle text files
-                file_content = await workspace.read_internal(relative_path, encoding='utf-8')
+                file_content = await workspace.read_internal(unc_path.path, encoding='utf-8')
                 
                 # Handle line ranges if specified
                 if start_line is not None or end_line is not None:
@@ -873,12 +768,12 @@ class WorkspaceTools(Toolset):
                     file_content = '\n'.join(lines[start:end])
                 
                 # Format content based on mime type
-                formatted_content = self._format_text_content(file_content, mime_type, file_extension, unc_path)
+                formatted_content = self._format_text_content(file_content, mime_type, file_extension, path)
                 
                 # Determine final content type
                 final_mime_type = "text/markdown" if mime_type != "text/html" else "text/html"
                 
-                await self._raise_render_media(context=context, content_type=final_mime_type, file_name=unc_path, sent_by_function="render_media")
+                await self._raise_render_media(context=context, content_type=final_mime_type, file_name=path, sent_by_function="render_media")
                 
                 line_info = ""
                 if start_line is not None or end_line is not None:
@@ -1030,7 +925,7 @@ class WorkspaceTools(Toolset):
         return language_map.get(file_extension, '')
 
 
-    async def run_command(self, **kwargs: Any) -> str:
+    async def run_command(self, context: 'InteractionContext',  **kwargs: Any) -> str:
         """Run an os level command over files in workspaces using an UNC-style path.
 
         Args:
@@ -1058,7 +953,7 @@ class WorkspaceTools(Toolset):
         # Ensure workspace path is valid and get relative path
         # for Joe: this converts the UNC path to a workspace object and the relative path inside that workspace
         # so \\ALPHA\project\readme.md becomes (Workspace('ALPHA'), 'project/readme.md')
-        err, workspace, rel_path = self.validate_and_get_workspace_path(unc_path)
+        err, workspace, rel_path = self.validate_and_get_workspace_path(context, unc_path)
 
         if err:
             return f"ERROR: {err}"
