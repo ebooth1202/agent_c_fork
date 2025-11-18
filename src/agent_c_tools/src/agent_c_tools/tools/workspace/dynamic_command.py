@@ -1,56 +1,62 @@
-import copy
-from typing import Dict, Any, Optional, Callable
-from agent_c.tools.tool_set import Toolset
-from agent_c.tools.json_schema import json_schema
+from typing import Dict, Any, Optional
+
+from agent_c.agent_runtimes.models.interaction_context import InteractionContext
+from agent_c.tools import Toolset
+from agent_c.tools.tool_decorator import tool
+from agent_c.util.uncish_path import UNCishPath
+
 from .executors.local_storage.secure_command_executor import CommandExecutionResult
-from .executors.local_storage.media_event_helper.media_helper import MediaEventHelper
-from .executors.local_storage.yaml_policy_provider import YamlPolicyProvider
 from ..workspace.tool import WorkspaceTools
 from ...helpers.validate_kwargs import validate_required_fields
-from .dynamic_command_prompt import DynamicCommandPromptSection
+from .executors.local_storage.yaml_policy_provider import YamlPolicyProvider
+
 
 class DynamicCommandTools(Toolset):
     """
     Exposes per-command tools (run_git, run_npm, …) that forward to Workspace.run_command
     so the secure pipeline (policies/validators/env/timeouts/output-capping) remains intact.
+
+    Tools are dynamically created based on whitelisted commands from the policy provider.
     """
 
-    def __init__(self, **kwargs: Any):
-        super().__init__(**kwargs, name="commands", use_prefix=False)
-        # super().__init__(**kwargs, name="commands", use_prefix=False, section=DynamicCommandPromptSection())
-        self.workspace_tool: Optional[WorkspaceTools] = None
+    # ToolSource configuration
+    name = "commands"
+    prefix_tool_names = False  # Don't prefix with 'commands_'
 
+    def __init__(self, **kwargs: Any):
+        super().__init__(**kwargs)
         self.policy_provider = YamlPolicyProvider()
+
+        # Load policies and create tools
+        self._initialize_dynamic_tools()
+
+    def _initialize_dynamic_tools(self) -> None:
+        """Create dynamic tools based on policy configuration"""
         policies: Dict[str, Dict[str, Any]] = self.policy_provider.get_all_policies() or {}
 
-        # Build a command→description map from policy (fallback to a sensible default)
-        self.whitelisted_commands = {}
-        for base, spec in sorted(policies.items()):
+        for base_cmd, spec in sorted(policies.items()):
             try:
-                description = self.policy_provider.build_command_instructions(base, spec)
-                self.whitelisted_commands[base] = {"description": description}
+                description = self.policy_provider.build_command_instructions(base_cmd, spec)
+                self._create_command_tool(base_cmd, description)
             except Exception as e:
-                self.logger.error(f"Failed to load policy for command '{base}': {e}")
-                # Optionally include it with an error description:
-                # self.whitelisted_commands[base] = {"description": f"ERROR: {e}"}
+                self.logger.error(f"Failed to load policy for command '{base_cmd}': {e}")
                 continue
 
-        self._create_dynamic_tools()
+    def _create_command_tool(self, base_cmd: str, description: str) -> None:
+        """
+        Create a dynamic tool for a specific command.
 
-    async def post_init(self):
-        self.workspace_tool = self.get_dependency('WorkspaceTools')
-        if not self.workspace_tool:
-            self.valid = False
-            self.logger.error("DynamicCommandTools disabled: WorkspaceTools dependency not available")
+        Args:
+            base_cmd: The base command name (e.g., 'git', 'npm')
+            description: Human-readable description of what the command does
+        """
 
-    def _create_dynamic_tools(self) -> None:
-        for base_cmd, info in self.whitelisted_commands.items():
-            method_name = f"run_{base_cmd}"
-            dynamic_method = self._make_tool_for(base_cmd, info.get("description", ""))
-
-            # Attach json_schema describing this specific tool
-            decorated_method = json_schema(
-                description=f"{info.get('description','Execute a whitelisted command. Only safe, non-destructive commands are permitted.')} (secured via Workspace).",
+        # Create the tool function with proper closure over base_cmd
+        def make_tool_impl(cmd: str, desc: str):
+            @tool(
+                name=f"run_{cmd}",
+                description=f"{desc} (secured via Workspace).",
+                use_prefix=False,  # Don't prefix these tools
                 params={
                     "path": {
                         "type": "string",
@@ -59,7 +65,7 @@ class DynamicCommandTools(Toolset):
                     },
                     "args": {
                         "type": "string",
-                        "description": f"Arguments to pass after '{base_cmd}'. No pipes/redirection/globbing.",
+                        "description": f"Arguments to pass after '{cmd}'. No pipes/redirection/globbing.",
                         "required": False,
                         "default": "",
                     },
@@ -76,92 +82,95 @@ class DynamicCommandTools(Toolset):
                     },
                     "suppress_success_output": {
                         "type": "boolean",
-                        "description": "Override policy setting and supress or do not supress full output if command is successful. None = follow policy.",
+                        "description": "Override policy setting and suppress or do not suppress full output if command is successful. None = follow policy.",
                         "required": False,
                     },
-                },
-            )(dynamic_method)
-
-            # (1) attach the callable so it can be invoked
-            setattr(self, method_name, decorated_method)
-
-            # (2) also register its schema now so Toolset._tool_schemas() will find it cached
-            schema = copy.deepcopy(dynamic_method.schema)
-            if self.use_prefix:
-                schema['function']['name'] = f"{self.prefix}{schema['function']['name']}"
-            self._schemas.append(schema)
-
-            self.logger.info(f"Registered dynamic tool: {method_name}")
-
-    def _make_tool_for(self, base_cmd: str, description: str) -> Callable[..., Any]:
-        async def tool_method(**kwargs) -> str:
-            """
-            Resolve UNC → workspace, build command string, call workspace.run_command,
-            then emit the same media + capped YAML that WorkspaceTools.run_command uses.
-            """
-            unc_path: str = kwargs.get("path", "")
-            args: str = (kwargs.get("args") or "").strip()
-            timeout: Optional[int] = kwargs.get("timeout", None)
-            max_tokens: int = kwargs.get("max_tokens", 1000)
-            tool_context = kwargs.get("tool_context", {})  # for UI + token counter
-            suppress_success_output: Optional[bool] = kwargs.get("suppress_success_output", None)
-
-            # 0) Validate required fields exist
-            success, message = validate_required_fields(kwargs=kwargs, required_fields=['path'])
-
-            if not success:
-                return message
-
-            # 1) Resolve UNC to workspace + relative path using existing workspace helper.
-            err, workspace, rel_path = self.workspace_tool.validate_and_get_workspace_path(unc_path)
-            if err:
-                return f"ERROR: {err}"
-
-            # 2) If no workspace found, OR it's a workspace doesn't support run_command .
-            if not workspace or not hasattr(workspace, 'run_command'):
-                return f"ERROR: Workspace: {workspace.name if workspace else 'None'} does not support OS level run commands"
-
-            # 3) Get OS filesystem path for working directory (validated/normalized).
-            try:
-                abs_path = workspace.full_path(rel_path or "", mkdirs=False)
-                if not abs_path:
-                    return f"Invalid path: {rel_path!r}"
-            except Exception as e:
-                return f"Failed to resolve path: {e}"
-
-            # 4) Build full command (executor will parse & validate; shell features are disabled there).
-            full_command = f"{base_cmd} {args}".strip()
-
-            # 5) Delegate to the secure path (LocalStorageWorkspace → SecureCommandExecutor).
-            #    This preserves policies, validators, safe env, timeouts, and output-size limits.
-            result: CommandExecutionResult = await workspace.run_command(
-                command=full_command,
-                working_directory=abs_path,
-                timeout=timeout,
-                suppress_success_output=suppress_success_output
+                }
             )
-            if result.status == "blocked":
-                self.logger.warning(f"Agent run command blocked: {full_command}")
-                await tool_context['bridge'].send_tool_warning(__name__, f"Command blocked by policy or validator: {full_command}")
-            else:
-                status = "succeeded" if result.return_code == 0 else "failed"
-                result_message = (f"**{full_command}** - *{status}* in {result.duration_ms} ms with return code {result.return_code}\n"
-                                  f"<details>\n\n<summary>STDOUT</summary>\n\n"
-                                  f"```shell\n{result.stdout or '(no output)'}\n```\n\n</details>\n\n"
-                                  f"<details>\n\n<summary>STDERR</summary>\n\n"
-                                  f"```shell\n{result.stderr or '(no output)'}\n```\n\n</details>\n")
+            async def tool_impl(
+                    context: 'InteractionContext',
+                    path: str,
+                    args: str = "",
+                    timeout: Optional[int] = None,
+                    max_tokens: int = 1000,
+                    suppress_success_output: Optional[bool] = None,
+                    tool_context: Optional[Dict[str, Any]] = None
+            ) -> str:
+                """Execute a whitelisted command through the secure workspace pipeline"""
+                # Validate required fields
+                success, message = validate_required_fields(
+                    kwargs={"path": path},
+                    required_fields=['path']
+                )
+                if not success:
+                    return message
 
-                await tool_context['bridge'].raise_render_media_markdown(result_message)
+                unc_path = UNCishPath(path)
+                if unc_path.source not in context.chat_user.workspaces:
+                    return f"ERROR: User does not have a workspace source named: {unc_path.source}"
 
-            # 7) Return YAML, capped by tokens if we have a counter.
-            counter = tool_context.get("agent_runtime").count_tokens if tool_context else None
-            # self.logger.debug(f"Counter exist: {'yes' if counter else 'no'}")
-            return result.to_yaml_capped(max_tokens, counter) if counter else result.to_yaml()
+                workspace = context.chat_user.workspaces[unc_path.source]
+                rel_path = unc_path.path
 
-        tool_method.__name__ = f"run_{base_cmd}"
-        tool_method.__doc__ = description or f"Execute safe {base_cmd} commands. Only safe, non-destructive commands are permitted."
-        return tool_method
+                # Verify workspace supports commands
+                if not workspace or not hasattr(workspace, 'run_command'):
+                    ws_name = workspace.name if workspace else 'None'
+                    return f"ERROR: Workspace: {ws_name} does not support OS level run commands"
 
-Toolset.register(DynamicCommandTools, required_tools=['WorkspaceTools'])
+                # Get OS filesystem path for working directory
+                try:
+                    abs_path = workspace.full_path(rel_path or "", mkdirs=False)
+                    if not abs_path:
+                        return f"Invalid path: {rel_path!r}"
+                except Exception as e:
+                    return f"Failed to resolve path: {e}"
 
+                # Build full command
+                full_command = f"{cmd} {args}".strip()
+
+                # Execute through secure pipeline
+                result: CommandExecutionResult = await workspace.run_command(
+                    command=full_command,
+                    working_directory=abs_path,
+                    timeout=timeout,
+                    suppress_success_output=suppress_success_output
+                )
+
+                # Handle blocked commands
+                if result.status == "blocked":
+                    self.logger.warning(f"Agent run command blocked: {full_command}")
+                    if tool_context and 'bridge' in tool_context:
+                        await tool_context['bridge'].send_tool_warning(
+                            __name__,
+                            f"Command blocked by policy or validator: {full_command}"
+                        )
+                else:
+                    # Send UI feedback for successful/failed execution
+                    status = "succeeded" if result.return_code == 0 else "failed"
+                    result_message = (
+                        f"**{full_command}** - *{status}* in {result.duration_ms} ms "
+                        f"with return code {result.return_code}\n"
+                        f"<details>\n\n<summary>STDOUT</summary>\n\n"
+                        f"```shell\n{result.stdout or '(no output)'}\n```\n\n</details>\n\n"
+                        f"<details>\n\n<summary>STDERR</summary>\n\n"
+                        f"```shell\n{result.stderr or '(no output)'}\n```\n\n</details>\n"
+                    )
+
+                    if tool_context and 'bridge' in tool_context:
+                        await tool_context['bridge'].raise_render_media_markdown(result_message)
+
+                # Return YAML output, capped by tokens if available
+                counter = None
+                if tool_context and 'agent_runtime' in tool_context:
+                    counter = tool_context['agent_runtime'].count_tokens
+
+                return result.to_yaml_capped(max_tokens, counter) if counter else result.to_yaml()
+
+            return tool_impl
+
+        # Create and bind the tool to this instance
+        tool_method = make_tool_impl(base_cmd, description)
+        setattr(self, f"run_{base_cmd}", tool_method)
+
+        self.logger.info(f"Registered dynamic tool: run_{base_cmd}")
 
