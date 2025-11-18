@@ -3,8 +3,10 @@ from typing import Callable, Dict, Union, Any, Optional
 from agent_c.tools.tool_decorator import ToolDescriptor, agentc_tool
 
 
-def json_schema(description: str, params: Union[Dict[str, dict[str, Any]], None],
-                block: Optional[str] = None, user_description: Optional[str] = None) -> Callable:
+def json_schema(description: str,
+                params: Union[Dict[str, dict[str, Any]], None],
+                block: Optional[str] = None,
+                user_description: Optional[str] = None) -> Callable:
     """
     Legacy decorator - wraps new tool decorator for backward compatibility.
 
