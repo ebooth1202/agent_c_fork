@@ -4,10 +4,12 @@ import asyncio
 from typing import Optional, List, Any, Tuple, Dict, TYPE_CHECKING
 from yaml import FullLoader
 from agent_c.util.logging_utils import LoggingManager
+from agent_c.util.uncish_path import UNCishPath
 
 if TYPE_CHECKING:
     from agent_c.prompt_rendering.jinjalike_template import JinjaLikeTemplate
     from agent_c.agent_runtimes.models.workspace_defintion import WorkspaceDefinition
+    from agent_c.agent_runtimes.models.interaction_context import InteractionContext
 
 class BaseWorkspace:
     """
@@ -411,3 +413,26 @@ class BaseWorkspace:
         Having this on the base class satisfies static type checkers/IDEs.
         """
         raise NotImplementedError(f"{self.__class__.__name__} does not support run_command")
+
+
+class WorkspacePath(UNCishPath):
+    """
+    A class to represent a workspace path.
+    Inherits from UNCishPath.
+    """
+
+    def __init__(self, path: str, context: 'InteractionContext'):
+        super().__init__(path)
+        self.workspace =  context.chat_user.workspaces.get(self.source)
+
+    @property
+    def error_message(self) -> Optional[str]:
+        if not self.workspace:
+            return f"Workspace '{self.source}' not found."
+        return None
+
+    def os_path(self, mkdirs: bool = False) -> Optional[str]:
+        if self.workspace:
+            return self.workspace.full_path(self.path, mkdirs=mkdirs)
+        return None
+
