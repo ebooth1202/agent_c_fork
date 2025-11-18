@@ -81,19 +81,13 @@ class CallableTool(AbstractCallableTool):
         if self.definition.requires_context and not context:
             raise ValueError(f"Tool '{self.definition.name}' requires context but none was provided.")
 
-        if self.definition.requires_context:
-            kwargs['context'] = context
-
         if self.definition.requires_tool_call_id and not tool_call_id:
             raise ValueError(f"Tool '{self.definition.name}' requires tool_call_id but none was provided.")
-
-        if self.definition.requires_tool_call_id:
-            kwargs['tool_call_id'] = tool_call_id
 
         if tool_request is not None:
             kwargs['tool_request'] = tool_request
 
-        return asyncio.create_task(self.__call__(*args, **kwargs))
+        return asyncio.create_task(self.__call__(*args, tool_call_id=tool_call_id, context=context, **kwargs))
 
     def register(self):
         CallableToolRegistry.register(self)

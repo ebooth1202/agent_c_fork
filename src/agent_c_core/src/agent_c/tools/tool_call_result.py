@@ -27,7 +27,7 @@ class ToolCallResult(AbstractToolCallResult):
     def __format__(self, format_spec):
         return self.content_str
 
-    def as_result_message(self, vendor: str) -> Union[Dict[str, Any], List[Dict[str, Any]]]:
+    def as_result_content(self, vendor: str) -> Dict[str, Any]:
         if vendor == "openai":
             result_message = {
                 "type": "function_result",
@@ -35,15 +35,12 @@ class ToolCallResult(AbstractToolCallResult):
                 "content": as_tool_result(self.content)
             }
         elif vendor == "claude":
-            result_message = {
-                "type": "tool_result",
-                "tool_call_id": self.tool_call_id,
-                "content": as_tool_result(self.content)
-            }
+            result_message = { "type": "tool_result",
+                               "tool_use_id": self.tool_call_id,
+                                "content": as_tool_result(self.content)
+                               }
+
         else:
             raise ValueError(f"Unsupported vendor '{vendor}' for ToolCallResult message formatting.")
 
-        if self.tool_request is not None:
-            return [self.tool_request, result_message]
-        else:
-            return result_message
+        return result_message

@@ -88,7 +88,6 @@ class ToolDescriptor(ToolDefinition):
     name: str
     func: Callable
     schemas: Dict[str, Dict[str, Any]]
-    tool_source: Any
     block: Optional[str]
     description: Optional[str]
     user_description: Optional[str]
@@ -118,7 +117,8 @@ class ToolDescriptor(ToolDefinition):
                  force_schema: Optional[Dict[str, Any]] = None,
                  dependencies: List[DependencySpec] = None,
                  requires_tool_call_id: Optional[bool] = None,
-                 multi_user: bool = True
+                 multi_user: bool = True,
+                 tool_source: Any = None
                  ):
         super().__init__(user_description=user_description,
                          block=block,
@@ -142,6 +142,7 @@ class ToolDescriptor(ToolDefinition):
         self._forced_params = params
         self._forced_description = description
         self._forced_schema = force_schema
+        self._forced_source = tool_source
 
         # Detect if we're decorating a bound method (from an instance)
         self._is_bound_method = inspect.ismethod(func)
@@ -162,8 +163,10 @@ class ToolDescriptor(ToolDefinition):
             else:
                 self._wrapped_func = func
 
-        # Detect if the function is async
-        owner = type(func.__self__) if self._is_bound_method else None
+        if self._forced_source is not None:
+            owner = self._forced_source
+        else:
+            owner = type(func.__self__) if self._is_bound_method else None
 
         self.is_async = inspect.iscoroutinefunction(self._wrapped_func)
 
@@ -188,6 +191,8 @@ class ToolDescriptor(ToolDefinition):
             self.name = tool_name
         else:
             self.name = tool_name
+        if self._forced_source:
+            self.tool_source = self._forced_source
 
         if self._forced_schema is not None:
             self.schemas = self._forced_schema
@@ -243,6 +248,7 @@ class ToolDescriptor(ToolDefinition):
 
         # Detect if 'context' parameter is present
         param_names = list(sig.parameters.keys())
+        docstring = inspect.getdoc(self._wrapped_func)
         self.requires_context = 'context' in param_names
         self.requires_tool_call_id = 'tool_call_id' in param_names
         # Always extract description from docstring for JSON schema

@@ -19,6 +19,7 @@ def agentc_tool(
         meta: Optional[Dict[str, Any]] = None,
         structured_output: Optional[bool] = None,
         annotations: Optional['ToolAnnotations'] = None,
+        tool_source: Any = None
 ) -> Callable:
     """
     A decorator that automatically generates JSON schema from function signature and docstring.
@@ -54,7 +55,8 @@ def agentc_tool(
                               icons=icons,
                               meta=meta,
                               structured_output=structured_output,
-                              annotations=annotations)
+                              annotations=annotations,
+                              tool_source=tool_source)
 
     return decorator
 
@@ -70,6 +72,12 @@ def tool(
         params: Optional[Dict[str, Any]] = None,
         description: Optional[str] = None,
         force_schema: Optional[Dict[str, Any]] = None,
+        title: Optional[str] = None,
+        icons: Optional[List['Icon']] = None,
+        meta: Optional[Dict[str, Any]] = None,
+        structured_output: Optional[bool] = None,
+        annotations: Optional['ToolAnnotations'] = None,
+        tool_source: Any = None
 ) -> Callable:
     """
     A decorator that automatically generates JSON schema from function signature and docstring.
@@ -89,7 +97,24 @@ def tool(
         The decorated function with attached schema.
     """
     def decorator(func: Callable) -> ToolDescriptor:
-        return ToolDescriptor(func, user_description, block, skip_params, name_prefix, name_sep, use_prefix, provider, name, params=params, description=description, force_schema=force_schema)
+        return ToolDescriptor(func,
+                              user_description,
+                              block,
+                              skip_params,
+                              name_prefix,
+                              name_sep,
+                              use_prefix,
+                              provider,
+                              name,
+                              force_schema=force_schema,
+                              params=params,
+                              description=description,
+                              title=title,
+                              icons=icons,
+                              meta=meta,
+                              structured_output=structured_output,
+                              annotations=annotations,
+                              tool_source=tool_source)
 
     return decorator
 

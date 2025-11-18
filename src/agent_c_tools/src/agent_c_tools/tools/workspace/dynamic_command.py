@@ -2,11 +2,11 @@ from typing import Dict, Any, Optional
 
 from agent_c.agent_runtimes.models.interaction_context import InteractionContext
 from agent_c.tools import Toolset
-from agent_c.tools.tool_decorator import tool
+from agent_c.tools.tool_decorator import tool, agentc_tool
+from agent_c.util.logging_utils import LoggingManager
 from agent_c.util.uncish_path import UNCishPath
 
 from .executors.local_storage.secure_command_executor import CommandExecutionResult
-from ..workspace.tool import WorkspaceTools
 from ...helpers.validate_kwargs import validate_required_fields
 from .executors.local_storage.yaml_policy_provider import YamlPolicyProvider
 
@@ -20,29 +20,29 @@ class DynamicCommandTools(Toolset):
     """
 
     # ToolSource configuration
-    name = "commands"
     prefix_tool_names = False  # Don't prefix with 'commands_'
 
-    def __init__(self, **kwargs: Any):
-        super().__init__(**kwargs)
-        self.policy_provider = YamlPolicyProvider()
 
-        # Load policies and create tools
-        self._initialize_dynamic_tools()
+    @classmethod
+    def create_tools(cls):
+        cls.policy_provider = YamlPolicyProvider()
+        cls._initialize_dynamic_tools()
 
-    def _initialize_dynamic_tools(self) -> None:
+    @classmethod
+    def _initialize_dynamic_tools(cls) -> None:
         """Create dynamic tools based on policy configuration"""
-        policies: Dict[str, Dict[str, Any]] = self.policy_provider.get_all_policies() or {}
+        policies: Dict[str, Dict[str, Any]] = cls.policy_provider.get_all_policies() or {}
 
         for base_cmd, spec in sorted(policies.items()):
             try:
-                description = self.policy_provider.build_command_instructions(base_cmd, spec)
-                self._create_command_tool(base_cmd, description)
+                description = cls.policy_provider.build_command_instructions(base_cmd, spec)
+                cls._create_command_tool(base_cmd, description)
             except Exception as e:
-                self.logger.error(f"Failed to load policy for command '{base_cmd}': {e}")
+                LoggingManager(cls.__name__).get_logger().error(f"Failed to load policy for command '{base_cmd}': {e}")
                 continue
 
-    def _create_command_tool(self, base_cmd: str, description: str) -> None:
+    @classmethod
+    def _create_command_tool(cls, base_cmd: str, description: str) -> None:
         """
         Create a dynamic tool for a specific command.
 
@@ -54,8 +54,11 @@ class DynamicCommandTools(Toolset):
         # Create the tool function with proper closure over base_cmd
         def make_tool_impl(cmd: str, desc: str):
 
-            @tool(name=f"run_{cmd}", description=f"{desc} (secured via Workspace).", use_prefix=False)
-            async def tool_impl(
+            @agentc_tool(name=f"run_{cmd}",
+                  description=f"{desc} (secured via Workspace).",
+                  tool_source=cls,
+                  use_prefix=False)
+            async def tool_impl(self,
                     context: 'InteractionContext',
                     path: str,
                     args: str = "",
@@ -118,8 +121,7 @@ class DynamicCommandTools(Toolset):
                 # Handle blocked commands
                 if result.status == "blocked":
                     self.logger.warning(f"Agent run command blocked: {full_command}")
-                    if tool_context and 'bridge' in tool_context:
-                        await tool_context['bridge'].send_tool_warning(
+                    await context.send_tool_warning(
                             __name__,
                             f"Command blocked by policy or validator: {full_command}"
                         )
@@ -135,13 +137,11 @@ class DynamicCommandTools(Toolset):
                         f"```shell\n{result.stderr or '(no output)'}\n```\n\n</details>\n"
                     )
 
-                    if tool_context and 'bridge' in tool_context:
-                        await tool_context['bridge'].raise_render_media_markdown(result_message)
+                    await context.render_media_markdown(result_message)
 
                 # Return YAML output, capped by tokens if available
-                counter = None
-                if tool_context and 'agent_runtime' in tool_context:
-                    counter = tool_context['agent_runtime'].count_tokens
+
+                counter = context.agent_runtime.count_tokens
 
                 return result.to_yaml_capped(max_tokens, counter) if counter else result.to_yaml()
 
@@ -149,7 +149,8 @@ class DynamicCommandTools(Toolset):
 
         # Create and bind the tool to this instance
         tool_method = make_tool_impl(base_cmd, description)
-        setattr(self, f"run_{base_cmd}", tool_method)
+        setattr(cls, f"run_{base_cmd}", tool_method)
 
-        self.logger.info(f"Registered dynamic tool: run_{base_cmd}")
+        LoggingManager(cls.__name__).get_logger().info(f"Registered dynamic tool: run_{base_cmd}")
 
+DynamicCommandTools.create_tools()

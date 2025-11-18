@@ -21,7 +21,12 @@ class AbstractCallableTool:
             self.func = definition.func
         else:
             self.source_instance = instance
-            self.func = getattr(self.source_instance, definition.func.__name__)
+            if hasattr(self.source_instance, definition.func.__name__):
+                self.func = getattr(self.source_instance, definition.func.__name__)
+            elif hasattr(self.source_instance, definition.name):
+                self.func = getattr(self.source_instance, definition.name)
+            else:
+                self.func = definition.func
 
     async def __call__(self, tool_call_id: str, context: Optional['AbstractInteractionContext'] = None, tool_request: Optional[Dict[str, Any]] = None,  *args, **kwargs) -> 'AbstractToolCallResult':
         raise NotImplementedError

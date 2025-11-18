@@ -7,7 +7,7 @@ The Workspace Planning Tools enable strategic project management through structu
 - Plan IDs should be descriptive: `//ui/api_migration_v2` not `//ui/plan1`
 - Example: `//project/plan_execution_rules`
 
-{{blocks/tools/agent_c/wsp/user/collaboration}}
+{{blocks/tools/agent_c/wsp/user_collaboration}}
 
 {{blocks/tools/agent_c/wsp/plan_execution_rules}}
 

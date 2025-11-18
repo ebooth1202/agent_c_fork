@@ -53,7 +53,7 @@ class ClaudeAgentRuntime(BaseAgentRuntime):
         def count_tokens(self, text: str) -> int:
             try:
                 param = MessageParam(role="user", content=text)
-                response = self.anthropic.messages.count_tokens(model="claude-sonnet-4.5", messages=[param])
+                response = self.anthropic.messages.count_tokens(model="claude-3-7-sonnet-20250219", messages=[param])
                 return response.input_tokens
             except Exception as e:
                 LoggingManager(__name__).get_logger().exception(f"Failed to count tokens {e}", exc_info=True)
@@ -206,7 +206,7 @@ class ClaudeAgentRuntime(BaseAgentRuntime):
                     new_system_prompt  = await context.render_system_prompt()
                     completion_opts["system"] = new_system_prompt
                     await self._raise_system_prompt(context, new_system_prompt)
-                    completion_opts['tools'] = context.tool_collection.tool_schemas(self.vendor)
+                    completion_opts['tools'] = context.tool_collection.tool_schemas('claude')
                     delay = 3
                 except RateLimitError:
                     self.logger.warning(f"Ratelimit. Retrying...Delay is {delay} seconds")
@@ -374,7 +374,7 @@ class ClaudeAgentRuntime(BaseAgentRuntime):
 
         #if len(state['server_tool_calls']):
         #    await self._raise_tool_call_delta(context, state['server_tool_calls'])
-        await self._raise_tool_call_start(context, [tool_call], vendor="claude")
+        await self._raise_tool_call_start(context, [tool_call], vendor=self.vendor)
 
     async def _handle_content_block_delta(self, event, state, context):
         """Handle content_block_delta events."""
@@ -482,7 +482,7 @@ class ClaudeAgentRuntime(BaseAgentRuntime):
                                   if tool_call.get('name', '') != 'think' 
                                   and tool_call.get('input') is not None]
             if non_think_tool_calls:
-                await self._raise_tool_call_start(context, non_think_tool_calls, vendor="claude")
+                await self._raise_tool_call_start(context, non_think_tool_calls, self.vendor)
 
         # Completion end event
         await self._raise_completion_end(context, completion_opts, stop_reason=state['stop_reason'],
@@ -530,7 +530,7 @@ class ClaudeAgentRuntime(BaseAgentRuntime):
             state['model_outputs'].append(result)
 
             if matching_request:
-                await self._raise_tool_call_end(context, [matching_request], [result], vendor="claude")
+                await self._raise_tool_call_end(context, [matching_request], [result], self.vendor)
             else:
                 self.logger.warning(f"Could not find matching server tool call for result with tool_use_id: {tool_use_id}")
                 await self._raise_tool_call_end(context, [], [result], self.vendor)
@@ -699,9 +699,9 @@ class ClaudeAgentRuntime(BaseAgentRuntime):
         # Add tool response messages to the conversation history
         context.chat_session.messages.extend(tool_response_messages)
 
-        for msg in tool_response_messages:
-            await self._raise_tool_call_end(context, state['collected_tool_calls'],
-                                            msg['content'], vendor="claude",)
+
+        await self._raise_tool_call_end(context, state['collected_tool_calls'],
+                                        tool_response_messages, vendor=self.vendor,)
 
     async def _cleanup_unfulfilled_tool_calls(self, state, context: 'InteractionContext'):
         """Clean up unfulfilled tool calls from message history when cancelled."""
@@ -848,13 +848,23 @@ class ClaudeAgentRuntime(BaseAgentRuntime):
             callable_tool: AbstractCallableTool = context.tool_collection.tools[tool_call.get('name')]
             if callable_tool:
                 input_args = self._parse_tool_input(tool_call)
-                tool_tasks.append(callable_tool.call_as_task(context=context, tool_call_id=tool_call['id'],  **input_args))
+                tool_call['input'] = input_args  # Store parsed args for return
+                tool_tasks.append(callable_tool.call_as_task(context=context,
+                                                             tool_call_id=tool_call['id'],
+                                                             tool_request=tool_call,
+                                                             **input_args))
 
-        response = await asyncio.gather(*tool_tasks)
-        for tool_result in response:
-            processed_tool_calls.append(tool_result.as_result_message(vendor="claude"))
+        results = await asyncio.gather(*tool_tasks)
+        result_contents = []
+        request_contents = []
+        for tool_result in results:
+            result_contents.append(tool_result.as_result_content(vendor='claude'))
+            request_contents.append(tool_result.tool_request)
 
-        return processed_tool_calls
+
+
+        return[ {'role': 'assistant', 'content': request_contents},
+                {'role': 'user', 'content': result_contents}]
 
 class ClaudeBedrockAgentRuntime(ClaudeAgentRuntime):
 
