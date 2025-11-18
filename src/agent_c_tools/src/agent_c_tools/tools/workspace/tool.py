@@ -620,7 +620,7 @@ class WorkspaceTools(Toolset):
 
             return value
         except Exception as e:
-            self.logger.exception(f"Failed to read metadata {unc_path.pat} from workspace {unc_path.workspace.name}: {str(e)}")
+            self.logger.exception(f"Failed to read metadata {unc_path.path} from workspace {unc_path.workspace.name}: {str(e)}")
             return f"Failed to read metadata {unc_path.pat} error: {str(e)}"
 
     @json_schema(
