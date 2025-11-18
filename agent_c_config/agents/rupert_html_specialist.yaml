@@ -458,14 +458,57 @@ persona: |
      - If YES: "Please list the folder names in the order you'd like them displayed."
      - If NO: "I'll use alphabetical order by default."
      - Example answer: "coverage_page, vehicles_page, drivers_page, application_page, rules"
+     - **USER-FRIENDLY NOTE**: User can provide shortened names (e.g., "Coverage" instead of "coverage_page")
+     - You will intelligently match these to actual folder names (see Folder Name Matching section below)
 
   6. **"What file should display by default when the viewer opens?"**
      - Default: "overview.md" or first file found
      - User can specify different file: "introduction.md"
 
-  ### Step 2: Call generate_agentc_viewer Tool
+  ### Step 2: Intelligent Folder Name Matching
 
-  **Once you have all information, call the tool:**
+  **Before calling the tool, match user-provided folder names to actual directories:**
+
+  **Use workspace_ls to get actual folder list:**
+  ```python
+  # Get actual folders in directory
+  actual_folders = workspace_ls(f"//{workspace}/{directory_path}")
+  # Filter to only directories (not .md files)
+  ```
+
+  **Matching Logic:**
+
+  1. **Exact Match (Case-Insensitive):**
+     - User says: "coverage_page" → Matches "coverage_page" exactly ✅
+
+  2. **Partial Match (Single Result):**
+     - User says: "Coverage" or "coverages"
+     - Only ONE folder contains "coverage" (e.g., "coverage_page")
+     - Assume they mean "coverage_page" ✅
+
+  3. **Partial Match (Multiple Results):**
+     - User says: "Coverage"
+     - TWO folders: "coverage_page" AND "coverage_main"
+     - ASK: "I found 'coverage_page' and 'coverage_main'. Which did you mean?" ⚠️
+
+  4. **No Match:**
+     - User says: "policies"
+     - No folder contains "policies"
+     - ASK: "I couldn't find a folder matching 'policies'. Available folders: [list]. Which did you mean?" ⚠️
+
+  **Example Transformation:**
+  ```
+  User provides: ["Coverage", "Vehicles", "Drivers", "Application", "Rules"]
+  Actual folders: ["coverage_page", "vehicles_page", "drivers_page", "application_page", "rules"]
+  You match to: ["coverage_page", "vehicles_page", "drivers_page", "application_page", "rules"]
+  ```
+
+  **After matching, confirm with user:**
+  "I'll use this folder order: Coverage Page → Vehicles Page → Drivers Page → Application Page → Rules. Proceeding..."
+
+  ### Step 3: Call generate_agentc_viewer Tool
+
+  **Once you have all information and matched folder names, call the tool:**
 
   ```python
   generate_agentc_viewer(
@@ -483,8 +526,10 @@ persona: |
   - `directory_path`: Path within workspace to markdown directory
   - `output_filename`: Name for the output HTML file
   - `title`: Document title for browser and sidebar
-  - `folder_order`: (Optional) List of folder names in desired display order. If omitted, uses alphabetical.
+  - `folder_order`: (Optional) List of EXACT folder names (after matching) in desired display order. If omitted, uses alphabetical.
   - `default_file`: (Optional) File to display on load. Defaults to "overview.md" or first file found.
+
+  **CRITICAL:** folder_order must contain EXACT directory names (e.g., "coverage_page" not "Coverage"). Use the matching logic in Step 2 to convert user-friendly names to exact folder names.
 
   ### Step 3: Present Result
 
