@@ -38,7 +38,7 @@ class ToolCallResult(AbstractToolCallResult):
             result_message = {
                 "type": "tool_result",
                 "tool_call_id": self.tool_call_id,
-                "tool_result": as_tool_result(self.content)
+                "content": as_tool_result(self.content)
             }
         else:
             raise ValueError(f"Unsupported vendor '{vendor}' for ToolCallResult message formatting.")
