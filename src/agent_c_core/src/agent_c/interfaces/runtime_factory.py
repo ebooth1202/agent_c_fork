@@ -33,10 +33,9 @@ class AbstractRuntimeFactory:
         raise NotImplementedError()
 
 class AbstractRuntimeFactoryUserAdapter():
-    def __init__(self, user: UserOrUserID, runtime_factory: AbstractRuntimeFactory, agent_config_loader: 'AgentConfigLoader'):
+    def __init__(self, user: UserOrUserID, runtime_factory: AbstractRuntimeFactory):
         self.user = user
         self.runtime_factory = runtime_factory
-        self.agent_config_loader: 'AgentConfigLoader' = agent_config_loader
 
     def runtime_for_agent(self, agent_config: AbstractAgentConfiguration):
         """Get or create a runtime instance for the given agent configuration."""

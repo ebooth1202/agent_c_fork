@@ -1,0 +1,1 @@
+{{ team_session_list }}
