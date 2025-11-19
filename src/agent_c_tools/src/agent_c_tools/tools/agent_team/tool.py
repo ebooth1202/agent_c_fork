@@ -1,6 +1,6 @@
 from typing import Optional
 
-from agent_c.serializers import json
+from agent_c.serializers.json  import JSONStringSerializer
 from agent_c.tools import agentc_tool
 from agent_c_tools.tools.agent_assist.tool import AgentAssistTools
 
@@ -38,7 +38,7 @@ class AgentTeamTools(AgentAssistTools):
             response = {'notice': 'This response is also displayed in the UI for the user, you do not need to relay it.',
                         'agent_message': last_message}
 
-            return json.dumps(response, ensure_ascii=False)
+            return JSONStringSerializer.serialize(response)
 
         await context.send_system_message(f"{self.delegation_type.title()} cone-shot completed with no messages returned.", "warning")
 
@@ -77,7 +77,7 @@ class AgentTeamTools(AgentAssistTools):
                         'session_id': chat_session.session_id,
                         'agent_message': last_message}
 
-            return json.dumps(response, ensure_ascii=False)
+            return JSONStringSerializer.serialize(response)
 
         await context.send_system_message(f"{self.delegation_type.title()} chat session {agent_session_id} completed with no messages returned.", )
 

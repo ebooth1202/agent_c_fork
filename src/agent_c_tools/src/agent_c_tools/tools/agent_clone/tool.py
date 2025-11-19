@@ -1,5 +1,6 @@
-import json
 from typing import Optional, TYPE_CHECKING
+
+from agent_c.serializers.json import JSONStringSerializer
 from agent_c.tools.tool_decorator import agentc_tool
 from agent_c_tools.tools.agent_assist.tool import AgentAssistTools
 
@@ -42,7 +43,7 @@ class AgentCloneTools(AgentAssistTools):
             response = {'notice': 'This response is also displayed in the UI for the user, you do not need to relay it.',
                         'agent_message': last_message}
 
-            return json.dumps(response, ensure_ascii=False)
+            return JSONStringSerializer.serialize(response)
 
         await context.send_system_message(f"Clone cone-shot completed with no messages returned.", "warning")
 
@@ -75,7 +76,7 @@ class AgentCloneTools(AgentAssistTools):
                         'session_id': chat_session.session_id,
                         'agent_message': last_message }
 
-            return json.dumps(response, ensure_ascii=False)
+            return JSONStringSerializer.serialize(response)
 
 
         await context.send_system_message(f"Clone chat session {agent_session_id} completed with no messages returned.", "warning")
