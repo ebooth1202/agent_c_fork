@@ -89,7 +89,7 @@ class AgentAssistTools(AgentAssistToolBase):
 
         await context.send_system_message(f"{self.delegation_type.title()} chat session {agent_session_id} completed with no messages returned.",)
 
-        return f"No messages returned from clone session {agent_session_id}.  This usually means that you overloaded the agent with too many tasks."
+        return f"No messages returned from assistant session {agent_session_id}.  This usually means that you overloaded the agent with too many tasks."
 
 
     @agentc_tool

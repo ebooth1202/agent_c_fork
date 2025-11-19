@@ -32,49 +32,80 @@ class AgentAssistToolBase(Toolset):
 
         return available
 
+    def _teams_from_catalog(self, context: 'InteractionContext') -> List['CurrentAgentConfiguration']:
+        team_member_keys = context.current_agent.metadata.get('team_member_keys')
+        if team_member_keys is None:
+            return []
+
+        if isinstance(team_member_keys, str):
+            desired_keys = team_member_keys.split(",")
+        elif isinstance(team_member_keys, list):
+            desired_keys = team_member_keys
+        else:
+            return []
+
+        catalog = context.chat_user.runtime_factory.agent_config_loader.catalog
+        available = []
+        for key in desired_keys:
+            agent_config = catalog.get(key)
+            if agent_config:
+                available.append(agent_config)
+
+        return available
+
+    @staticmethod
+    def _subsession_to_bullet(ses: 'ChatSession') -> str:
+        return f"- `{ses.session_id}`: \"{ses.display_name}\" with \"{ses.agent_config.name}\" ({ses.agent_config.key})."
+
+    @staticmethod
+    def _clone_session_to_bullet(ses: 'ChatSession') -> str:
+        return  f"- `{ses.session_id}`: \"{ses.display_name}\""
+
+    def _subsession_list_to_bullets(self, sessions: List['ChatSession']) -> str:
+        return "\n".join([self._subsession_to_bullet(ses) for ses in sessions])
+
+    def _clone_session_list_to_bullets(self, sessions: List['ChatSession']) -> str:
+        return "\n".join([self._clone_session_to_bullet(ses) for ses in sessions])
+
+    @staticmethod
+    def _agent_entry_to_description(agent: 'CurrentAgentConfiguration') -> str:
+        tool_list = ", ".join(agent.tools) if agent.tools else "None"
+        return f"**{agent.name}**\nAgent Key: `{agent.key}`\nTools: {tool_list}\n{agent.agent_description}\n"
+
+    def _agent_list_to_descriptions(self, agents: List['CurrentAgentConfiguration']) -> str:
+        descriptions = []
+        for agent in agents:
+            descriptions.append(self._agent_entry_to_description(agent))
+        return "\n\n---\n\n".join(descriptions)
+
     def populate_render_variables(self, context: 'InteractionContext', data: Dict[str, Any]):
         """Populate render variables for the workspace toolset."""
-
-
         available = self._filter_agent_catalog()
-        agent_descriptions = []
-        for sub_agent in available:
-            tool_list = ", ".join(sub_agent.tools) if sub_agent.tools else "None"
-            agent_descriptions.append(f"**{sub_agent.name}**\n\nAgent Key: `{sub_agent.key}`\n\nTools: {tool_list}\n\n{sub_agent.agent_description}\n\n")
-
-        data['assistant_agent_list'] = "\n\n---\n\n".join(agent_descriptions)
+        data['assistant_agent_list'] = f"## Available Assistants:\n{self._agent_list_to_descriptions(available)}\n"
 
         agent_sessions: List['ChatSession'] = context.chat_session.sub_session_of_type('assist')
-        sess_list = []
-
         if len(agent_sessions):
-            for ses in agent_sessions:
-                agent: 'CurrentAgentConfiguration' = ses.agent_config
-                try:
-                    sess_list.append(f"- `{ses.session_id}`: \"{ses.display_name}\" with \"{agent.name}\" ({agent.key}).")
-                except Exception:
-                    pass
-
-            data['agent_assist_session_list'] = f"\n\n## Active Agent Assist Sessions:\n\n{"\n".join(sess_list)}\n\n"
+            data['agent_assist_session_list'] = f"## Active Agent Assist Sessions:\n{self._subsession_list_to_bullets(agent_sessions)}\n"
         else:
             data['agent_assist_session_list'] = ""
 
-        agent_sessions: context.chat_session.sub_session_of_type('clone')
-        sess_list = []
-
+        agent_sessions: List['ChatSession'] = context.chat_session.sub_session_of_type('clone')
         if len(agent_sessions):
-            for ses in agent_sessions:
-                try:
-                    sess_list.append(f"- `{ses.session_id}`: \"{ses.display_name}\"")
-                except Exception:
-                    pass
-
-            data['clone_session_list'] =  f"\n\n## Active Clone Sessions:\n\n{"\n".join(sess_list)}\n\n"
+            data['clone_session_list'] =  f"## Active Clone Sessions:\n{self._clone_session_list_to_bullets(agent_sessions)}\n"
         else:
             data['clone_session_list'] = ""
 
+        agent_sessions = context.chat_session.sub_session_of_type('team')
+        if len(agent_sessions):
+            data['agent_team_session_list'] = f"## Active Team Sessions:\n{self._subsession_list_to_bullets(agent_sessions)}\n"
+        else:
+            data['agent_team_session_list'] = ""
 
-
+        available = self._filter_agent_catalog(context.chat_seesion.agent_config)
+        if len(available):
+            data['agent_team_member_list'] = f"## Your Team:\n{self._agent_list_to_descriptions(available)}\n"
+        else:
+            data['agent_team_member_list'] = ""
 
 
     @staticmethod
