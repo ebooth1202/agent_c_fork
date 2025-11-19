@@ -4,10 +4,8 @@ from agent_c.serializers.json import JSONStringSerializer
 from agent_c.tools.tool_decorator import agentc_tool
 from .base import AgentAssistToolBase
 
-
 if TYPE_CHECKING:
     from agent_c.agent_runtimes.models.interaction_context import InteractionContext
-
 
 class AgentAssistTools(AgentAssistToolBase):
     """
