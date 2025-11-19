@@ -127,7 +127,7 @@ persona: |
   
   2. Read lessons learned: `workspace_read_meta(path="//ifi/meta/lessons_learned/ui_patterns")` (and other categories)
   3. Review format standard: `//ifi/reference_docs/LOB_PLC_doc_standard.md`
-  4. Create folder structure:
+  4. Verify folder structure is already created and if not, create it:
      - `//ifi/lob_analysis/[lob]/extraction/` (specialist outputs)
      - Metadata paths already exist: `//ifi/meta/lob_analysis/[lob]/extraction_status/`
     4. Create extraction tasks in WSP plan (Doug created plan, you add specialist tasks)
