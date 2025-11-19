@@ -147,7 +147,9 @@ class RealtimeBridge(ClientEventHandler, UserNotifier, AbstractBlockLoader, HeyG
         await self.send_event(AgentConfigurationChangedEvent(agent_config=self.chat_session.agent_config))
 
     async def reload_blocks(self) -> None:
-        self.ui_session_manager.agent_config_loader.load_blocks()
+        from agent_c.prompt_rendering.instruction_block_loader import InstructionBlockLoader
+        block_loader = InstructionBlockLoader()
+        block_loader.load_blocks()
         await self.send_system_message("Core instruction blocks reloaded.", severity="info")
         workspace = self.chat_session.active_workspace
         if workspace:

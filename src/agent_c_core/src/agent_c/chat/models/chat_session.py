@@ -94,6 +94,9 @@ class ChatSession(UpdatableModel, SubsessionMixin):
                 self.state_machine_templates[name] = template
                 self.machine_orchestrator.add_machine(name, template)
 
+        agent_default_ws = self.agent_config.metadata.get("default_workspace")
+        if agent_default_ws:
+            self.active_workspace = agent_default_ws
 
     @property
     def machines(self) -> StateMachineOrchestrator:
@@ -287,7 +290,14 @@ class ChatSession(UpdatableModel, SubsessionMixin):
         Returns the active workspace for the session, if any.
         """
         if not hasattr(self, '_active_workspace'):
-            self._active_workspace = self.chat_user.workspaces.get(self.metadata.get("active_workspace"),self.metadata.get("default_workspace", self.chat_user.workspace_list[0]))
+            session_active = self.metadata.get("active_workspace")
+            agent_default = self.agent_config.metadata.get("default_workspace") if self.agent_config else None
+            if session_active:
+                self._active_workspace = self.chat_user.workspaces.get(session_active, self.chat_user.workspace_list[0])
+            elif agent_default:
+                self._active_workspace = self.chat_user.workspaces.get(agent_default, self.chat_user.workspace_list[0])
+            else:
+                return self.chat_user.workspace_list[0]
 
         return self._active_workspace
 
