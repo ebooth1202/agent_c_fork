@@ -178,6 +178,9 @@ class RealtimeBridge(ClientEventHandler, UserNotifier, AbstractBlockLoader, HeyG
         await self.send_chat_session()
         await self.send_event(SystemMessageEvent(content=F"Welcome back! **Session ID:** {self.chat_session.session_id}", session_id=self.chat_session.session_id,
                                                  severity="info", role="system"))
+        workspace = self.chat_session.active_workspace
+        if workspace:
+            await self.send_system_message(f"Active workspace set to {workspace.name}", severity="info")
 
     async def rename_current_session(self, new_name: str):
         await self.set_chat_session_name(new_name)
@@ -290,6 +293,9 @@ class RealtimeBridge(ClientEventHandler, UserNotifier, AbstractBlockLoader, HeyG
         if 'BridgeTools' not in self.chat_session.agent_config.tools:
             self.chat_session.agent_config.tools.append('BridgeTools')
         await self.send_chat_session()
+        workspace = self.chat_session.active_workspace
+        if workspace:
+            await self.send_system_message(f"Active workspace set to {workspace.name}", severity="info")
 
     def is_user_input_message(self, message: Dict[str, Any]) -> bool:
         if message.get('role') != 'user':

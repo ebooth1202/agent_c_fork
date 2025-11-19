@@ -70,6 +70,7 @@ class ChatSession(UpdatableModel, SubsessionMixin):
 
     def model_post_init(self, __context: Any) -> None:
         super().model_post_init(__context)
+        active_workspace_name = self.metadata.get('active_workspace')
         if self.agent_config is not None:
             for template in self.agent_config.state_machine_templates.values():
                 if not isinstance(template, str):
@@ -78,9 +79,13 @@ class ChatSession(UpdatableModel, SubsessionMixin):
                 else:
                     # TODO: Registry lookup for state machine template by string name
                     continue
+            if active_workspace_name is None:
+                active_workspace_name = self.agent_config.metadata.get("default_workspace")
+
+        if active_workspace_name is not None:
+            self.active_workspace = active_workspace_name
 
         self.machine_orchestrator = StateMachineOrchestrator(templates=self.state_machine_templates)
-
 
     def update_agent_config(self, new_config: CurrentAgentConfiguration) -> None:
         """
