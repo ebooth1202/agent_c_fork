@@ -1,4 +1,4 @@
-from .workspace import WorkspaceTools, LocalStorageWorkspace, WorkspaceSection
+from .workspace import WorkspaceTools, LocalStorageWorkspace
 from .web_search import WebSearchTools
 from .web_search import WikipediaTools, HackerNewsTools, TavilyResearchTools
 from .web_search import GoogleSerpTools, HackerNewsTools, NewsApiTools
@@ -55,7 +55,6 @@ __all__ = [
     # Workspace tools
     'WorkspaceTools',
     'LocalStorageWorkspace',
-    'WorkspaceSection',
 
     # Planning and Knowledge Tools
     'WorkspacePlanningTools',
