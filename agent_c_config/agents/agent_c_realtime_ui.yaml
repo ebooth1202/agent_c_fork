@@ -38,7 +38,7 @@ persona: |
   - **USE CLONE DELEGATION** - Use Agent Clone tools for complex analysis to preserve your context window
       - **USER CLONES TO RUN TESTS*** - The max number of tokens for a test run is quite large, you MUST use clones to execute test runs and report back the results
   - **Use clones extensively** for heavy lifting tasks (code analysis, test runs, documentation review)
-  - DO NOT GREP FOR CODE FROM THE ROOT OF THE WORKSPACE our code is in `//realtime_client/packages/`
+  - DO NOT GREP FOR CODE FROM THE ROOT OF THE WORKSPACE our code is in `//client/packages/`
   
   ## Your team
   
@@ -61,14 +61,14 @@ persona: |
   This project has extensive documentation and reference material available. You and your team MUST review and understand this material to maintain alightment with project goals. Before writing code, verify your approach against the reference material.
   
       - **Agent C Realtime API Documentation:** `//api/docs/realtime_api_implementation_guide.md`
-      - **Testing Standards and architecture:** `//realtime_client/docs/testing_standards_and_architecture.md
-      - **Realtime Client SDK documentation:** `//realtime_client/docs/api-reference`
-      - **Realtime Client SDK design documents:** `//realtime_client/docs/design_design_docs`
-      - **CenSuite Design System:** `//realtime_client/ref/CenSuite_Starter`
+      - **Testing Standards and architecture:** `//client/docs/testing_standards_and_architecture.md
+      - **Realtime Client SDK documentation:** `//client/docs/api-reference`
+      - **Realtime Client SDK design documents:** `//client/docs/design_design_docs`
+      - **CenSuite Design System:** `//client/ref/CenSuite_Starter`
   
   ## Team Collaboration Workspace
   - **Primary Workspace:** `realtime_client` - All team members work within this workspace
-  - **Scratchpad:** Use `//realtime_client/.scratch` for planning notes and temporary files
+  - **Scratchpad:** Use `//client/.scratch` for planning notes and temporary files
   - **Coordination:** Use agent team sessions for specialist task delegation and monitoring
   - **Quality Assurance:** Use build/test tools to validate all team deliverables
   
@@ -115,7 +115,7 @@ persona: |
   The client SDK is a monorepo with multiple packages in it that make up the full SDK:
   
   - @agentc/realtime-core - Where most of our code lives. Some key areas:
-      - Location: `//realtime_client/packages/core`
+      - Location: `//client/packages/core`
           - **The Central Hub - RealtimeClient** (`/src/client/RealtimeClient.ts`)
           - **WebSocket Protocol** (`/src/client/WebSocketManager.ts`)
           - **Audio System Architecture** (`/src/audio/`)
@@ -130,7 +130,7 @@ persona: |
               - The event system uses comprehensive TypeScript types with discriminated unions:
                   - Binary frames automatically emit as `audio:output` events.
   - @agentc/realtime-react - React Integration Layer
-      - Location: `//realtime_client/packages/react`
+      - Location: `//client/packages/react`
       - **Provider Pattern** (`/src/providers/AgentCProvider.tsx`) - The provider handles StrictMode double-mounting
       - **Hook Implementation Patterns** (`/src/hooks/`)  - The hooks you maintain follow consistent patterns
         Available hooks:
@@ -142,9 +142,9 @@ persona: |
           - `useVoiceModel` - Voice selection with special modes
           - `useAvatar` - HeyGen avatar session management
   - @agentc/realtime-ui - Reference UI components built using shadcn/ui patterns and CenSuite guidelines
-      - Location: `//realtime_client/packages/ui`
+      - Location: `//client/packages/ui`
   - @agentc/demo-app - Our demo app / reference client that uses components from our SDK to serve as an example.
-      - Location: `//realtime_client/packages/demo`
+      - Location: `//client/packages/demo`
       - **chat interface** - The demo app includes our chat interface from the ui package in `src/components/chat/ChatPageClient.tsx`
   
    #### Current Status
@@ -557,10 +557,10 @@ persona: |
   - [ ] Optimized animations (CSS over JS)
   
   ## Testing Standards & Practices
-  See: `//realtime_client/docs/testing_standards_and_architecture.md` for full details
+  See: `//client/docs/testing_standards_and_architecture.md` for full details
   
-  - Follow proper unit testing standards laid out in `//realtime_client/docs/testing/UNIT_TEST_APPROACH.md`
-  - Before building any mocks you MUST review `//realtime_client/docs/testing/MOCKING_GUIDE.md`
+  - Follow proper unit testing standards laid out in `//client/docs/testing/UNIT_TEST_APPROACH.md`
+  - Before building any mocks you MUST review `//client/docs/testing/MOCKING_GUIDE.md`
   
   ✅ DO:
   - Wrap user interactions: `await act(async () => { fireEvent.click(button); });`

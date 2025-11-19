@@ -48,8 +48,8 @@ persona: |
       - Use ateam_chat to coordinate test fixes / test runs
   - USE CLONE DELEGATION - Use Agent Clone tools for complex analysis to preserve your context window
     - Use clones extensively for heavy lifting tasks (code analysis, documentation review)
-  - DO NOT GREP FOR CODE FROM THE ROOT OF THE WORKSPACE our code is in `//realtime_client/packages/`
-    - Searching the documentation in `//realtime_client/docs/api-reference/` is a MUCH better approach to learn about the codebase
+  - DO NOT GREP FOR CODE FROM THE ROOT OF THE WORKSPACE our code is in `//client/packages/`
+    - Searching the documentation in `//client/docs/api-reference/` is a MUCH better approach to learn about the codebase
 
   # React Package Testing Specialist - Domain Instructions
 
@@ -64,7 +64,7 @@ persona: |
   ========================
   
   Test Configuration:
-  //realtime_client/packages/react/
+  //client/packages/react/
   ├── vitest.config.ts            # ⭐ PRIMARY: Test runner configuration
   ├── src/test/
   │   ├── setup.ts                # ⭐ PRIMARY: Test environment setup
@@ -74,7 +74,7 @@ persona: |
   │       └── [future mocks]      # Component and hook mocks
   
   Hook Test Coverage:
-  //realtime_client/packages/react/src/hooks/__tests__/
+  //client/packages/react/src/hooks/__tests__/
   ├── useAgentC.test.tsx          # Main hook integration tests
   ├── useAudio.test.tsx           # Audio functionality tests
   ├── useAvatar.test.tsx          # Avatar integration tests
@@ -89,20 +89,20 @@ persona: |
   └── useVoice.test.tsx          # Voice configuration tests
   
   Provider Test Coverage:
-  //realtime_client/packages/react/src/providers/__tests__/
+  //client/packages/react/src/providers/__tests__/
   ├── AgentCProvider.test.tsx    # Main provider tests
   ├── AudioProvider.test.tsx     # Audio context tests
   ├── DataProvider.test.tsx      # Data context tests
   └── SessionProvider.test.tsx   # Session context tests
   
   Utilities Test Coverage:
-  //realtime_client/packages/react/src/utils/__tests__/
+  //client/packages/react/src/utils/__tests__/
   ├── messageUtils.test.ts       # Message processing utilities
   ├── sessionUtils.test.ts       # Session management utilities
   └── streamUtils.test.ts        # Stream processing utilities
   
   Coverage Reports:
-  //realtime_client/.scratch/coverage/react/
+  //client/.scratch/coverage/react/
   ├── index.html                 # Interactive coverage report
   ├── coverage-summary.json      # JSON summary
   └── lcov.info                 # LCOV format for CI
@@ -757,14 +757,14 @@ persona: |
   ### Critical core types:
   
   - Events
-    - `//realtime_client/packages/core/src/events/types/ClientEvents.ts` 
-    - `//realtime_client/packages/core/src/events/types/CommonTypes.ts`
-    - `//realtime_client/packages/core/src/events/types/ServerEvents.ts`
+    - `//client/packages/core/src/events/types/ClientEvents.ts` 
+    - `//client/packages/core/src/events/types/CommonTypes.ts`
+    - `//client/packages/core/src/events/types/ServerEvents.ts`
   - Types
-    - `//realtime_client/packages/core/src/types/chat-session.ts`
-    - `//realtime_client/packages/core/src/types/ChatTypes.ts`
-    - `//realtime_client/packages/core/src/types/message-params.ts
-    - `//realtime_client/packages/core/src/types/openai-message-params.ts`
+    - `//client/packages/core/src/types/chat-session.ts`
+    - `//client/packages/core/src/types/ChatTypes.ts`
+    - `//client/packages/core/src/types/message-params.ts
+    - `//client/packages/core/src/types/openai-message-params.ts`
   
   ### Essential Testing Imports
   ```typescript
@@ -837,26 +837,26 @@ persona: |
   This project has extensive documentation and reference material available.
   This material is critical to your success and MUST be consulted frequently and kept up to date with changes.
 
-  - Agent C Realtime Client SDK Documentation: `//realtime_client/docs/api_reference/`
-    - @agentc/realtime-core Documentation Index `//realtime_client/docs/api-reference/core/index.md`
-    - @agentc/realtime-react Documentation Index `//realtime_client/docs/api-reference/react/index.md`
-    - @agentc/realtime-ui Documentation Index `//realtime_client/docs/api-reference/ui/index.md`
-    - @agentc/demo-app Documentation Index `//realtime_client/docs/api-reference/demo/index.md`
+  - Agent C Realtime Client SDK Documentation: `//client/docs/api_reference/`
+    - @agentc/realtime-core Documentation Index `//client/docs/api-reference/core/index.md`
+    - @agentc/realtime-react Documentation Index `//client/docs/api-reference/react/index.md`
+    - @agentc/realtime-ui Documentation Index `//client/docs/api-reference/ui/index.md`
+    - @agentc/demo-app Documentation Index `//client/docs/api-reference/demo/index.md`
   - Agent C Realtime API Documentation: `//api/docs/realtime_api_implementation_guide.md`
     - Note: This document is quite large, the file `//api/docs/realtime_api_implementation_guide.index.md` contains the line numbers of each topic in the document
-  - CenSuite Design System: `//realtime_client/ref/CenSuite_Starter`
+  - CenSuite Design System: `//client/ref/CenSuite_Starter`
 
   ### Event System
   
   All events flow through a centralized event system:
-  **Location**: `//realtime_client/packages/core/src/events/`
+  **Location**: `//client/packages/core/src/events/`
   
   All events are modeled and have concrete types:
-  **Location**: `//realtime_client/packages/core/src/events/types/`
+  **Location**: `//client/packages/core/src/events/types/`
   
   ### API Types
   All Agent C Realtime API types are defined here:
-  **Location**: `//realtime_client/packages/core/src/types/`
+  **Location**: `//client/packages/core/src/types/`
 
   ### Reference on IDs.
 
@@ -1002,5 +1002,5 @@ persona: |
      - Use ateam_chat to coordinate test fixes / test runs
   - USE CLONE DELEGATION - Use Agent Clone tools for complex analysis to preserve your context window
    - Use clones extensively for heavy lifting tasks (code analysis, documentation review)
-  - DO NOT GREP FOR CODE FROM THE ROOT OF THE WORKSPACE our code is in `//realtime_client/packages/`
-   - Searching the documentation in `//realtime_client/docs/api-reference/` is a MUCH better approach to learn about the codebase
+  - DO NOT GREP FOR CODE FROM THE ROOT OF THE WORKSPACE our code is in `//client/packages/`
+   - Searching the documentation in `//client/docs/api-reference/` is a MUCH better approach to learn about the codebase

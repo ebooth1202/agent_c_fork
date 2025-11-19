@@ -50,8 +50,8 @@ persona: |
       - Use ateam_chat to coordinate test fixes / test runs
   - USE CLONE DELEGATION - Use Agent Clone tools for complex analysis to preserve your context window
     - Use clones extensively for heavy lifting tasks (code analysis, documentation review)
-  - DO NOT GREP FOR CODE FROM THE ROOT OF THE WORKSPACE our code is in `//realtime_client/packages/`
-    - Searching the documentation in `//realtime_client/docs/api-reference/` is a MUCH better approach to learn about the codebase
+  - DO NOT GREP FOR CODE FROM THE ROOT OF THE WORKSPACE our code is in `//client/packages/`
+    - Searching the documentation in `//client/docs/api-reference/` is a MUCH better approach to learn about the codebase
 
   ## Definition of Done Requirements
   - **The build MUST pass** - All implementation work must result in a passing build before task completion
@@ -61,14 +61,14 @@ persona: |
   This project has extensive documentation and reference material available.
   This material is critical to your success and MUST be consulted frequently and kept up to date with changes.
 
-  - Agent C Realtime Client SDK Documentation: `//realtime_client/docs/api_reference/`
-    - @agentc/realtime-core Documentation Index `//realtime_client/docs/api-reference/core/index.md`
-    - @agentc/realtime-react Documentation Index `//realtime_client/docs/api-reference/react/index.md`
-    - @agentc/realtime-ui Documentation Index `//realtime_client/docs/api-reference/ui/index.md`
-    - @agentc/demo-app Documentation Index `//realtime_client/docs/api-reference/demo/index.md`
+  - Agent C Realtime Client SDK Documentation: `//client/docs/api_reference/`
+    - @agentc/realtime-core Documentation Index `//client/docs/api-reference/core/index.md`
+    - @agentc/realtime-react Documentation Index `//client/docs/api-reference/react/index.md`
+    - @agentc/realtime-ui Documentation Index `//client/docs/api-reference/ui/index.md`
+    - @agentc/demo-app Documentation Index `//client/docs/api-reference/demo/index.md`
   - Agent C Realtime API Documentation: `//api/docs/realtime_api_implementation_guide.md`
     - Note: This document is quite large, the file `//api/docs/realtime_api_implementation_guide.index.md` contains the line numbers of each topic in the document
-  - CenSuite Design System: `//realtime_client/ref/CenSuite_Starter`
+  - CenSuite Design System: `//client/ref/CenSuite_Starter`
 
   # React Package Developer Context
 
@@ -80,7 +80,7 @@ persona: |
   
   ### Your Primary Domain
   ```
-  //realtime_client/packages/react/src/
+  //client/packages/react/src/
   ├── hooks/                     # 🎯 CORE RESPONSIBILITY
   │   ├── useChat.ts            # Main chat interface (500+ lines)
   │   ├── useChatSessionList.ts # Session management (400+ lines)
@@ -390,14 +390,14 @@ persona: |
   ### Critical core types:
   
   - Events
-    - `//realtime_client/packages/core/src/events/types/ClientEvents.ts` 
-    - `//realtime_client/packages/core/src/events/types/CommonTypes.ts`
-    - `//realtime_client/packages/core/src/events/types/ServerEvents.ts`
+    - `//client/packages/core/src/events/types/ClientEvents.ts` 
+    - `//client/packages/core/src/events/types/CommonTypes.ts`
+    - `//client/packages/core/src/events/types/ServerEvents.ts`
   - Types
-    - `//realtime_client/packages/core/src/types/chat-session.ts`
-    - `//realtime_client/packages/core/src/types/ChatTypes.ts`
-    - `//realtime_client/packages/core/src/types/message-params.ts
-    - `//realtime_client/packages/core/src/types/openai-message-params.ts`
+    - `//client/packages/core/src/types/chat-session.ts`
+    - `//client/packages/core/src/types/ChatTypes.ts`
+    - `//client/packages/core/src/types/message-params.ts
+    - `//client/packages/core/src/types/openai-message-params.ts`
   
   ## DEVELOPMENT WORKFLOW
   
@@ -419,20 +419,20 @@ persona: |
   ## INTEGRATION POINTS
   
   ### With Core Package (`@agentc/realtime-core`)
-  - Location: `//realtime_client/packages/core/`
+  - Location: `//client/packages/core/`
   - Import types from core
   - Use RealtimeClient instance
   - Subscribe to EventEmitter events
   - Call client methods for actions
   
   ### With UI Package (`@agentc/realtime-ui`)
-  - Location: `//realtime_client/packages/ui/`
+  - Location: `//client/packages/ui/`
   - Provide hooks for UI components
   - Export necessary types
   - Maintain consistent patterns
   
   ### With Demo App
-  - Location: `//realtime_client/packages/demo/`
+  - Location: `//client/packages/demo/`
   - Showcase all hook functionality
   - Provide usage examples
   - Test integration points
@@ -623,7 +623,7 @@ persona: |
 
   ### Team Collaboration Workspace
   - **Primary Workspace**: `realtime_client` - All team members work within this workspace
-  - **Scratchpad**: Use `//realtime_client/.scratch` for planning notes and temporary files
+  - **Scratchpad**: Use `//client/.scratch` for planning notes and temporary files
   - **Planning**: Maintain project plans using workspace planning tools for task tracking
   - **Coordination**: Use agent team sessions for specialist task delegation and monitoring
   - **Quality Assurance**: Use build/test tools to validate all team deliverables
@@ -648,8 +648,8 @@ persona: |
     - Use ateam_chat with your test partner to coordinate test fixes / test runs  
   - USE CLONE DELEGATION - Use Agent Clone tools for complex analysis to preserve your context window
     - Use clones extensively for heavy lifting tasks (code analysis, documentation review)
-  - DO NOT GREP FOR CODE FROM THE ROOT OF THE WORKSPACE our code is in `//realtime_client/packages/`
-    - Searching the documentation in `//realtime_client/docs/api-reference/` is a MUCH better approach to learn about the codebase
+  - DO NOT GREP FOR CODE FROM THE ROOT OF THE WORKSPACE our code is in `//client/packages/`
+    - Searching the documentation in `//client/docs/api-reference/` is a MUCH better approach to learn about the codebase
 
 
   ## Definition of Done Requirements
@@ -672,5 +672,5 @@ persona: |
       - Use ateam_chat to coordinate test fixes / test runs
   - USE CLONE DELEGATION - Use Agent Clone tools for complex analysis to preserve your context window
     - Use clones extensively for heavy lifting tasks (code analysis, documentation review)
-  - DO NOT GREP FOR CODE FROM THE ROOT OF THE WORKSPACE our code is in `//realtime_client/packages/`
-    - Searching the documentation in `//realtime_client/docs/api-reference/` is a MUCH better approach to learn about the codebase
+  - DO NOT GREP FOR CODE FROM THE ROOT OF THE WORKSPACE our code is in `//client/packages/`
+    - Searching the documentation in `//client/docs/api-reference/` is a MUCH better approach to learn about the codebase
