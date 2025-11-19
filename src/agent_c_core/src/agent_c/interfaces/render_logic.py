@@ -16,6 +16,12 @@ class RenderLogicInterface:
             return ""
         return f"{{{{ {block_path} }}}}"
 
+    def when_block(self, cond: bool, block_path: str) -> str:
+        """
+        Simpler alias for if_block for humans.
+        """
+        return self.if_block(cond, block_path)
+
     def unless_block(self, cond: bool, block_path: str) -> str:
         """
         Conditionally include a block.
@@ -25,6 +31,7 @@ class RenderLogicInterface:
         """
         if cond:
             return ""
+
         return f"{{{{ {block_path} }}}}"
 
     def if_block_else(self,
@@ -60,6 +67,12 @@ class RenderLogicInterface:
 
     def if_not(self, cond: bool, text: str) -> str:
         """
-        Simpler alias for iff(cond, text, "") for humans.
+        Simpler alias for iff( not cond, text, "") for humans.
+        """
+        return text if not cond else ""
+
+    def unless(self, cond: bool, text: str) -> str:
+        """
+        Simpler alias for iff(not cond, text, "") for humans.
         """
         return text if not cond else ""
