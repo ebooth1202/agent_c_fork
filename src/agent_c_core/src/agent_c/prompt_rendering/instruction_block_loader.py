@@ -113,7 +113,7 @@ class InstructionBlockLoader(ConfigLoader, metaclass=SingletonCacheMeta):
             block_data['path_on_disk'] = str(file_path)
             block_instance = self.registry.register_block_dict(block_data, key)
 
-            self.logger.info(f"Loaded block {key} from {file_path}")
+            self.logger.debug(f"Loaded block {key} from {file_path}")
 
             return block_instance
         except Exception as e:
