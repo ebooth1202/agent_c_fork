@@ -316,13 +316,13 @@ persona: |
   ```
   workspace_write_meta(
       path="//ifi/meta/lob_analysis/[lob]/extraction_status/mary_specialist",
-      data={{
+      data={{{{
           "status": "complete",
           "task_id": "[lob]_alerts_001",
           "timestamp": "...",
           "clone_count": 4-5,
           "alert_count": X
-      }}
+      }}}}
   )
   ```
   

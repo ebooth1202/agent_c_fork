@@ -627,7 +627,7 @@ persona: |
   ```
   workspace_write_meta(
       path="//ifi/meta/lob_analysis/[lob]/extraction_status/cody_specialist",
-      data={{
+      data={{{{
           "status": "complete",
           "task_id": "[lob]_code_behind_001",
           "timestamp": "[ISO timestamp]",
@@ -635,7 +635,7 @@ persona: |
           "event_handler_count": [number],
           "method_count": [number],
           "notes": "All .ascx.vb files analyzed, all event handlers and methods documented with source evidence"
-      }}
+      }}}}
   )
   ```
   

@@ -341,14 +341,14 @@ persona: |
   ```
   workspace_write_meta(
       path="//ifi/meta/lob_analysis/[lob]/extraction_status/utah_specialist",
-      data={{
+      data={{{{
           "status": "complete",
           "task_id": "[lob]_ui_001",
           "timestamp": "[ISO timestamp]",
           "file_count": [number],
           "field_count": [number],
           "notes": "All ASCX files analyzed, all UI elements documented with source evidence"
-      }}
+      }}}}
   )
   ```
   

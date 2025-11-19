@@ -478,7 +478,7 @@ persona: |
   ```
   workspace_write_meta(
       path="//ifi/meta/lob_analysis/[lob]/extraction_status/data_access_status",
-      data={{
+      data={{{{
           "status": "complete",
           "task_id": "[lob]_data_access_001",
           "timestamp": "[ISO timestamp]",
@@ -486,7 +486,7 @@ persona: |
           "operation_count": [number],
           "stored_procedures": ["usp_GetPLCCoverage", "usp_SavePLCPolicy", ...],
           "notes": "All data access files analyzed, all database operations documented with source evidence"
-      }}
+      }}}}
   )
   ```
   

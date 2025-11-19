@@ -355,7 +355,7 @@ persona: |
   ```
   workspace_write_meta(
       path="//ifi/meta/lob_analysis/[lob]/extraction_status/victor_validator",
-      data={{
+      data={{{{
           "status": "complete",
           "task_id": "[lob]_validation_rules_001",
           "timestamp": "[ISO timestamp]",
@@ -365,7 +365,7 @@ persona: |
           "business_rules_count": [number],
           "conditional_rules_count": [number],
           "completion_notes": "All validation rules extracted with source evidence. NO UNVERIFIED data."
-      }}
+      }}}}
   )
   ```
   

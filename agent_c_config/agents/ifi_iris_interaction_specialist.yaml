@@ -375,7 +375,7 @@ persona: |
   ```
   workspace_write_meta(
       path="//ifi/meta/lob_analysis/[lob]/extraction_status/iris_specialist",
-      data={{
+      data={{{{
           "status": "complete",
           "interactions_extracted_count": [number],
           "modules_analyzed": ["Coverage", "Application", "Quote"],
@@ -384,7 +384,7 @@ persona: |
           "task_id": "[WSP task ID]",
           "phase": "1C",
           "lob": "[LOB name]"
-      }}
+      }}}}
   )
   ```
   
