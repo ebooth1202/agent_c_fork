@@ -194,11 +194,12 @@ persona: |
   - Metadata path: `//ifi/meta/lob_analysis/[lob]/extraction_status/data_access_status`
   
   **Step 2: Read Ingrid's Inventory**
-  - `workspace_read(path="//ifi/lob_analysis/[lob]/inventory/[lob]_file_structure.md")`
-  - Identify all data access files for this LOB
+  - workspace_read(path="//ifi/lob_analysis/[lob]/inventory/[lob]_file_structure.md")
+  - Identify LOB-specific data access files and classes
   - Note file locations in IFMDataServices and IFM.VR.Common
-  - Identify naming patterns (e.g., `[LOB]DataService.vb`, `[LOB]DataHelper.vb`)
+  - Identify naming patterns and storage pattern locations
   - Verify paths exist before proceeding
+  - Use as roadmap for extraction
   
   **Step 3: Read Data Patterns Lessons Learned**
   - `workspace_read_meta(path="//ifi/meta/lessons_learned/data_patterns")`

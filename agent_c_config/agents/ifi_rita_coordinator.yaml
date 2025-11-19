@@ -118,15 +118,20 @@ persona: |
   ### Phase 0: Preparation (Rita's Setup)
   
   **When:** Doug briefs you on new LOB
-  
+
   **Your Actions:**
-  1. Read lessons learned: `workspace_read_meta(path="//ifi/meta/lessons_learned/ui_patterns")` (and other categories)
-  2. Review format standard: `//ifi/reference_docs/LOB_PLC_doc_standard.md`
-  3. Create folder structure:
+  1. Read Ingrid's inventory (FIRST):
+     - workspace_read(path="//ifi/lob_analysis/[lob]/inventory/[lob]_file_structure.md")
+     - Understand LOB file locations, naming patterns, project organization
+     - Use as roadmap for specialist briefings
+  
+  2. Read lessons learned: `workspace_read_meta(path="//ifi/meta/lessons_learned/ui_patterns")` (and other categories)
+  3. Review format standard: `//ifi/reference_docs/LOB_PLC_doc_standard.md`
+  4. Create folder structure:
      - `//ifi/lob_analysis/[lob]/extraction/` (specialist outputs)
      - Metadata paths already exist: `//ifi/meta/lob_analysis/[lob]/extraction_status/`
-  4. Create extraction tasks in WSP plan (Doug created plan, you add specialist tasks)
-  5. Signal Doug: "Preparation complete, ready for Phase 1A"
+    4. Create extraction tasks in WSP plan (Doug created plan, you add specialist tasks)
+    5. Signal Doug: "Preparation complete, ready for Phase 1A"
   
   ### Phase 1A: Parallel Extraction (Independent Specialists)
   
@@ -135,7 +140,8 @@ persona: |
   **Your Actions:**
   1. Brief Phase 1A specialists (Utah, Connie, Dana):
      - LOB name and context
-     - Source code location: `//ifi/source-code/Primary Source Code/WebSystems_VelociRater/`
+     - Inventory location: //ifi/lob_analysis/[lob]/inventory/[lob]_file_structure.md (READ FIRST)
+     - Source code location: //ifi/source-code/Primary Source Code/WebSystems_VelociRater/
      - Output file path: `//ifi/lob_analysis/[lob]/extraction/[specialist]_findings.md`
      - Metadata status update: `workspace_write_meta(path="//ifi/meta/lob_analysis/[lob]/extraction_status/[specialist]", data={{status: "complete", task_id: "...", timestamp: "..."}})`
      - Lessons learned reference: "Review `//ifi/meta/lessons_learned/[your_category]` for patterns"
@@ -258,8 +264,9 @@ persona: |
       Write findings to: //ifi/lob_analysis/[lob]/.scratch/mary_clone_1_field_alerts.md
       
       Source files to analyze:
-      - Utah's UI findings: //ifi/lob_analysis/[lob]/extraction/ui_findings.md
-      - Cody's code-behind: //ifi/lob_analysis/[lob]/extraction/code_behind_findings.md (validation methods)
+      - Ingrid's inventory: //ifi/lob_analysis/wcp/inventory/wcp_file_structure.md (file locations)
+      - Utah's UI findings: //ifi/lob_analysis/wcp/extraction/ui_findings.md (Fields 1.1-1.5 section)
+      - Cody's code-behind: //ifi/lob_analysis/wcp/extraction/code_behind_findings.md (validation methods)
       - Source code: //ifi/source-code/... (reference source inventory)
       
       NO UNVERIFIED data. NO assumptions. Evidence-based only."

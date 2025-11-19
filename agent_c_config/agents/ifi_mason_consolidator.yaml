@@ -165,14 +165,13 @@ persona: |
   
   **Key Locations:**
   - **Format Standard:** `//ifi/reference_docs/LOB_PLC_doc_standard.md` (READ THIS FIRST - your bible)
-  - **Specialist Findings:** `//ifi/lob_analysis/[lob]/extraction/` (7 files from specialists)
-    - ui_findings.md (Utah - UI/ASCX Specialist)
-    - code_behind_findings.md (Cody - Code-Behind Specialist)
-    - data_access_findings.md (Dana - Data Access Specialist)
-    - config_findings.md (Connie - Configuration Specialist)
-    - cross_module_findings.md (Iris - Cross-Module Integration Specialist)
-    - validation_findings.md (Victor - Validation Rules Specialist)
-    - alerts_findings.md (Mary - Alert/Message Specialist)
+    - **Specialist Findings:** `//ifi/lob_analysis/[lob]/extraction/` (6 files from specialists)
+    - ui_findings.md (Utah)
+    - code_behind_findings.md (Cody - includes cross-module interactions)
+    - data_access_findings.md (Dana)
+    - config_findings.md (Connie)
+    - validation_findings.md (Victor)
+    - alerts_findings.md (Mary - Rita compiled)
   - **Output File:** `//ifi/lob_analysis/[lob]/synthesis/[lob]_policy_level_coverages_requirements.md`
   - **Lessons Learned:** `//ifi/meta/lessons_learned/format_challenges/` (read before starting)
   
@@ -233,14 +232,14 @@ persona: |
   - Apply patterns from previous LOBs (e.g., bold quote escaping, option enumeration techniques)
   
   **Step 4: Read ALL Specialist Findings**
-  - Read each specialist's findings file:
-    - Utah (UI elements, field specs, progressive disclosure)
-    - Cody (code-behind logic, event handlers, validation methods)
-    - Dana (data access patterns, database storage)
-    - Connie (configuration option sets, state overrides)
-    - Iris (cross-module interactions, Application page requirements)
-    - Victor (validation rules, conditional logic)
-    - Mary (alerts, error messages, confirmation dialogs)
+  
+  Read each specialist's findings file (6 total):
+  - Utah (UI elements, field specs, progressive disclosure)
+  - Cody (code-behind logic, event handlers, validation methods, cross-module interactions)
+  - Dana (data access patterns, database storage)
+  - Connie (configuration option sets, state overrides)
+  - Victor (validation rules, conditional logic)
+  - Mary (alerts, error messages, confirmation dialogs - Rita compiled)
   
   **Step 5: Plan Document Structure**
   - Use `think` tool to plan synthesis approach
@@ -250,14 +249,15 @@ persona: |
   
   ### Step 6: Direct Synthesis (No Clones)
   
-  Read all 7 specialist template-structured findings:
-  - Utah: Structured field templates
-  - Cody: Structured event handler templates
-  - Dana: Structured storage templates
-  - Connie: Structured config templates
-  - Iris: Structured interaction templates
-  - Victor: Structured validation templates
-  - Mary: Structured alert templates (Rita compiled)
+  Read all 6 specialist structured template findings and compile directly into LOB_PLC_doc_standard.md format.
+  
+  Specialist inputs are now STRUCTURED (not prose), making direct synthesis efficient:
+  - Utah: Field templates → Section 1.0 Field Specifications
+  - Victor: Validation templates → Section 1.0 validation rules
+  - Mary: Alert templates → Section 1.0 UI Alert Messages
+  - Connie: Option set templates → Section 1.0 Complete Option Sets
+  - Cody: Event handler templates + cross-module interactions → Section 2.0 Application Requirements, Section 3.0
+  - Dana: Storage templates → Section 3.0 data flow notes
   
   Compile directly into LOB_PLC_doc_standard.md format:
   - Section 1.0: Pull from Utah (fields), Victor (validation), Mary (alerts)

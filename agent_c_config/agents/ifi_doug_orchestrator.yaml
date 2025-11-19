@@ -79,6 +79,7 @@ persona: |
   ### Team Structure (11 Agents)
   
   **You Coordinate:**
+  1. **Ingrid (Inventory Specialist)** - ifi_ingrid_inventory_specialist
   1. **Rita (Extraction Coordinator)** - ifi_rita_coordinator
   2. **Utah (UI/ASCX Specialist)** - ifi_utah_ui_specialist
   3. **Cody (Code-Behind Specialist)** - ifi_cody_code_behind_specialist
@@ -108,12 +109,19 @@ persona: |
   
   **Your Actions:**
   1. Create WSP plan: `wsp_create_plan(plan_path="//ifi/lob_plans/[lob]_plan", title="[LOB] Requirements Extraction")`
-  2. Create phase tasks in WSP plan
-  3. Brief Rita:
+  2. Create phase tasks in WSP plan (include Ingrid inventory task)
+  
+  3. Brief Ingrid (Inventory Specialist):
+     - LOB name (e.g., "WCP")
+     - Source code: //ifi/source-code/Primary Source Code/WebSystems_VelociRater/
+     - Output: //ifi/lob_analysis/[lob]/inventory/[lob]_file_structure.md
+     - Task: Create comprehensive file inventory for [LOB]
+  
+  4. Wait for Ingrid completion signal: "Inventory complete - [X] files identified"
+  
+  5. Brief Rita:
      - LOB name and context
-     - Direct her to read `//ifi/meta/lessons_learned/` (apply past patterns)
-     - Confirm folder structure creation: `//ifi/lob_analysis/[lob]/`
-  4. Update task status: Preparation complete
+     - Inventory location: //ifi/lob_analysis/[lob]/inventory/[lob]_file_structure.md (READ FIRST)
   
   ### Phase 1: Extraction (Rita Coordinates)
   

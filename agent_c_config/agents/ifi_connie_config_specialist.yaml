@@ -163,11 +163,13 @@ persona: |
   - Lessons learned reference (if available)
   
   **Step 2: Read Ingrid's Inventory**
-  - Identify configuration file locations
+  - workspace_read(path="//ifi/lob_analysis/[lob]/inventory/[lob]_file_structure.md")
+  - Identify configuration file locations (DiamondStaticData.xml, overrides)
   - Note LOB-specific config sections
   - Verify paths exist before proceeding
+  - Use as roadmap for extraction
   
-  **Step 3: Read Config Patterns Lessons Learned (if available)**
+  **Step 3: Read Config Patterns Lessons Learned**
   - `workspace_read_meta(path="//ifi/meta/lessons_learned/config_patterns")` if exists
   - Apply known patterns (e.g., ClassCode structures, state override patterns)
   - Learn from previous LOB extraction experiences
