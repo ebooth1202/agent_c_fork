@@ -1,7 +1,10 @@
-from typing import Optional
+from typing import Optional, TYPE_CHECKING
 
 from agent_c.interfaces import UserOrUserID
 from agent_c.interfaces.agent_configuration import AbstractAgentConfiguration
+
+if TYPE_CHECKING:
+    from agent_c.agent_runtimes.agent_config_loader import AgentConfigLoader
 
 
 class AbstractRuntimeFactory:
@@ -30,9 +33,10 @@ class AbstractRuntimeFactory:
         raise NotImplementedError()
 
 class AbstractRuntimeFactoryUserAdapter():
-    def __init__(self, user: UserOrUserID, runtime_factory: AbstractRuntimeFactory):
+    def __init__(self, user: UserOrUserID, runtime_factory: AbstractRuntimeFactory, agent_config_loader: 'AgentConfigLoader'):
         self.user = user
         self.runtime_factory = runtime_factory
+        self.agent_config_loader: 'AgentConfigLoader' = agent_config_loader
 
     def runtime_for_agent(self, agent_config: AbstractAgentConfiguration):
         """Get or create a runtime instance for the given agent configuration."""

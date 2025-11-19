@@ -87,7 +87,7 @@ class RealtimeSessionManager:
         # this will create a per-user runtime cache, if not already present
         self.runtime_factory.adapt_for_user(user)
         if not user.runtime_factory:
-            user.runtime_factory = RuntimeFactoryUserAdapter(user=user, runtime_factory=self.runtime_factory)
+            user.runtime_factory = RuntimeFactoryUserAdapter(user=user, runtime_factory=self.runtime_factory, agent_config_loader= self.agent_config_loader)
 
         if not user.workspace_list:
             user.workspace_list = self.workspace_loader.load_user_workspaces(user.user_id)

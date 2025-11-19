@@ -1,12 +1,12 @@
-import yaml
 import json
-from typing import Any, Optional
-
-from agent_c.models.events import SystemMessageEvent
-from agent_c.tools import Toolset, json_schema
+from typing import Optional, TYPE_CHECKING
 from agent_c.tools.tool_decorator import agentc_tool
 from .base import AgentAssistToolBase
-from .prompt import AgentAssistSection, AssistantBehaviorSection
+
+
+if TYPE_CHECKING:
+    from agent_c.agent_runtimes.models.interaction_context import InteractionContext
+
 
 class AgentAssistTools(AgentAssistToolBase):
     """
@@ -14,29 +14,13 @@ class AgentAssistTools(AgentAssistToolBase):
     Your agent can delegate specific tasks to expert agents, have ongoing conversations with them, or get one-time
     assistance with particular challenges that require specialized knowledge or capabilities.
     """
-    def __init__(self, **kwargs: Any):
-        if not 'name' in kwargs:
-            kwargs['name'] = 'aa'
+    name: str ='aa'
+    def __init__(self, delegation_type: str = 'assist', message_prefix: str = None):
 
-        if 'delegation_type' not in kwargs:
-            kwargs['delegation_type'] = 'team'
+        if message_prefix is None:
+            message_prefix = "# Agent Assist Tool Notice\nThe following request is from another agent. The agent is delegating a task for YOU the expert.\n\n---\n\n"
 
-        if 'delegation_type' not in kwargs:
-            kwargs['delegation_type'] = 'clone'
-
-        if 'section' not in kwargs:
-            kwargs['section'] = AgentAssistSection(tool=self)
-
-        if 'behavior_section' not in kwargs:
-            kwargs['behavior_section'] = AssistantBehaviorSection()
-
-        if 'message_prefix' not in kwargs:
-            kwargs['message_prefix'] = "# Agent Assist Tool Notice\nThe following request is from another agent. The agent is delegating a task for YOU the expert.\n\n---\n\n"
-
-        if 'delegation_type' not in kwargs:
-            kwargs['delegation_type'] = 'assist'
-
-        super().__init__( **kwargs)
+        super().__init__(message_prefix=message_prefix, delegation_type=delegation_type)
 
 
     @agentc_tool
@@ -52,7 +36,7 @@ class AgentAssistTools(AgentAssistToolBase):
         Returns:
             str: The final messages from the agent in JSON format
         """
-        chat_session = await self._agent_chat(tool_context, request,  process_context=process_context, one_shot=True)
+        chat_session = await self._agent_chat(context, request,  process_context=process_context, one_shot=True)
 
         messages = chat_session.messages if chat_session else []
 
@@ -64,9 +48,7 @@ class AgentAssistTools(AgentAssistToolBase):
 
             return json.dumps(response, ensure_ascii=False)
 
-        await self._raise_event(SystemMessageEvent(content=f"{self.delegation_type.title()} cone-shot completed with no messages returned.",
-                                                   session_id=chat_session.session_id, parent_session_id=tool_context.get('parent_session_id'),
-                                                   user_session_id=tool_context['user_session_id'], ), tool_context['streaming_callback'])
+        await context.send_system_message(f"{self.delegation_type.title()} cone-shot completed with no messages returned.", "warning")
 
         return f"No messages returned from agent.  This usually means that you overloaded the agent with too many tasks."
 
@@ -87,7 +69,12 @@ class AgentAssistTools(AgentAssistToolBase):
         if agent_key is None and agent_session_id is None:
             return "Error: You must provide either an agent_key to start a new chat session or an agent_session_id to resume an existing session."
 
-        chat_session = await self._agent_chat(tool_context, message, with_agent_key=agent_key, agent_session_id=agent_session_id, process_context=process_context, one_shot=False)
+        chat_session = await self._agent_chat(context,
+                                              message,
+                                              with_agent_key=agent_key,
+                                              agent_session_id=agent_session_id,
+                                              process_context=process_context,
+                                              one_shot=False)
 
         messages = chat_session.messages if chat_session else []
 
@@ -100,28 +87,19 @@ class AgentAssistTools(AgentAssistToolBase):
 
             return json.dumps(response, ensure_ascii=False)
 
-        await self._raise_event(SystemMessageEvent(content=f"{self.delegation_type.title()} chat session {agent_session_id} completed with no messages returned.",
-                                                   session_id=agent_session_id, parent_session_id=tool_context.get('parent_session_id'),
-                                                   user_session_id=tool_context['user_session_id'], ), tool_context['streaming_callback'])
+        await context.send_system_message(f"{self.delegation_type.title()} chat session {agent_session_id} completed with no messages returned.",)
 
         return f"No messages returned from clone session {agent_session_id}.  This usually means that you overloaded the agent with too many tasks."
 
 
-    @json_schema(
-        'Load an agent agent as a YAML string for you to review',
-        {
-            'agent_id': {
-                'type': 'string',
-                'description': 'The ID of the agent to load.',
-                'required': True
-            },
-        }
-    )
-    async def load_agent(self, **kwargs) -> str:
+    @agentc_tool
+    async def load_agent(self, context: 'InteractionContext', agent_id: str) -> str:
+        """
+        Load an agent from the catalog and return its configuration
+        Args:
+            agent_id (str): The ID of the agent to load.
+        """
         try:
-            return yaml.dump(self.agent_loader.catalog[kwargs.get('agent_id')].model_dump(), allow_unicode=True)
+            return self._serialize(context.chat_user.runtime_factory.agent_config_loader.catalog[agent_id])
         except Exception:
-            return f"Error: Agent {kwargs.get('agent_id')} not found in catalog."
-
-# Register the toolset
-Toolset.register(AgentAssistTools, required_tools=['WorkspaceTools'])
+            return f"Error: Agent {agent_id} not found in catalog."

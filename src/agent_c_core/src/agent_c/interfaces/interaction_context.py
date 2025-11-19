@@ -1,5 +1,5 @@
 import threading
-from typing import TYPE_CHECKING, Awaitable
+from typing import TYPE_CHECKING, Awaitable, Union
 from types import MethodType
 from typing import Any, Callable, Dict, Optional
 
@@ -296,10 +296,16 @@ class AbstractInteractionContext(AbstractUserNotifier):
             return f"{{{{ {false_block} }}}}"
         return ""
 
-    def when(self, cond: bool, text: str) -> str:
+    def when(self, cond: Union[bool, str], text: str) -> str:
         """
         Simpler alias for iff(cond, text, "") for humans.
         """
+        if cond is None:
+            return ""
+
+        if isinstance(cond, str):
+            return text if cond.strip() != "" else ""
+
         return text if cond else ""
 
     def if_not(self, cond: bool, text: str) -> str:
