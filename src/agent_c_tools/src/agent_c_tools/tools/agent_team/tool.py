@@ -1,3 +1,5 @@
+from typing import Optional
+
 from agent_c.serializers import json
 from agent_c.tools import agentc_tool
 from agent_c_tools.tools.agent_assist.tool import AgentAssistTools
