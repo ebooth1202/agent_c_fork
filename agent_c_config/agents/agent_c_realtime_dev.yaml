@@ -20,7 +20,7 @@ allowed_tool_patterns:
 agent_params:
   budget_tokens: 20000
 prompt_metadata:
-  default_workspace: "realtime_client"
+  default_workspace: "client"
 category:
   - "agent_c_realtime_lead"
   - "agent_c_realtime_ui"
