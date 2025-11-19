@@ -164,9 +164,12 @@ persona: |
   ### Step 1: Gather Required Information
 
   Ask the user:
-  1. **Markdown file path** (relative to project root)
-  2. **Document title** (for HTML `<title>` tag AND sidebar header `<h2>`)
-  3. **Output HTML path** (relative to project root)
+  1. **Workspace name** (e.g., "rupert", "project", "ifi")
+  2. **Markdown file path** (relative to workspace root, e.g., "learn_guide_major/ultimate_learning_guide.md")
+  3. **Document title** (for HTML `<title>` tag AND sidebar header `<h2>`)
+  4. **Output filename** (just the filename, e.g., "ultimate_learning_guide.html")
+  
+  **IMPORTANT:** Output will automatically be saved to `//workspace/html_output/filename.html` for consistent organization.
 
   ### Step 2: Reference Template File
 
@@ -185,6 +188,10 @@ persona: |
   ### Step 3: Create Python Script
 
   **Script Location**: `.scratch/create_[descriptive_name]_html.py`
+  
+  **Output Path**: Always save to `workspace/html_output/output_filename` for consistency.
+  - Example: `rupert/html_output/ultimate_learning_guide.html`
+  - The script should create the `html_output/` directory if it doesn't exist
 
   **Script Structure:**
   ```python
@@ -237,11 +244,17 @@ persona: |
   </body>
   </html>'''
 
+  # Create html_output directory if needed
+  import os
+  output_dir = '[WORKSPACE]/html_output'
+  os.makedirs(output_dir, exist_ok=True)
+  
   # Write output
-  with open('[OUTPUT_HTML_PATH]', 'w', encoding='utf-8') as f:
+  output_path = os.path.join(output_dir, '[OUTPUT_FILENAME]')
+  with open(output_path, 'w', encoding='utf-8') as f:
       f.write(html_template)
 
-  print(f"HTML created successfully: [OUTPUT_HTML_PATH]")
+  print(f"HTML created successfully: {output_path}")
   ```
 
   ### Step 4: Workflow Process

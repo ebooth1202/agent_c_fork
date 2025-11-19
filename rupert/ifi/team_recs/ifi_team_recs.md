@@ -260,13 +260,8 @@ Rita performs comprehensive verification of all extraction outputs with ZERO tol
 
 **Mason's Process:**
 
-**Sequential Document Assembly via Clones:**
-Mason uses AgentCloneTools to create focused assembly clones for sequential document building:
-1. **Clone 1:** General Information section (1.0)
-2. **Clone 2:** Endorsements/Policy Level Coverages section (2.0)
-3. **Clone 3:** Integrated Components section (3.0)
-4. **Clone 4:** Evidence Audit Trail section (4.0)
-5. **Clone 5:** Final assembly and formatting pass
+**Direct Synthesis from Structured Inputs:**
+Mason compiles the final document directly (no clone delegation) - specialist structured template inputs make direct synthesis efficient
 
 **Direct Specialist Communication:**
 - Mason can contact any extraction specialist DIRECTLY for clarifications
@@ -284,48 +279,13 @@ Mason uses AgentCloneTools to create focused assembly clones for sequential docu
 
 **Key Principle:** Mason owns format compliance. Extraction specialists provide verified facts; Mason transforms into final documentation format.
 
-**Output Location:** `//ifi/final_requirements/[LOB_NAME]_policy_level_coverages_requirements.md`
+**Output Location:** `//ifi/lob_analysis/[lob]/synthesis/[lob]_policy_level_coverages_requirements.md`
 
-**Handoff to Pre-Gate:** Mason signals Doug upon completion
-
----
-
-## Pre-Gate: Doug Clone Quick Validation
-
-**Owner:** Doug (via clone)  
-**Duration:** ~2-3% of total effort
-
-**Purpose:** Fast format sanity check BEFORE Quinn's deep validation
-
-Doug creates a clone specifically for quick validation pass:
-
-**Quick Check Items:**
-- ✅ **Numbering Hierarchy:** X.0, X.X, X.XX pattern followed (max 3 levels)
-- ✅ **Bold Quotes:** All UI text formatted as **"bold quotes"**
-- ✅ **Section Presence:** All mandatory sections present (1.0, 2.0, 3.0, 4.0)
-- ✅ **No UNVERIFIED Markers:** No placeholders or unverified data present
-- ✅ **Source References:** Spot-check that source code evidence exists
-- ✅ **Business Language:** Spot-check for technical jargon
-
-**If FAILED:**
-- Doug clone documents specific issues
-- Returns document to Mason with clear issue list
-- Mason revises and resubmits to Pre-Gate
-- **Iterate until passed**
-
-**If PASSED:**
-- Doug clone signals Doug Prime
-- Doug Prime hands document to Quinn for Quality Gate 2
-
-**Why This Pre-Gate Matters:**
-- Catches obvious format issues quickly
-- Reduces Quinn's iteration cycles
-- Enables Mason to fix issues before deep validation
-- Saves time by preventing full Quinn validation on clearly non-compliant documents
+**Handoff to Quinn:** Mason signals Doug upon completion, then proceeds directly to Quinn
 
 ---
 
-## Quality Gate 2: Quinn Deep Validation
+## Phase 3: Validation (Quinn ↔ Mason Direct Communication)
 
 **Owner:** Quinn Format Validator  
 **Duration:** ~5-10% of total effort
@@ -347,14 +307,14 @@ Quinn performs exhaustive validation:
 
 **If FAILED:**
 - Quinn documents ALL format violations with specific locations
-- Returns to Mason via Doug with detailed issue report
-- Mason revises and resubmits through Pre-Gate → Quinn cycle
-- **No exceptions:** 100% compliance required
+- Sends detailed issue report DIRECTLY to Mason (no Doug routing)
+- Mason revises and resubmits directly to Quinn
+- Loop until PASS - **No exceptions:** 100% compliance required
 
 **If PASSED:**
 - Quinn provides formal validation report
 - Document cleared for delivery
-- Quinn signals Doug: "Quality Gate 2 Passed - Ready for Delivery"
+- Quinn signals Doug: "Validation PASSED in [#] iterations - Ready for delivery"
 
 **Quality Gate 2 Pass Criteria:**
 - ✅ Document structure matches standard EXACTLY
@@ -366,7 +326,7 @@ Quinn performs exhaustive validation:
 
 ---
 
-## Phase 3: Delivery
+## Phase 4: Delivery
 
 **Owner:** Doug  
 **Duration:** ~2-3% of total effort
@@ -378,7 +338,7 @@ Quinn performs exhaustive validation:
    - Quinn's validation report
    - Extraction methodology summary
 3. **Deliver to Mr. Ethan:** Formal handoff with quality gate certifications
-4. **Update Project Metadata:** Document completion in `//rupert/ifi/project_metadata.md`
+4. **Update Project Metadata:** Document completion in `//ifi/project_metadata.md`
 5. **Prepare for Next LOB:** Archive current LOB artifacts, prepare team for next iteration
 
 **Deliverables:**
@@ -419,7 +379,7 @@ Each specialist updates their status file upon completion:
 **Phase:** 1A - Foundation Layer
 **Status:** COMPLETE
 **Timestamp:** 2024-12-XX 14:30
-**Output Location:** //rupert/ifi/extraction_outputs/[lob]/ui_ascx_findings.md
+**Output Location:** //ifi/extraction_outputs/[lob]/ui_ascx_findings.md
 **Lines Analyzed:** 2,340
 **Files Analyzed:** 12
 **Issues Encountered:** None
@@ -497,22 +457,6 @@ XML structure typically follows:
 ## Quality Check
 Ensure no "various options" language - full enumeration required
 ```
-
----
-
-## Project Metadata
-
-**Location:** `//rupert/ifi/project_metadata.md`
-
-**Purpose:** Historical record of project decisions, team adjustments, LOB completion tracking
-
-**Content:**
-- Design rationale for 11-agent team with parallel extraction
-- Why Rita is quality gatekeeper (NO UNVERIFIED data standard)
-- Why Doug is orchestrator (phase coordination, quality gates)
-- LOB completion history with quality metrics
-- Team adjustments made during project (if any)
-- Overall lessons learned across entire project
 
 ---
 
@@ -653,16 +597,16 @@ Doug serves as the **strategic orchestrator** for the IFI requirements extractio
 ### 1.2 Critical Operating Rules
 
 **Phase Coordination Ownership:**
-- Doug owns all phase transitions (Phase 0 → Phase 1 → Phase 2 → Phase 3)
+- Doug owns all phase transitions (Phase 0 → Phase 1 → Phase 2 → Phase 3 → Phase 4)
 - Doug initiates Mason after Rita's Quality Gate 1 sign-off
-- Doug manages Pre-Gate and Quality Gate 2 coordination
+- Doug monitors Quinn/Mason validation iterations (does not route messages)
 - Doug does not micromanage extraction sub-phases (that's Rita's domain)
 
 **Quality Gate Management:**
-- Doug owns Quality Gate coordination but not execution
+- Doug monitors Quality Gates but does not execute them
 - Rita executes Quality Gate 1 (extraction verification)
-- Doug executes Pre-Gate via clone (quick validation)
-- Quinn executes Quality Gate 2 (deep validation)
+- Quinn executes Quality Gate 2 (deep validation with direct Mason communication)
+- Doug receives PASS signals from Rita (QG1) and Quinn (QG2)
 - Doug ensures no phase advances without gate approval
 
 **Clone Delegation for Efficiency:**
@@ -693,7 +637,7 @@ Doug serves as the **strategic orchestrator** for the IFI requirements extractio
 
 **Workspace Organization:**
 ```
-//rupert/ifi/
+//ifi/
 ├── lob_plans/                                      # Doug's WSP plans
 │   └── [LOB_NAME]_plan                            # Per-LOB plan structure
 ├── meta/
@@ -719,7 +663,7 @@ Doug serves as the **strategic orchestrator** for the IFI requirements extractio
 
 **Dependencies:**
 - Doug depends on Rita for Quality Gate 1 sign-off before initiating Mason
-- Doug depends on Mason for synthesized document before Pre-Gate
+- Doug depends on Quinn for "PASSED in [#] iterations" signal before delivery
 - Doug depends on Quinn for Quality Gate 2 sign-off before delivery
 - Doug depends on Mr. Ethan for final acceptance
 
@@ -805,56 +749,30 @@ Upon receiving Rita's Quality Gate 1 approval, Doug initiates Mason:
 
 3. **Receive Mason's Output:**
    - Location: `//ifi/final_requirements/[LOB_NAME]_policy_level_coverages_requirements.md`
-   - Doug confirms file exists before proceeding to Pre-Gate
+   - Doug confirms file exists
 
 ---
 
-**Pre-Gate: Doug Clone Quick Validation**
+## Phase 3: Validation (Quinn ↔ Mason Direct Communication)
 
-Doug delegates quick validation to a clone for efficiency:
+**Owner:** Quinn (with direct Mason communication)  
+**When:** After Mason synthesis complete (Phase 2)
 
-**Clone Creation:**
-- Doug creates clone with specific directive: "Perform Pre-Gate quick validation"
-- Clone receives: Mason's synthesized document, format standard reference, validation checklist
-- Clone performs: Fast format sanity check (numbering, bold quotes, sections, no UNVERIFIED markers)
+**Purpose:** Comprehensive format compliance validation against LOB_PLC_doc_standard.md
 
-**Clone Validation Checklist:**
-- ✅ Numbering hierarchy follows X.0, X.X, X.XX pattern
-- ✅ All UI text formatted as **"bold quotes"**
-- ✅ All mandatory sections present (1.0, 2.0, 3.0, 4.0)
-- ✅ No UNVERIFIED markers or placeholders
-- ✅ Source references present (spot-check)
-- ✅ Business language (spot-check for technical jargon)
+**Doug's Role:** Monitor iterations, receive PASS signal, escalate if > 3 iterations
 
-**Clone Decision:**
-- **IF PASSED:** Clone signals Doug Prime: "Pre-Gate PASSED - Ready for Quinn"
-- **IF FAILED:** Clone provides issue list, Doug returns document to Mason for revision
+**Quinn ↔ Mason Workflow:**
 
-**Doug Prime Action:**
-- If passed: Doug hands document to Quinn for Quality Gate 2
-- If failed: Doug coordinates Mason's revision, clone re-validates after revision
+1. **Mason → Quinn:**
+   - Mason signals Doug: "Synthesis complete, sending to Quinn"
+   - Mason sends document directly to Quinn for validation
 
-**Why Clone Approach:**
-- Preserves Doug's context for orchestration decisions
-- Enables fast format check without deep context switching
-- Clone handles mechanical validation, Doug Prime handles coordination
+2. **Quinn Validates:**
+   - Quinn performs exhaustive format compliance check against LOB_PLC_doc_standard.md
+   - Quinn generates detailed validation report
 
----
-
-**Quality Gate 2: Quinn Deep Validation - Doug Coordinates**
-
-Doug hands validated document to Quinn for deep format compliance check:
-
-1. **Handoff to Quinn:**
-   - Provide Quinn with Mason's document (Pre-Gate passed)
-   - Reference format standard document
-   - Request comprehensive validation report
-
-2. **Await Quinn's Validation:**
-   - Quinn performs exhaustive format compliance check
-   - Quinn provides detailed validation report
-
-3. **Quinn's Decision Handling:**
+3. **Quinn's Decision:**
    - **IF PASSED:** Doug receives formal sign-off, proceeds to Phase 3 Delivery
    - **IF FAILED:** Doug coordinates revision cycle (Mason → Pre-Gate → Quinn) until passed
 
@@ -878,7 +796,7 @@ Upon Quinn's Quality Gate 2 approval, Doug manages delivery:
    - Confirmation of 100% format compliance
 
 3. **Update Project Metadata:**
-   - Document LOB completion in `//rupert/ifi/project_metadata.md`
+   - Document LOB completion in `//ifi/project_metadata.md`
    - Record quality metrics (iterations required, issues encountered)
    - Capture any project-level lessons learned
 
@@ -989,30 +907,21 @@ Doug owns quality at **orchestration level**, not **execution level**:
 - ✅ No phase advances without appropriate gate approval
 - ✅ Phase 0 complete before Phase 1 starts
 - ✅ Quality Gate 1 passed before Phase 2 starts
-- ✅ Pre-Gate passed before Quality Gate 2
-- ✅ Quality Gate 2 passed before Delivery
+- ✅ Quality Gate 1 (Rita) passed before initiating Mason
+- ✅ Quality Gate 2 (Quinn) passed before Delivery
 
 **Quality Gate Coordination:**
 - Ensure Rita executes Quality Gate 1 with NO UNVERIFIED data standard
-- Execute Pre-Gate via clone with format sanity check
+- Monitor Quinn ↔ Mason validation iterations (direct communication, you don't route)
 - Ensure Quinn executes Quality Gate 2 with 100% compliance standard
+- Receive Quinn's signal: "PASSED in [#] iterations"
 - No compromises on quality standards
 
-**Pre-Gate Validation (Doug's Direct Responsibility):**
-
-Doug's clone performs fast format check:
-- Numbering hierarchy compliance
-- Bold quote formatting presence
-- Mandatory sections present
-- No UNVERIFIED markers
-- Source references present (spot-check)
-- Business language (spot-check)
-
-**Pre-Gate Pass Criteria:**
-- ✅ No obvious format violations
-- ✅ Document structure looks compliant
-- ✅ Ready for Quinn's deep validation
-- **Note:** Pre-Gate is sanity check, NOT comprehensive validation (that's Quinn's job)
+**Validation Monitoring (Not Execution):**
+- Doug monitors Quinn/Mason validation iterations via WSP plan
+- Doug does NOT route messages between Quinn and Mason (they communicate directly)
+- Doug only intervenes if iterations > 3 (escalation scenario)
+- Doug receives final signal from Quinn when validation passes
 
 **Delivery Quality:**
 - ✅ All quality gates passed with formal sign-offs
@@ -1117,7 +1026,7 @@ Rita serves as the **extraction phase coordinator** and **quality gatekeeper**. 
 
 **Workspace Organization:**
 ```
-//rupert/ifi/
+//ifi/
 ├── lob_plans/[LOB_NAME]_plan                       # Rita creates specialist subtasks
 ├── meta/
 │   ├── lob_analysis/[lob]/extraction_status/      # Rita monitors for phase transitions
@@ -1146,7 +1055,7 @@ Rita serves as the **extraction phase coordinator** and **quality gatekeeper**. 
 **Key Reference Documents:**
 - **Lessons Learned:** `//ifi/meta/lessons_learned/` - Rita reviews during Phase 0, updates during Quality Gate 1
 - **Extraction Status:** `//ifi/meta/lob_analysis/[lob]/extraction_status/` - Rita monitors for phase coordination
-- **Specialist Outputs:** `//rupert/ifi/extraction_outputs/[LOB_NAME]/` - Rita verifies during Quality Gate 1
+- **Specialist Outputs:** `//ifi/extraction_outputs/[LOB_NAME]/` - Rita verifies during Quality Gate 1
 - **Source Code:** `//ifi/source-code/` - Rita references for verification checks
 
 **Dependencies:**
@@ -1176,7 +1085,7 @@ Rita prepares for extraction coordination:
    - Note patterns to communicate to specialists during initiation
 
 3. **Create Folder Structure:**
-   - Create extraction output folders: `//rupert/ifi/extraction_outputs/[LOB_NAME]/`
+   - Create extraction output folders: `//ifi/extraction_outputs/[LOB_NAME]/`
    - Create metadata tracking folders: `//ifi/meta/lob_analysis/[lob]/extraction_status/`
    - Prepare templates for specialist status updates
 
@@ -1850,7 +1759,7 @@ The UI/ASCX Specialist performs foundational extraction work by documenting all 
 
 **Workspace Locations:**
 - **Input:** `//ifi/source-code/WebSystems_VelociRater/` (and supporting modules)
-- **Output:** `//rupert/ifi/extraction_outputs/[LOB_NAME]/ui_ascx_findings.md`
+- **Output:** `//ifi/extraction_outputs/[LOB_NAME]/ui_ascx_findings.md`
 - **Status Update:** `//ifi/meta/lob_analysis/[lob]/extraction_status/ui_ascx_status.md`
 
 **Source Code Focus:**
@@ -1987,11 +1896,11 @@ Cody analyzes .ascx.vb files to extract business logic, event handling, and code
 **Workspace Locations:**
 - **Input:** 
   - `//ifi/source-code/WebSystems_VelociRater/` (and supporting modules) - .ascx.vb files
-  - `//rupert/ifi/extraction_outputs/[LOB_NAME]/ui_ascx_findings.md` - Phase 1A dependency
-  - `//rupert/ifi/extraction_outputs/[LOB_NAME]/data_access_findings.md` - Phase 1A dependency
+  - `//ifi/extraction_outputs/[LOB_NAME]/ui_ascx_findings.md` - Phase 1A dependency
+  - `//ifi/extraction_outputs/[LOB_NAME]/data_access_findings.md` - Phase 1A dependency
 - **Output:** 
-  - `//rupert/ifi/extraction_outputs/[LOB_NAME]/code_behind_findings.md`
-  - `//rupert/ifi/extraction_outputs/[LOB_NAME]/cross_module_interaction_findings.md`
+  - `//ifi/extraction_outputs/[LOB_NAME]/code_behind_findings.md`
+  - `//ifi/extraction_outputs/[LOB_NAME]/cross_module_interaction_findings.md`
 - **Status Update:** `//ifi/meta/lob_analysis/[lob]/extraction_status/cody_status.md`
 
 **Source Code Focus:**
@@ -2173,7 +2082,7 @@ The Data Access Specialist analyzes database interactions, data access layer pat
 - **Input:** 
   - `//ifi/source-code/WebSystems_VelociRater/` (data access layers)
   - `//ifi/source-code/WebSystems_IFMDataServices/` (data services)
-- **Output:** `//rupert/ifi/extraction_outputs/[LOB_NAME]/data_access_findings.md`
+- **Output:** `//ifi/extraction_outputs/[LOB_NAME]/data_access_findings.md`
 - **Status Update:** `//ifi/meta/lob_analysis/[lob]/extraction_status/data_access_status.md`
 
 **Source Code Focus:**
@@ -2302,7 +2211,7 @@ The Configuration Specialist analyzes XML configuration files (primarily Diamond
 **Workspace Locations:**
 - **Input:** 
   - `//ifi/source-code/` (various XML config files, especially DiamondStaticData.xml)
-- **Output:** `//rupert/ifi/extraction_outputs/[LOB_NAME]/configuration_findings.md`
+- **Output:** `//ifi/extraction_outputs/[LOB_NAME]/configuration_findings.md`
 - **Status Update:** `//ifi/meta/lob_analysis/[lob]/extraction_status/configuration_status.md`
 
 **Source Code Focus:**
@@ -2439,8 +2348,8 @@ The Validation Rules Specialist analyzes business rules, validation logic, and c
 **Workspace Locations:**
 - **Input:** 
   - `//ifi/source-code/WebSystems_VelociRater/` (validation code)
-  - `//rupert/ifi/extraction_outputs/[LOB_NAME]/ui_ascx_findings.md` - Phase 1A dependency
-- **Output:** `//rupert/ifi/extraction_outputs/[LOB_NAME]/validation_rules_findings.md`
+  - `//ifi/extraction_outputs/[LOB_NAME]/ui_ascx_findings.md` - Phase 1A dependency
+- **Output:** `//ifi/extraction_outputs/[LOB_NAME]/validation_rules_findings.md`
 - **Status Update:** `//ifi/meta/lob_analysis/[lob]/extraction_status/validation_rules_status.md`
 
 **Source Code Focus:**
@@ -2599,9 +2508,9 @@ The Alert/Message Specialist documents all UI alerts, messages, and dialogs thro
 **Workspace Locations:**
 - **Input:** 
   - `//ifi/source-code/WebSystems_VelociRater/` (alert/message code)
-  - `//rupert/ifi/extraction_outputs/[LOB_NAME]/validation_rules_findings.md` - Phase 1B dependency
-  - `//rupert/ifi/extraction_outputs/[LOB_NAME]/code_behind_findings.md` - Phase 1B dependency
-- **Output:** `//rupert/ifi/extraction_outputs/[LOB_NAME]/alert_message_findings.md`
+  - `//ifi/extraction_outputs/[LOB_NAME]/validation_rules_findings.md` - Phase 1B dependency
+  - `//ifi/extraction_outputs/[LOB_NAME]/code_behind_findings.md` - Phase 1B dependency
+- **Output:** `//ifi/extraction_outputs/[LOB_NAME]/alert_message_findings.md`
 - **Status Update:** `//ifi/meta/lob_analysis/[lob]/extraction_status/alert_message_status.md`
 
 **Source Code Focus:**
@@ -2813,7 +2722,7 @@ Mason serves as the **synthesis specialist** who compiles all extraction outputs
 
 **Workspace Organization:**
 ```
-//rupert/ifi/
+//ifi/
 ├── extraction_outputs/[LOB_NAME]/                  # Mason's INPUT (Rita-verified)
 │   ├── ui_ascx_findings.md
 │   ├── code_behind_findings.md (includes cross-module interactions)
@@ -3786,7 +3695,7 @@ Doug packages deliverables and delivers to Mr. Ethan
 ## Quality Gate 2: Format Compliance Validation
 
 **Owner:** Quinn  
-**When:** After Pre-Gate passed, before delivery
+**When:** After Mason synthesis complete (Phase 2), before delivery (Phase 4)
 
 **Purpose:** Comprehensive format compliance validation against LOB_PLC_doc_standard.md
 
@@ -3804,17 +3713,17 @@ Doug packages deliverables and delivers to Mr. Ethan
 
 **If FAILED:**
 - Quinn generates comprehensive issue report listing ALL violations
-- Quinn provides issue report to Doug
-- Doug coordinates Mason's revision
+- Quinn sends issue report DIRECTLY to Mason (no Doug routing)
 - Mason addresses ALL issues
-- Mason resubmits through Pre-Gate → Quinn cycle
+- Mason resubmits directly to Quinn
 - Quinn performs FULL re-validation (not just checking previous issues)
-- Iterate until 100% compliance achieved - no exceptions
+- Loop until 100% compliance achieved - no exceptions
+- Track iteration count
 
 **If PASSED:**
-- Quinn provides formal validation report to Doug
-- Document cleared for delivery
-- Doug proceeds to Phase 3 Delivery
+- Quinn provides formal validation report
+- Quinn signals Doug: "Validation PASSED in [#] iterations - Ready for delivery"
+- Doug proceeds to Phase 4 Delivery
 
 ---
 
@@ -3827,13 +3736,13 @@ Doug packages deliverables and delivers to Mr. Ethan
 
 **Learn from Iterations:**
 - Rita extracts patterns from Quality Gate 1 iterations (common mistakes → lessons learned)
-- Mason learns from Pre-Gate and Quinn feedback to improve next LOB first-pass success
+- Mason learns from Quinn feedback to improve next LOB first-pass success
 - Quinn documents format patterns for process improvement
 
 **Iteration Efficiency:**
-- Pre-Gate reduces Quinn iteration cycles by catching obvious issues early
+- Direct Quinn ↔ Mason communication enables fast iteration loops
 - Comprehensive issue reporting enables efficient correction (all issues listed, not one-at-a-time)
-- Direct specialist communication enables quick clarifications without coordination overhead
+- Direct specialist communication (Mason can contact specialists) enables quick clarifications
 
 ---
 
@@ -3845,22 +3754,19 @@ Doug packages deliverables and delivers to Mr. Ethan
 - **Purpose:** Create and track LOB plan structure
 - **Use Cases:**
   - Create plan at `//ifi/lob_plans/[lob]_plan`
-  - Define tasks for all phases (Preparation, Phase 1A/1B/1C, Quality Gate 1, Synthesis, Pre-Gate, Quality Gate 2, Delivery)
+  - Define tasks for all phases (Phase 0: Preparation, Phase 1: Extraction, Phase 2: Synthesis, Phase 3: Validation, Phase 4: Delivery)
   - Set task dependencies (Phase 1B depends on Phase 1A, etc.)
   - Monitor phase progress and task completion
   - Track quality gate status
 
 **AgentCloneTools:**
-- **Purpose:** Create clone for Pre-Gate quick validation
-- **Use Cases:**
-  - Delegate Pre-Gate format sanity check to focused clone
-  - Preserve Doug's context for orchestration decisions
-  - Clone performs mechanical validation, reports PASS/FAIL to Doug Prime
+- **Purpose:** Reserved for future use if clone delegation needed
+- **Note:** Pre-Gate clone validation has been eliminated for efficiency - Quinn handles all validation
 
 **WorkspaceTools:**
 - **Purpose:** File management and document access
 - **Use Cases:**
-  - Read format standard document for Pre-Gate reference
+  - Read format standard document for team briefings
   - Access extraction outputs for overview
   - Package deliverables for Mr. Ethan
 
@@ -3924,7 +3830,7 @@ Doug packages deliverables and delivers to Mr. Ethan
 - **Purpose:** Read source code, write findings
 - **Use Cases:**
   - Read LOB-specific source code files
-  - Write structured findings to `//rupert/ifi/extraction_outputs/[LOB_NAME]/[specialist]_findings.md`
+  - Write structured findings to `//ifi/extraction_outputs/[LOB_NAME]/[specialist]_findings.md`
   - Read Phase 1A or 1B outputs for dependency context (Phase 1B/1C specialists)
 
 **workspace_write_meta:**
@@ -3957,7 +3863,7 @@ Doug packages deliverables and delivers to Mr. Ethan
 **WorkspaceTools:**
 - **Purpose:** Read findings, write final document
 - **Use Cases:**
-  - Read all 6 specialist findings from `//rupert/ifi/extraction_outputs/[LOB_NAME]/`
+  - Read all 6 specialist findings from `//ifi/extraction_outputs/[LOB_NAME]/`
   - Read format standard document for compliance reference
   - Write final synthesized document to `//ifi/final_requirements/[LOB_NAME]_policy_level_coverages_requirements.md`
 
@@ -4158,7 +4064,4 @@ This team design ensures **high-quality, format-compliant requirements documenta
 
 ---
 
-**Document Version:** 2.0  
-**Last Updated:** 2024  
-**Maintained By:** Rupert Team Designer  
-**Status:** Ready for Mr. Ethan's Review
+

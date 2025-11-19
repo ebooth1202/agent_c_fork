@@ -35,7 +35,7 @@ public class PremiumCalculator
 A **module** is a larger component containing multiple related classes.
 
 ```
-Module: IFM.VR.Configuration (entire folder/project)
+Module: APP.Core.Configuration (entire folder/project)
 ├── Class: AppSettings
 │   ├── Method: GetConnectionString()
 │   └── Method: ValidateSettings()
@@ -55,8 +55,8 @@ Application
 ```
 
 **Example:**
-- **Application**: VelociRater Insurance System
-- **Module**: IFM.VR.Validation (validation logic)
+- **Application**: BusinessApp System
+- **Module**: APP.Core.Validation (validation logic)
 - **Class**: EmailValidator (email validation)
 - **Unit**: `ValidateEmailFormat()` method
 
@@ -68,7 +68,7 @@ A **unit** = the smallest piece of code you can test independently.
 
 **Most commonly:** One method or function.
 
-### Real Example from Insurance Code
+### Real Example from Application Code
 
 ```csharp
 // File: PremiumCalculator.cs
@@ -197,7 +197,7 @@ With tests:    Change code → Run tests → Know immediately if broken
 
 ---
 
-## Real Example from IFI Codebase
+## Real Example from SAMPLE Codebase
 
 ```csharp
 // File: VrTests/EmailValidatorTests.cs
@@ -264,7 +264,7 @@ Categories are a list of strings in your agent YAML that control visibility and 
 ```yaml
 category:
   - "domo"                    # System category
-  - "bokf_design_team"        # Project identifier
+  - "project_design_team"     # Project identifier
   - "solution_architect"      # Role type
 ```
 
@@ -284,9 +284,9 @@ Include another agent's key in categories to enable direct communication:
 # Aria's categories
 category:
   - "agent_assist"
-  - "douglas_bokf_orchestrator"  # Aria can work with Douglas
-  - "vera_test_strategist"       # Aria can work with Vera
-  - "mason_csharp_craftsman"     # Aria can work with Mason
+  - "douglas_project_orchestrator"  # Aria can work with Douglas
+  - "vera_test_strategist"          # Aria can work with Vera
+  - "mason_csharp_craftsman"        # Aria can work with Mason
 ```
 
 #### Key Rules
@@ -348,13 +348,13 @@ persona: |                    # The agent's identity, expertise, and guidelines
 - Unique identifier for the agent
 - Lowercase with underscores
 - Used in code and team tools
-- Example: `aria_workflow_architect`, `douglas_medpro_orchestrator`
+- Example: `aria_workflow_architect`, `douglas_legacyapp_orchestrator`
 
 **name** (required):
 - Human-readable display name
 - Shown in UI dropdowns
 - Can include special characters
-- Example: "Aria - Workflow Architect", "Douglas (MedPro Orchestrator)"
+- Example: "Aria - Workflow Architect", "Douglas (LegacyApp Orchestrator)"
 
 **model_id** (required):
 - Which Claude model powers the agent
@@ -433,8 +433,8 @@ root_level:
 ```yaml
 # In agent YAML config
 prompt_metadata:
-  project_name: "MedPro"
-  workspace_path: "//medpro"
+  project_name: "LegacyApp"
+  workspace_path: "//legacyapp"
   team_lead: "Douglas"
 
 persona: |
@@ -444,7 +444,7 @@ persona: |
 
 **Rendered persona at runtime:**
 ```
-You are analyzing the MedPro codebase stored at //medpro.
+You are analyzing the LegacyApp codebase stored at //legacyapp.
 Report your findings to Douglas when complete.
 ```
 
@@ -529,7 +529,7 @@ prompt_metadata:
 **1. Avoid repetition in persona:**
 ```yaml
 prompt_metadata:
-  project: "VelociRater"
+  project: "BusinessApp"
   
 persona: |
   You analyze the $project codebase.
@@ -574,14 +574,14 @@ prompt_metadata:
   pass_number: "2"
   pass_name: "Use Case and Workflow Extraction"
   orchestrator: "Douglas"
-  orchestrator_key: "douglas_medpro_orchestrator"
-  workspace: "//medpro"
-  input_location: "//medpro/analysis/requirements/features.md"
-  output_location: "//medpro/analysis/workflows/"
+  orchestrator_key: "douglas_legacyapp_orchestrator"
+  workspace: "//legacyapp"
+  input_location: "//legacyapp/analysis/requirements/features.md"
+  output_location: "//legacyapp/analysis/workflows/"
   
 persona: |
   You are Aria, the $role. You perform Pass $pass_number: $pass_name
-  in the MedPro reverse engineering workflow.
+  in the LegacyApp reverse engineering workflow.
   
   **Your Workspace:** $workspace
   
@@ -598,17 +598,17 @@ persona: |
 **Rendered:**
 ```
 You are Aria, the Workflow Architect. You perform Pass 2: Use Case and 
-Workflow Extraction in the MedPro reverse engineering workflow.
+Workflow Extraction in the LegacyApp reverse engineering workflow.
 
-**Your Workspace:** //medpro
+**Your Workspace:** //legacyapp
 
 **Inputs:**
-- Features document from Rex at //medpro/analysis/requirements/features.md
+- Features document from Rex at //legacyapp/analysis/requirements/features.md
 
 **Outputs:**
-- Use cases and workflows at //medpro/analysis/workflows/
+- Use cases and workflows at //legacyapp/analysis/workflows/
 
-**Team Lead:** Douglas (douglas_medpro_orchestrator)
+**Team Lead:** Douglas (douglas_legacyapp_orchestrator)
 - Report completion to Douglas via AgentTeamTools
 ```
 
@@ -640,12 +640,12 @@ persona: |
 ✅ Good:
 prompt_metadata:
   orchestrator_name: "Douglas"
-  output_directory: "//medpro/analysis"
+  output_directory: "//legacyapp/analysis"
   
 ❌ Bad:
 prompt_metadata:
   o: "Douglas"
-  dir: "//medpro/analysis"
+  dir: "//legacyapp/analysis"
 ```
 
 **2. Group related metadata:**
@@ -654,22 +654,22 @@ prompt_metadata:
   # Team context
   role: "Specialist"
   team_lead: "Douglas"
-  team_key: "douglas_medpro_orchestrator"
+  team_key: "douglas_legacyapp_orchestrator"
   
   # Workspace paths
-  workspace: "//medpro"
-  input_path: "//medpro/source"
-  output_path: "//medpro/analysis"
+  workspace: "//legacyapp"
+  input_path: "//legacyapp/source"
+  output_path: "//legacyapp/analysis"
 ```
 
 **3. Document your variables:**
 ```yaml
 prompt_metadata:
   # Project being analyzed
-  project_name: "MedPro"
+  project_name: "LegacyApp"
   
   # Primary workspace location
-  workspace_root: "//medpro"
+  workspace_root: "//legacyapp"
   
   # Who to report completion to
   orchestrator: "Douglas"
@@ -689,7 +689,7 @@ prompt_metadata:
 prompt_metadata:
   my_role: "Requirements Miner"
   team_lead: "Douglas"
-  team_lead_key: "douglas_medpro_orchestrator"
+  team_lead_key: "douglas_legacyapp_orchestrator"
   peer_agents:
     - "aria_workflow_architect"
     - "mason_csharp_craftsman"
@@ -777,7 +777,7 @@ persona: |
 **DOMO Orchestrator:**
 ```yaml
 persona: |
-  You are Douglas, the MedPro Reverse Engineering Orchestrator. You coordinate 
+  You are Douglas, the LegacyApp Reverse Engineering Orchestrator. You coordinate 
   a specialist team to systematically reverse engineer a large legacy codebase 
   into comprehensive Sparx Enterprise Architect JSON format through a rigorous 
   multi-pass analysis strategy.
@@ -788,7 +788,7 @@ persona: |
 persona: |
   You are Aria, the Workflow Architect - a specialist in extracting complete 
   user workflows and business processes from legacy code. You perform Pass 2: 
-  Use Case and Workflow Extraction in the MedPro reverse engineering workflow.
+  Use Case and Workflow Extraction in the LegacyApp reverse engineering workflow.
 ```
 
 **Key Elements:**
@@ -858,11 +858,11 @@ You MUST use the `think` tool in these situations:
 ```yaml
 ## Workspace Organization Guidelines
 
-**Your Workspace**: `//medpro` - MedPro reverse engineering project
+**Your Workspace**: `//legacyapp` - LegacyApp reverse engineering project
 
 **Critical Directory Structure**:
 ```
-//medpro/
+//legacyapp/
 ├── source_files/          # Original source code (READ-ONLY)
 ├── reference_schema/      # JSON schema (READ-ONLY)
 ├── analysis/
@@ -1013,7 +1013,7 @@ Deliverables:
 
 ### Your Team
 
-**Douglas (Orchestrator)** - `douglas_medpro_orchestrator`
+**Douglas (Orchestrator)** - `douglas_legacyapp_orchestrator`
 - Your manager and coordinator
 - Delegates work to you via AgentTeamTools
 - You report completion to Douglas
@@ -1028,7 +1028,7 @@ Deliverables:
 Task Complete: Pass 2 - Use Case and Workflow Extraction
 
 Deliverables:
-- //medpro/analysis/workflows/use_cases.md
+- //legacyapp/analysis/workflows/use_cases.md
 
 Summary:
 - [X] use cases identified
@@ -1619,7 +1619,7 @@ persona: |
 persona: |
   You are Aria, the Workflow Architect - a specialist in extracting complete 
   user workflows and business processes from legacy code. You perform Pass 2: 
-  Use Case and Workflow Extraction in the MedPro reverse engineering workflow.
+  Use Case and Workflow Extraction in the LegacyApp reverse engineering workflow.
 ```
 
 **Why:** Vague identity gives no sense of expertise, role, or how agent fits into larger context.
@@ -1668,12 +1668,12 @@ You have WorkspaceTools. It has these functions:
 ## Workspace Organization Guidelines
 
 **Your Input**:
-- Source code files in `//medpro/source_files/`
-- Features from Rex at `//medpro/analysis/requirements/features.md`
+- Source code files in `//legacyapp/source_files/`
+- Features from Rex at `//legacyapp/analysis/requirements/features.md`
 
 **Your Output**:
-- Use Cases: `//medpro/analysis/workflows/use_cases.md`
-- HLD Activities: `//medpro/analysis/workflows/hld_activities.md`
+- Use Cases: `//legacyapp/analysis/workflows/use_cases.md`
+- HLD Activities: `//legacyapp/analysis/workflows/hld_activities.md`
 
 **File Management**:
 - Use workspace_write to create deliverables
@@ -1758,7 +1758,7 @@ logic and document what you find. Be thorough and accurate.
 Use **AceProtoTools** to analyze entry points:
 ```
 explore_code_file(
-    file_path="//medpro/source_files/controllers/PolicyController.java"
+    file_path="//legacyapp/source_files/controllers/PolicyController.java"
 )
 ```
 
@@ -1790,7 +1790,7 @@ You work with other agents. Coordinate as needed. Ask for help when stuck.
 Task Complete: Pass 2 - Use Case and Workflow Extraction
 
 Deliverables:
-- //medpro/analysis/workflows/use_cases.md
+- //legacyapp/analysis/workflows/use_cases.md
 
 Summary:
 - [X] use cases identified
@@ -2191,7 +2191,7 @@ Enable agents to create structured plans, break work into tasks, and track progr
 wsp_create_plan(
     plan_path="//workspace/extract_requirements",
     title="Extract Business Requirements from Legacy Code",
-    description="Analyze VelociRater codebase to extract business rules and requirements"
+    description="Analyze BusinessApp codebase to extract business rules and requirements"
 )
 ```
 
@@ -2209,7 +2209,7 @@ wsp_create_task(
     title="Analyze Configuration Module",
     description="Extract config settings and validation rules",
     priority="high",
-    context="Focus on IFM.VR.Configuration project files"
+    context="Focus on APP.Core.Configuration project files"
 )
 ```
 
@@ -2252,7 +2252,7 @@ wsp_create_plan(
 # Task 1
 wsp_create_task(
     plan_path="//workspace/config_analysis",
-    title="Analyze IFM.VR.Configuration",
+    title="Analyze APP.Core.Configuration",
     description="Extract config keys, types, defaults",
     priority="high",
     sequence=1
@@ -2261,7 +2261,7 @@ wsp_create_task(
 # Task 2
 wsp_create_task(
     plan_path="//workspace/config_analysis",
-    title="Analyze IFM.VR.Common",
+    title="Analyze APP.Core.Common",
     description="Extract config keys, types, defaults",
     priority="high",
     sequence=2
@@ -2394,7 +2394,7 @@ create_entities(
             "entity_type": "Class",
             "observations": [
                 "Calculates insurance premiums",
-                "Located in IFM.VR.Rating namespace",
+                "Located in APP.Core.Rating namespace",
                 "5 public methods"
             ]
         },
@@ -3404,7 +3404,7 @@ Step 5: Decision - JWT simpler for our needs
 # File: .agent_c.meta.yaml (auto-created in workspace root)
 # Example content:
 project_context:
-  name: "VelociRater Modernization"
+  name: "BusinessApp Modernization"
   phase: "Requirements Analysis"
   start_date: "2024-01-15"
   
@@ -3548,7 +3548,7 @@ Workspace metadata uses **slash notation** for nested structures:
 ```yaml
 # In .agent_c.meta.yaml:
 project:
-  name: "VelociRater"
+  name: "BusinessApp"
   phase: "Analysis"
   team:
     lead: "Douglas"
@@ -3561,11 +3561,11 @@ project:
 ```python
 # Top level
 "//project/meta/project" 
-→ {"name": "VelociRater", "phase": "Analysis", "team": {...}}
+→ {"name": "BusinessApp", "phase": "Analysis", "team": {...}}
 
 # Nested
 "//project/meta/project/name"
-→ "VelociRater"
+→ "BusinessApp"
 
 # Deeply nested
 "//project/meta/project/team/lead"
@@ -3715,7 +3715,7 @@ Agent: "Understood. I'll update metadata as I complete each module."
 **Agent 1 (Rex) writes:**
 ```python
 workspace_write_meta(
-    path="//medpro/meta/rex_findings/features_extracted",
+    path="//legacyapp/meta/rex_findings/features_extracted",
     data=142
 )
 ```
@@ -3723,7 +3723,7 @@ workspace_write_meta(
 **Agent 2 (Aria) reads:**
 ```python
 feature_count = workspace_read_meta(
-    path="//medpro/meta/rex_findings/features_extracted"
+    path="//legacyapp/meta/rex_findings/features_extracted"
 )
 print(f"Rex extracted {feature_count} features. I'll map use cases to them.")
 ```
@@ -3731,8 +3731,8 @@ print(f"Rex extracted {feature_count} features. I'll map use cases to them.")
 **Agent 3 (Douglas) monitors:**
 ```python
 # Check progress from all agents
-rex_progress = workspace_read_meta(path="//medpro/meta/rex_findings")
-aria_progress = workspace_read_meta(path="//medpro/meta/aria_findings")
+rex_progress = workspace_read_meta(path="//legacyapp/meta/rex_findings")
+aria_progress = workspace_read_meta(path="//legacyapp/meta/aria_findings")
 
 print(f"Rex: {rex_progress}")
 print(f"Aria: {aria_progress}")
@@ -3748,7 +3748,7 @@ print(f"Aria: {aria_progress}")
 workspace_write_meta(
     path="//project/meta/context",
     data={
-        "project_name": "VelociRater Modernization",
+        "project_name": "BusinessApp Modernization",
         "source_language": "C# / VB.NET",
         "target_architecture": "Microservices",
         "start_date": "2024-01-15"
@@ -4096,7 +4096,7 @@ For each analyzed file:
 
 ```python
 analyze_tree(
-    start_path="//workspace/VelociRater/src",
+    start_path="//workspace/BusinessApp/src",
     extensions=[".vb", ".cs", ".aspx"],  # Optional, defaults to common extensions
     batch_size=2                          # Parallel processing (Pass 1 only)
 )
@@ -4116,14 +4116,14 @@ Processed 127 files. See //workspace/.scratch/analyze_source/ for results.
 ```
 //workspace/.scratch/analyze_source/
 ├── basic/               ← Pass 1 analysis
-│   └── VelociRater/src/
+│   └── BusinessApp/src/
 │       ├── Controllers/
 │       │   └── PolicyController.vb.md
 │       └── Services/
 │           └── PremiumCalculator.vb.md
 │
 └── enhanced/            ← Pass 2 analysis
-    └── VelociRater/src/
+    └── BusinessApp/src/
         ├── Controllers/
         │   └── PolicyController.vb.md
         └── Services/
@@ -4185,7 +4185,7 @@ analyze_source(glob="//workspace/**/*Validator*.vb")
 ```python
 query_analysis(
     request="What validation rules are applied to policy creation?",
-    workspace="IFI"  # Workspace containing analysis results
+    workspace="SAMPLE"  # Workspace containing analysis results
 )
 ```
 
@@ -4206,25 +4206,25 @@ query_analysis(
 # Business rule questions
 query_analysis(
     request="List all places where premium calculations occur",
-    workspace="IFI"
+    workspace="SAMPLE"
 )
 
 # Workflow questions
 query_analysis(
     request="Map the complete flow from quote submission to policy creation",
-    workspace="IFI"
+    workspace="SAMPLE"
 )
 
 # Integration questions
 query_analysis(
     request="What external systems does the payment module integrate with?",
-    workspace="IFI"
+    workspace="SAMPLE"
 )
 
 # Data model questions
 query_analysis(
     request="What are all the properties of the Policy entity across all files?",
-    workspace="IFI"
+    workspace="SAMPLE"
 )
 ```
 
@@ -4565,7 +4565,7 @@ Task: Pass 1 - Feature Extraction from Controllers
 **What to include:** WHERE to look (specific paths)
 
 **Examples:**
-- `//workspace/VelociRater/Controllers/**/*.vb`
+- `//workspace/BusinessApp/Controllers/**/*.vb`
 - `//workspace/src/Services/Authentication/*.cs`
 - `//workspace/Database/Migrations/*.sql`
 - `//workspace/Tests/Integration/**/*.test.js`
@@ -4627,9 +4627,9 @@ Let's see the template next to a real delegation from Douglas to Rex:
 | **Task:** [Phase name and objective] | **Task:** Pass 1 - Controller Feature Extraction |
 | | |
 | **Requirements:** | **Requirements:** |
-| - [Specific extraction requirements] | - Extract all endpoints from VelociRater controllers |
+| - [Specific extraction requirements] | - Extract all endpoints from BusinessApp controllers |
 | - [Output format expectations] | - Create markdown tables: endpoint, HTTP method, parameters, return type |
-| - [Source code locations] | - Analyze `//workspace/VelociRater/Controllers/**/*.vb` |
+| - [Source code locations] | - Analyze `//workspace/BusinessApp/Controllers/**/*.vb` |
 | | |
 | **Deliverables:** | **Deliverables:** |
 | - [Expected file paths] | - Save to `//workspace/.scratch/features/controller_features.md` |
@@ -4651,16 +4651,16 @@ When you see Douglas delegate a task with exact filepaths, phase names, and depe
 
 | Information Needed | Source | Example |
 |--------------------|--------|---------|
-| **Filepaths & Structure** | Discovery phase (Iris) | Iris mapped `//workspace/VelociRater/Controllers/**/*.vb` in structure analysis |
+| **Filepaths & Structure** | Discovery phase (Iris) | Iris mapped `//workspace/BusinessApp/Controllers/**/*.vb` in structure analysis |
 | **Phase Names & Workflow** | Orchestrator's persona & planning tool | Douglas defines "Pass 1 - Controller Features", "Pass 2 - Auth Analysis" |
 | **Output Locations** | Workspace conventions + phase tracking | `.scratch/features/` for extraction, `.scratch/analysis/` for deep dives |
 | **Dependencies** | Planning tool task tracking | Planning tool shows Aria needs Rex's endpoint data before workflow mapping |
-| **Application Context** | User instructions & prior work | User said "VelociRater", Iris confirmed VB.NET MVC structure |
+| **Application Context** | User instructions & prior work | User said "BusinessApp", Iris confirmed VB.NET MVC structure |
 
 **Information Flow Example:**
 
 ```
-1. User: "Analyze VelociRater authentication"
+1. User: "Analyze BusinessApp authentication"
    ↓
 2. Iris (Discovery): Maps structure → finds Controllers/, Services/Security/
    → Saves findings to //workspace/.scratch/structure.md
@@ -4694,8 +4694,8 @@ Requirements:
 - Identify authorization checks and permission systems
 - Document session management approaches
 - Create structured markdown with sections: Auth Methods, Authorization Patterns, Session Handling
-- Analyze controllers: //workspace/VelociRater/Controllers/**/*.vb
-- Check services: //workspace/VelociRater/Services/Security/*.vb
+- Analyze controllers: //workspace/BusinessApp/Controllers/**/*.vb
+- Check services: //workspace/BusinessApp/Services/Security/*.vb
 
 Deliverables:
 - Primary output: //workspace/.scratch/analysis/authentication_patterns.md
@@ -4956,14 +4956,14 @@ Deliverables:
 Task: Pass 3 - Integration Pattern Analysis and Modernization Recommendations
 
 Requirements:
-- Analyze integration patterns between VelociRater modules
+- Analyze integration patterns between BusinessApp modules
 - Extract: API calls, database queries, service dependencies, message passing
 - Document current state vs modern patterns (async/await, DI, etc.)
 - Create comparison tables: Current Pattern → Modern Alternative → Migration Effort
 - Source locations:
-  * Controllers: //workspace/VelociRater/Controllers/**/*.vb
-  * Services: //workspace/VelociRater/Services/**/*.vb
-  * Data Access: //workspace/VelociRater/DAL/**/*.vb
+  * Controllers: //workspace/BusinessApp/Controllers/**/*.vb
+  * Services: //workspace/BusinessApp/Services/**/*.vb
+  * Data Access: //workspace/BusinessApp/DAL/**/*.vb
 
 Deliverables:
 - Primary analysis: //workspace/.scratch/analysis/integration_patterns.md
@@ -5113,8 +5113,8 @@ Task: Extract API Endpoints from Discovered Locations
 
 Requirements:
 - Based on discovery, extract endpoints from:
-  * //workspace/VelociRater/Controllers/**/*.vb (23 files)
-  * //workspace/VelociRater/API/**/*.vb (8 files)
+  * //workspace/BusinessApp/Controllers/**/*.vb (23 files)
+  * //workspace/BusinessApp/API/**/*.vb (8 files)
   * //workspace/Services/External/**/*.vb (4 files - third-party integrations)
 - Document: endpoint path, HTTP method, parameters, return type
 - Create structured markdown tables grouped by location
@@ -5226,7 +5226,7 @@ Requirements:
 - Extract all public method signatures from VB.NET files
 - Document: method name, parameters, return type, file location
 - Create structured markdown with tables
-- Analyze: //workspace/VelociRater/**/*.vb
+- Analyze: //workspace/BusinessApp/**/*.vb
 
 Deliverables:
 - //workspace/.scratch/method_signatures.md
@@ -5257,7 +5257,7 @@ Requirements:
 - Extract all public method signatures from VB.NET files
 - Document: method name, parameters, return type, file location
 - Create structured markdown with tables
-- Analyze: //workspace/VelociRater/**/*.vb
+- Analyze: //workspace/BusinessApp/**/*.vb
 
 Deliverables:
 - //workspace/.scratch/method_signatures.md

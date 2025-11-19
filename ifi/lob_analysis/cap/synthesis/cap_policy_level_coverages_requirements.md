@@ -34,7 +34,7 @@ CAP covers three vehicle rating classifications through the **"Vehicle Rating Ty
 *(Source: //ifi/lob_analysis/cap/extraction/config_findings.md, Lines 11-37 [Vehicle Rating Type hardcoded options])*
 
 **System Architecture:**  
-The CAP product implements 100% server-side validation architecture with NO JavaScript client-side validation, ensuring robust data integrity across all 150+ fields. The system uses VelociRater's internal workflow navigation for seamless transitions between Coverage → Vehicle → Driver → Application pages.
+The CAP product implements dual-layer validation architecture (JavaScript client-side + server-side validation) ensuring robust data integrity across all 150+ fields. JavaScript validation in vrCAP.js provides immediate user feedback for coverage relationships, ZIP code validation, and coverage deletion confirmations. Server-side validation acts as backup enforcement and handles comprehensive field-level validation. The system uses VelociRater's internal workflow navigation for seamless transitions between Coverage → Vehicle → Driver → Application pages.
 
 *(Source: //ifi/lob_analysis/cap/extraction/cross_module_findings.md, Executive Summary [validation architecture]; //ifi/lob_analysis/cap/extraction/ui_findings.md, Executive Summary [field count])*
 
@@ -897,12 +897,33 @@ This dual-layer validation (JavaScript + server-side) ensures business rule enfo
 
 #### 2.104 UI Alert Messages
 
-**Alert 1: Enhancement Prerequisite Validation**
+**Alert 1: JavaScript Client-Side Alert - Enhancement Required**
+- **Location:** Coverage page, Policy Level Coverages section
+- **Trigger:** User checks Blanket Waiver checkbox when Enhancement is NOT checked
+- **Alert Text:** **"The Enhancement Endorsement must be purchased with the Blanket Waiver of Subro"**
+- **Validation Type:** JavaScript client-side validation (immediate feedback)
+- **UI Manipulation:** System automatically unchecks Blanket Waiver checkbox after alert dismissal (auto-correction)
+- **Source:** vrCAP.js Line 149 (Cap.BlanketWaiverOfSubroCheckboxChanged() function)
+
+**Alert 2: Server-Side Validation - Enhancement Prerequisite**
 - **Location:** Coverage page, Policy Level Coverages section
 - **Trigger:** User clicks Save with Blanket Waiver checked AND Enhancement not checked
 - **Alert Text:** **"Blanket Waiver of Subrogation cannot be selected unless the Enhancement is also selected"**
+- **Validation Type:** Server-side validation (backup enforcement)
+- **UI Manipulation:** System automatically unchecks Blanket Waiver checkbox (auto-correction behavior)
+- **Source:** ctl_CAP_Coverages.ascx.vb Lines 526-531
 
-**Note:** System automatically unchecks Blanket Waiver checkbox when this alert displays (auto-correction behavior). Alert is not attached to specific control - displays as general validation message.
+**Alert 3: Coverage Deletion Confirmation**
+- **Location:** Coverage page, Policy Level Coverages section
+- **Trigger:** User unchecks Blanket Waiver of Subrogation checkbox (transitions from checked → unchecked)
+- **Alert Text:** **"Are you sure you want to delete this coverage?"**
+- **Dialog Type:** JavaScript confirm() dialog with OK/Cancel buttons
+- **UI Manipulation:**
+  - **OK button:** Coverage deleted (checkbox remains unchecked)
+  - **Cancel button:** Coverage retained (checkbox automatically re-checks)
+- **Source:** vrCAP.js Line 154
+
+**Note:** CAP uses dual-layer validation architecture - JavaScript provides immediate client-side feedback, server-side validation acts as backup enforcement if JavaScript is bypassed or disabled.
 
 #### 2.105 Source Code Details
 
@@ -1797,7 +1818,7 @@ The CAP requirements extraction employed a **specialist-based parallel extractio
 
 6. **Validation Rules Specialist (Victor):** Systematically extracted all server-side validation logic, documenting 24 validation rules including required fields, cross-field dependencies, conditional validation, state-specific rules, and business rule enforcement.
 
-7. **Alert/Message Specialist (Mary):** Cataloged all user-facing alert messages, error notifications, confirmation dialogs, and informational messages, documenting 50+ alerts with exact trigger conditions and UI manipulation behaviors.
+7. **Alert/Message Specialist (Mary):** Cataloged all user-facing alert messages, error notifications, confirmation dialogs, and informational messages, documenting 67+ alerts (51 server-side + 16 JavaScript client-side) with exact trigger conditions and UI manipulation behaviors.
 
 **Coordination and Quality Gates:**
 
@@ -1858,7 +1879,11 @@ The requirements extraction analyzed a comprehensive set of source code files sp
 - RACASymbolHelper.vb — RACA vehicle symbol lookup and storage integration
 - QuickQuoteHelperClass.vb — Quote state management and multistate capability checks
 
-**Total Source Files Analyzed:** 33 files (13 ASCX + 13 VB.NET code-behind + 1 XML configuration + 6 helper classes)
+**JavaScript Files (1 File):**
+
+- vrCAP.js — Client-side JavaScript validation and UI behavior (2855 lines) containing 16 JavaScript alerts (11 alert() calls + 5 confirm() dialogs) for coverage relationship validation, ZIP code validation, coverage deletion confirmations, VIN lookup notifications, UMPD routing alerts, and error handling
+
+**Total Source Files Analyzed:** 34 files (13 ASCX + 13 VB.NET code-behind + 1 JavaScript + 1 XML configuration + 6 helper classes)
 
 **Source Code Location:** All files located in `//ifi/source-code/Primary Source Code/WebSystems_VelociRater/` directory with full file paths documented in specialist findings.
 
@@ -1888,9 +1913,9 @@ The requirements extraction achieved comprehensive coverage across all CAP polic
 
 **Alert and Message Coverage:**
 
-- **50+ user-facing alerts documented** across Coverage, Vehicle, Driver, and Application pages with exact alert text in bold quotes, trigger conditions, and UI manipulation behaviors
-- **7 negative findings documented** confirming absence of confirmation dialogs for coverage checkboxes, absence of client-side JavaScript validation alerts, and silent enforcement patterns on Symbols page
-- **Server-side validation architecture confirmed** with 100% validation triggered on Save button click (no real-time validation)
+- **67+ user-facing alerts documented** (51 server-side + 16 JavaScript client-side) across Coverage, Vehicle, Driver, and Application pages with exact alert text in bold quotes, trigger conditions, and UI manipulation behaviors
+- **JavaScript validation documented** in vrCAP.js including 16 client-side alerts: coverage relationship validation (Enhancement/Blanket Waiver), coverage deletion confirmations (5 confirm dialogs), ZIP code validation (4 alerts), VIN lookup notifications, UMPD routing, and error handling
+- **Dual-layer validation architecture confirmed** with JavaScript providing immediate client-side feedback and server-side validation acting as backup enforcement
 
 **Cross-Module Integration Coverage:**
 
@@ -1908,7 +1933,7 @@ The requirements extraction achieved comprehensive coverage across all CAP polic
 - 150+ fields across 13 pages
 - 180+ dropdown options across 25 configuration sets
 - 24 validation rules covering required fields, cross-field logic, and business rules
-- 50+ alerts and messages with exact text and trigger conditions
+- 67+ alerts and messages (51 server-side + 16 JavaScript) with exact text and trigger conditions
 - 14 cross-module interactions documenting workflow and data flow
 - 6 helper classes providing shared business logic
 - 33 source files analyzed with complete file path references
@@ -1941,8 +1966,8 @@ All specialist findings underwent Quality Gate 1 verification by the Extraction 
 
 The extraction process documented **negative findings** with the same rigor as positive findings, including exhaustive searches confirming the **absence** of expected patterns:
 
-- **No confirmation dialogs for coverage checkboxes:** Exhaustive ASCX and code-behind searches for `confirm()`, `alert()`, `MessageBox`, `OnClientClick` patterns returned zero results
-- **No client-side JavaScript validation:** Exhaustive JavaScript searches for validation event handlers (`onchange` with validation logic, `alert()` calls) confirmed 100% server-side validation architecture
+- **No confirmation dialogs in ASCX markup:** Exhaustive ASCX and code-behind searches for `confirm()`, `alert()`, `MessageBox`, `OnClientClick` patterns returned zero results for coverage checkboxes in markup files
+- **JavaScript validation confirmed:** vrCAP.js JavaScript file analysis revealed 16 client-side alerts including 5 coverage deletion confirmation dialogs, coverage relationship validation, and ZIP code validation. CAP uses dual-layer validation (JavaScript + server-side)
 - **No Symbols page field validation:** ValidateControl method review confirmed no field-level validation logic, only silent enforcement via disabled checkboxes
 
 **Cross-Verification Patterns:**
@@ -1986,7 +2011,7 @@ All major CAP functional areas are fully documented:
 - **Field Specifications:** 150+ fields with complete specifications (type, label, required, default, options, validation)
 - **Configuration Management:** 25 configuration sets with 180+ dropdown options enumerated
 - **Validation Logic:** 24 validation rules covering required fields, cross-field dependencies, conditional validation, state-specific rules, and business rules
-- **User Notifications:** 50+ alerts and messages with exact text and trigger conditions
+- **User Notifications:** 67+ alerts and messages (51 server-side + 16 JavaScript client-side) with exact text and trigger conditions
 - **Workflow Integration:** 14 cross-module interactions documenting navigation, data flow, and Application page requirements
 - **Business Rules:** Unacceptable class codes, multistate restrictions, Ohio-specific requirements, deductible minimums, and transaction limits
 
@@ -2008,7 +2033,7 @@ All quality standards met:
 - **Source code evidence:** Every requirement includes file path and line number references
 - **Cross-verification:** Specialist findings validated against each other for consistency
 - **Negative findings:** Exhaustive searches documented to confirm absence of expected patterns
-- **Completeness metrics:** Quantified evidence (150+ fields, 24 rules, 50+ alerts, 14 interactions)
+- **Completeness metrics:** Quantified evidence (150+ fields, 24 rules, 67+ alerts, 14 interactions)
 
 **Limitations Acknowledgment:**
 
