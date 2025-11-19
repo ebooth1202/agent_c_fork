@@ -26,7 +26,10 @@ class RuntimeFactoryUserAdapter(AbstractRuntimeFactoryUserAdapter):
 
 class RuntimeFactory(AbstractRuntimeFactory):
 
-    def __init__(self, model_configs: Optional[Dict[str, Any]] = None, default_vendor: str = "claude",
+    def __init__(self,
+                 model_configs: Optional[Dict[str, Any]] = None,
+                 default_vendor: str = "claude",
+                 agent_config_loader: Optional['AgentConfigLoader'] = None,
                  extra_runtimes: Optional[Dict[str, Type['BaseAgentRuntime']]] = None,
                  tool_cache_dir: Optional[Union[str, Path]] = None) -> None:
         super().__init__()
@@ -47,6 +50,9 @@ class RuntimeFactory(AbstractRuntimeFactory):
             self.tool_cache_path: Path = Path(locate_config_path()).joinpath(".tool_cache")
 
         self.tool_cache: ToolCache = ToolCache(cache_path=self.tool_cache_path)
+
+        self.agent_config_loader = agent_config_loader
+
 
     def build_vendor_map(self, extra: Optional[Dict[str, Type['BaseAgentRuntime']]]) -> Dict[str, Type['BaseAgentRuntime']]:
         from .gpt import AzureGPTAgentRuntime, GPTAgentRuntime
@@ -117,13 +123,16 @@ class RuntimeFactory(AbstractRuntimeFactory):
         """Clear all runtimes managed by this factory."""
         self.runtime_cache = {}
 
-    def adapt_for_user(self, user_or_user_id: UserOrUserID) -> RuntimeFactoryUserAdapter:
+    def adapt_for_user(self, user_or_user_id: UserOrUserID, agent_config_loader: Optional['AgentConfigLoader'] = None) -> RuntimeFactoryUserAdapter:
         """Create a user-specific adapter for this runtime factory."""
         if hasattr(user_or_user_id, 'runtime_factory') and user_or_user_id.runtime_factory is not None:
             return user_or_user_id.runtime_factory
 
+        if agent_config_loader is None:
+            agent_config_loader = self.agent_config_loader
+
         user_id = ensure_user_id(user_or_user_id)
-        adapter = RuntimeFactoryUserAdapter(user=user_id, runtime_factory=self)
+        adapter = RuntimeFactoryUserAdapter(user=user_id, runtime_factory=self, agent_config_loader=agent_config_loader)
 
         if hasattr(user_or_user_id, 'runtime_factory'):
             user_or_user_id.runtime_factory = adapter

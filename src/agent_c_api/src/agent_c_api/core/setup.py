@@ -61,7 +61,8 @@ def create_application(router: APIRouter, **kwargs) -> FastAPI:
         logger.info("✅  Saved chat loader initialized successfully")
 
         from agent_c_tools.tools.workspace.workspace_loader import WorkspaceLoader
-        lifespan_app.state.workspace_loader = WorkspaceLoader(os.environ.get("WORKSPACES_FILE", '.local_workspaces.json'))
+        lifespan_app.state.workspace_loader = WorkspaceLoader(os.environ.get("WORKSPACES_FILE",
+                                                                             '.local_workspaces.json'))
         logger.info("✅  Workspace loader initialized successfully")
 
         logger.info(f"🔧 Discovering instruction blocks:")
@@ -71,7 +72,8 @@ def create_application(router: APIRouter, **kwargs) -> FastAPI:
 
         logger.info(f"🔧 Initializing Runtime Factory:")
         from agent_c.agent_runtimes.runtimes.runtime_factory import RuntimeFactory
-        lifespan_app.state.runtime_factory = RuntimeFactory(model_configs=lifespan_app.state.model_configs)
+        lifespan_app.state.runtime_factory = RuntimeFactory(model_configs=lifespan_app.state.model_configs,
+                                                            agent_config_loader=lifespan_app.state.agent_config_loader)
         logger.info("✅  Runtime Factory initialized successfully")
 
         logger.info("🔧 Initializing HeyGen client")
