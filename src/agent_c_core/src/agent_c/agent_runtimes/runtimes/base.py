@@ -5,7 +5,7 @@ from asyncio import Semaphore
 from typing import Any, Dict, List, Optional
 
 from agent_c.agent_runtimes.models.runtime_events.chat import ThoughtDeltaEvent, HistoryDeltaEvent, SystemPromptEvent, SystemMessageEvent
-from agent_c.agent_runtimes.models.runtime_events import ToolCallEvent, InteractionEvent, TextDeltaEvent,  CompletionEvent, ToolSelectDeltaEvent
+from agent_c.agent_runtimes.models.runtime_events import ToolCallEvent, InteractionEvent, TextDeltaEvent, CompletionEvent, ToolSelectDeltaEvent, OpenAIUserMessageEvent, AnthropicUserMessageEvent
 from agent_c.interfaces.agent_runtime import AbstractAgentRuntime
 from agent_c.interfaces.interaction_context import AbstractInteractionContext
 from agent_c.util.logging_utils import LoggingManager
@@ -171,11 +171,17 @@ class BaseAgentRuntime(AbstractAgentRuntime):
        Returns: Message array as a list.
        """
         if context.inputs.has_media:
-            multimodal_user_message = await self._generate_multi_modal_user_message(context.inputs)
-            context.chat_session.messages.extend(multimodal_user_message)
+            msg = await self._generate_multi_modal_user_message(context.inputs)
+            context.chat_session.messages.extend(msg)
         else:
             msg = {"role": "user", "content": context.inputs.text.content}
             context.chat_session.messages.append(msg)
+
+        if context.inputs.text.content != 'preview_system_prompt':
+            if self.vendor == "openai":
+                await context.send_event(OpenAIUserMessageEvent(message=msg, **context.event_opts))
+            else:
+                await context.send_event(AnthropicUserMessageEvent(message=msg, **context.event_opts))
 
         return context.chat_session.messages
 

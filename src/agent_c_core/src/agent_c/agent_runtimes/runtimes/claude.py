@@ -242,19 +242,6 @@ class ClaudeAgentRuntime(BaseAgentRuntime):
         await self._exponential_backoff(delay)
         return delay * 2  # Return the new delay for the next attempt
 
-    async def _raise_user_message(self, context: 'InteractionContext',  message):
-        if message == 'preview_system_prompt':
-            return
-        try:
-            event = AnthropicUserMessageEvent(message=message, **context.event_opts)
-        except Exception as e:
-            self.logger.exception(f"Error creating AnthropicUserMessageEvent: {e}", exc_info=True)
-            return
-
-        await self._raise_user_message_event(context, event)
-
-
-
     async def _handle_claude_stream(self, context: 'InteractionContext', completion_opts: Dict[str, Any]  ) -> Dict[str, Any]:
         """Handle the Claude API streaming response."""
         # Initialize state trackers
