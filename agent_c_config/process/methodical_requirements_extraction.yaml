@@ -1,0 +1,141 @@
+name: "Methodical Requirements Extraction"
+description: "Five-step methodical process for extracting structured requirements from codebases"
+version: "1.0.0"
+
+auto_generate_state_machine: true
+max_iterations: 20
+
+context_vars:
+  recon_specialists_available: true
+  use_ateam_oneshot: true
+  project_documentation_base: "//project/docs"
+
+steps:
+  - name: strategic_reconnaissance
+    description: "Analyze repository structure and leverage recon specialist team"
+    step_type: action
+    instructions: |
+      Analyze repository structure to understand:
+      - Component organization
+      - Technology stack
+      - Architectural patterns
+      
+      Leverage the recon specialist team to generate detailed reference documentation including:
+      - Architecture Classification
+      - Code Structure (namespace, imports, classes, methods)
+      - Business Domain Analysis
+      - Integration Points
+      - Preliminary Requirements Extraction
+      - File Relationship Diagrams
+      - Traceability Information
+      
+      After initial reconnaissance, favor using recon specialists via ateam_oneshot 
+      for specific details rather than manual file analysis.
+    next_step: business_domain_analysis
+    metadata:
+      phase: 1
+      primary_tool: "recon_specialist_team"
+      delegation_preferred: true
+
+  - name: business_domain_analysis
+    description: "Identify core business entities, workflows, and rules"
+    step_type: action
+    instructions: |
+      Examine the following to understand business domains:
+      
+      1. Model/Entity classes - understand domain objects
+      2. Service layers - uncover business processes  
+      3. Controllers/API endpoints - identify system boundaries
+      4. Validation logic - extract business constraints
+      
+      Focus on understanding the "what" and "why" of the system, not just the "how".
+    next_step: requirements_documentation
+    metadata:
+      phase: 2
+      focus_areas:
+        - "domain_entities"
+        - "business_workflows"
+        - "business_rules"
+        - "validation_constraints"
+
+  - name: requirements_documentation
+    description: "Document requirements for each identified component"
+    step_type: action
+    instructions: |
+      For each identified component, document:
+      
+      1. Functional requirements (what the system must do)
+      2. Business rules and constraints (validation, calculations, etc.)
+      3. Data requirements (models, schemas, relationships)
+      4. Interface requirements (APIs, integrations, user interfaces)
+      5. Quality attributes (performance, security, scalability expectations)
+      
+      Use structured format with unique identifiers for traceability.
+    next_step: workflow_analysis
+    metadata:
+      phase: 3
+      output_types:
+        - "functional_requirements"
+        - "business_rules"
+        - "data_requirements"
+        - "interface_requirements"
+        - "quality_attributes"
+      requires_structured_format: true
+
+  - name: workflow_analysis
+    description: "Map end-to-end business processes"
+    step_type: action
+    instructions: |
+      Map end-to-end business processes by:
+      
+      1. Identifying entry points and trigger mechanisms
+      2. Following execution paths through controllers, services, and repositories
+      3. Documenting decision points, branching logic, and error handling
+      4. Creating sequence diagrams for complex workflows
+      
+      Focus on understanding how data flows through the system and where 
+      business decisions are made.
+    next_step: requirements_organization
+    metadata:
+      phase: 4
+      output_formats:
+        - "workflow_diagrams"
+        - "sequence_diagrams"
+        - "decision_trees"
+      diagram_syntax: "mermaid"
+
+  - name: requirements_organization
+    description: "Structure findings into organized deliverables"
+    step_type: action
+    instructions: |
+      Structure all findings into:
+      
+      1. Hierarchical requirements documents with unique identifiers
+      2. Traceability matrices linking requirements to source code
+      3. Glossary of business terms and concepts
+      4. Architecture diagrams using mermaid syntax
+      5. Executive summary highlighting modernization considerations
+      
+      Ensure all documentation is cross-referenced and navigable.
+    metadata:
+      phase: 5
+      deliverables:
+        - "requirements_hierarchy"
+        - "traceability_matrix"
+        - "business_glossary"
+        - "architecture_diagrams"
+        - "executive_summary"
+      output_location: "{{ context.project_documentation_base }}/requirements"
+
+initial_step: strategic_reconnaissance
+
+tags:
+  - "requirements_extraction"
+  - "methodical"
+  - "documentation_heavy"
+  - "business_analysis"
+
+metadata:
+  approach: "systematic_analysis"
+  emphasis: "business_understanding"
+  output_format: "structured_documentation"

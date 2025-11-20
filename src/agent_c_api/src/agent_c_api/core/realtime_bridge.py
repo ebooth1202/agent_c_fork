@@ -1,208 +1,114 @@
 import asyncio
-import copy
 import json
-import os
 import traceback
 from contextlib import suppress
-from datetime import datetime
 from functools import singledispatchmethod
-from typing import List, Optional, Any, Dict, AsyncIterator, Union, TYPE_CHECKING
-
-from agent_c.prompting.basic_sections.markdown import MarkdownFormatting
-from agent_c_api.core.commands.handler import ChatCommandHandler
-from agent_c_api.models.user_runtime_cache_entry import UserRuntimeCacheEntry
+from typing import List, Optional, Any, Dict, Union, TYPE_CHECKING
 from fastapi import WebSocket, WebSocketDisconnect
 from starlette.websockets import WebSocketState
+from agent_c.util.markdown_utils import as_markdown
 
-from agent_c.chat import ChatSessionManager
+from agent_c.interfaces.user_notifier import AbstractUserNotifier
+from agent_c.interfaces.input.interaction_inputs import InteractionInputs
+from agent_c.agent_runtimes.models.interaction_context import InteractionContext
+from agent_c.interfaces.block_loader import AbstractBlockLoader
+from agent_c.prompt_rendering.jinjalike_template import JinjaLikeTemplate
+from agent_c.tools.callable_rool import CallableTool
+from agent_c.util.registries.callable_tool import CallableToolRegistry
+from agent_c.util.registries.tool_source import ToolSourceRegistry
+from agent_c.util.user_notifier import UserNotifier
+from agent_c_api.core.bridge_mixins import HeyGenAvatarSupportMixin
+from agent_c_api.core.bridge_mixins.voice_support import VoiceSupportMixin
+from agent_c_api.core.bridge_mixins.websocket_support import WebsocketSupportMixin
+from agent_c_api.core.commands.handler import ChatCommandHandler
 
-from agent_c.models import ChatSession, ChatUser
-from agent_c.models.events import BaseEvent, TextDeltaEvent, HistoryEvent, RenderMediaEvent
-from agent_c.models.heygen import HeygenAvatarSessionData, NewSessionRequest
-from agent_c.models.input import AudioInput
-from agent_c.models.input.file_input import FileInput
-from agent_c.models.input.image_input import ImageInput
-from agent_c.prompting import PromptBuilder, EnvironmentInfoSection
-from agent_c.prompting.basic_sections.persona import DynamicPersonaSection
-from agent_c.toolsets import Toolset, ToolChest
+from agent_c.config.user_loader import UserLoader
+from agent_c.agent_runtimes.models.runtime_events import BaseEvent, RenderMediaEvent, SystemMessageEvent
+from agent_c.interfaces.input import AudioInput, TextInput, FileInput, ImageInput
+
 from agent_c.util import MnemonicSlugs
-from agent_c.util.heygen_streaming_avatar_client import HeyGenStreamingClient
 from agent_c.util.logging_utils import LoggingManager
 from agent_c.util.registries.event import EventRegistry
-from agent_c_api.api.rt.models.control_events import ChatSessionNameChangedEvent, SessionMetadataChangedEvent, \
-    UISessionIDChangedEvent, WorkspaceListEvent
-from agent_c_api.api.rt.models.control_events import ErrorEvent, AgentListEvent, AvatarListEvent, AvatarConnectionChangedEvent, \
-    AgentConfigurationChangedEvent, ChatSessionChangedEvent, AgentVoiceChangedEvent, UserTurnStartEvent, UserTurnEndEvent, GetUserSessionsResponseEvent, ToolCatalogEvent, ChatUserDataEvent, \
-    VoiceListEvent, ChatSessionAddedEvent, DeleteChatSessionEvent, CancelledEvent
+from agent_c_api.api.rt.models.control_events import UISessionIDChangedEvent, ErrorEvent, CancelledEvent, UserTurnStartEvent, UserTurnEndEvent
+from agent_c_api.api.rt.models.control_events.chat import ChatSessionNameChangedEvent, SessionMetadataChangedEvent, ChatSessionChangedEvent
+from agent_c_api.api.rt.models.control_events.chat import ChatUserDataEvent, GetUserSessionsResponseEvent, ChatSessionAddedEvent, DeleteChatSessionEvent
+from agent_c_api.api.rt.models.control_events.workspace import WorkspaceListEvent
+from agent_c_api.api.rt.models.control_events.tools import ToolCatalogEvent
+from agent_c_api.api.rt.models.control_events.agent import AgentListEvent, AgentConfigurationChangedEvent
 
 from agent_c_api.core.event_handlers.client_event_handlers import ClientEventHandler
 from agent_c_api.core.file_handler import RTFileHandler, FileMetadata
-from agent_c_api.core.voice.models import open_ai_voice_models, AvailableVoiceModel, heygen_avatar_voice_model, no_voice_model
+from agent_c_api.core.voice.models import open_ai_voice_models, AvailableVoiceModel, no_voice_model
 from agent_c_api.core.voice.voice_io_manager import VoiceIOManager
 
-from agent_c_tools.tools.think.prompt import ThinkSection
-from agent_c.models.events import  SystemMessageEvent
-from agent_c_tools.tools.workspace.base import BaseWorkspace
 
 if TYPE_CHECKING:
+    from agent_c.agent_runtimes.agent_config_loader import AgentConfigLoader
     from agent_c.chat import ChatSessionManager
-    from agent_c_api.core.realtime_session_manager import RealtimeSessionManager
+    from agent_c.chat.models.user import ChatUser
+    from agent_c.chat.models.chat_session import ChatSession
+    from agent_c_api.models.realtime_session import RealtimeSession
 
+class RealtimeBridge(ClientEventHandler, UserNotifier, AbstractBlockLoader, HeyGenAvatarSupportMixin,
+                     VoiceSupportMixin, AbstractUserNotifier, WebsocketSupportMixin):
 
-# Constants
-DEFAULT_BACKEND = 'claude'
-DEFAULT_MODEL_NAME = 'claude-sonnet-4-20250514'
-DEFAULT_OUTPUT_FORMAT = 'raw'
-LOCAL_WORKSPACES_FILE = '.local_workspaces.json'
-DEFAULT_ENV_NAME = 'development'
-
-
-
-class RealtimeBridge(ClientEventHandler):
-
-    def __init__(self,
-                 ui_session_manager: 'RealtimeSessionManager',
-                 chat_user: ChatUser,
-                 ui_session_id: str,
-                 session_manager: ChatSessionManager,
-                 runtime_cache_entry: UserRuntimeCacheEntry):
-
-        self.runtime_cache: UserRuntimeCacheEntry = runtime_cache_entry
-        self.ui_session_manager = ui_session_manager
-        self.chat_session: Optional[ChatSession] = None
+    def __init__(self, ui_session: 'RealtimeSession', chat_session_manager: 'ChatSessionManager'):
+        super().__init__()
+        self.ui_session_manager = ui_session.ui_session_manager
+        self._current_context: Optional[InteractionContext] = None
         self._websocket: Optional[WebSocket] = None
         self._websocket_lock = asyncio.Lock()
         self.is_running = False
         self.is_connected = False
         self._is_new_bridge = True
-        self.chat_session_manager: ChatSessionManager = session_manager
-        self.chat_user: ChatUser = chat_user
-        self.ui_session_id: str = ui_session_id
+        self.chat_session: Optional['ChatSession'] = None
+        self.chat_session_manager: 'ChatSessionManager' = chat_session_manager
+        self.chat_user: 'ChatUser' = ui_session.chat_user
+        self.ui_session_id: str = ui_session.session_id
         self.logger = LoggingManager(__name__).get_logger()
+        self.agent_sections: List = []
+        self.heygen_key = self.chat_user.get_env("HEYGEN_API_KEY")
 
-        self.tool_chest: ToolChest  = self.runtime_cache.tool_chest
-
-        if os.environ.get("HEYGEN_API_KEY") is not None:
-            self.heygen_client = HeyGenStreamingClient()
-        else:
-            self.heygen_client = None
-
-        self.avatar_client = self.heygen_client
         self.client_wants_cancel = asyncio.Event()
         self._active_interact_task: Optional[asyncio.Task] = None
         self._send_lock = asyncio.Lock()
-        self.avatar_session: Optional[HeygenAvatarSessionData] = None
-        self.avatar_session_id: Optional[str] = None
-        self.avatar_session_token: Optional[str] = None
+
         self._partial_agent_message: str = ""
-        self._avatar_did_think = False
+
         self.voice_io_manager = VoiceIOManager(self)
         self._voices = open_ai_voice_models
         self._voice: AvailableVoiceModel = no_voice_model
-        self.file_handler: RTFileHandler = RTFileHandler(self, chat_user.user_id)
+        self.file_handler: RTFileHandler = RTFileHandler(self, self.chat_user.user_id)
         self.image_inputs: List[ImageInput] = []
         self.audio_inputs: List[AudioInput] = []
 
         self.command_handler =  ChatCommandHandler()
 
+
     @property
-    def websocket(self) -> Optional[WebSocket]:
-        """Get current websocket connection."""
-        return self._websocket
+    def agent_config_loader(self) -> 'AgentConfigLoader':
+        return self.ui_session_manager.agent_config_loader
 
-    async def _set_websocket(self, websocket: Optional[WebSocket]) -> None:
-        """
-        Internal method to set websocket with proper locking and cleanup.
-        
-        Args:
-            websocket: New websocket connection, or None to clear
-        """
-        async with self._websocket_lock:
-            # Close old websocket if it exists and is still open
-            if self._websocket is not None:
-                try:
-                    if self._websocket.client_state == WebSocketState.CONNECTED:
-                        await self._websocket.close()
-                        self.logger.debug(f"Closed old websocket for session {self.ui_session_id}")
-                except Exception as e:
-                    self.logger.debug(f"Error closing old websocket for session {self.ui_session_id}: {e}")
-            
-            # Set new websocket
-            self._websocket = websocket
-            self.is_connected = websocket is not None
-            
-            if websocket is not None:
-                self.logger.info(f"WebSocket connected for session {self.ui_session_id}")
-            else:
-                self.logger.info(f"WebSocket disconnected for session {self.ui_session_id}")
+    @property
+    def model_config_loader(self):
+        return self.ui_session_manager.model_config_loader
 
-    async def _clear_websocket(self) -> None:
-        """
-        Clear websocket reference without trying to close it.
-        Use this when the websocket is already closed by the client.
-        """
-        async with self._websocket_lock:
-            self._websocket = None
-            self.is_connected = False
-            self.logger.debug(f"Cleared websocket reference for session {self.ui_session_id}")
-
-    async def reconnect(self, websocket: WebSocket) -> None:
-        """
-        Reconnect the bridge with a new websocket connection.
-        
-        This allows a client to reconnect to an existing session without
-        losing bridge state (chat history, agent config, files, etc.).
-        
-        Args:
-            websocket: New websocket connection to use
-            
-        Note:
-            If an interaction is currently running, it will continue
-            and the new client will receive events once connected.
-        """
-        self.logger.info(f"Reconnecting UI session {self.ui_session_id}")
-        
-        # Accept the new websocket
-        await websocket.accept()
-        
-        # Replace the old websocket (this handles cleanup)
-        await self._set_websocket(websocket)
-        
-        # Reset new bridge flag to false since this is a reconnection
-        self._is_new_bridge = False
-
-        await self.send_chat_session()
-
-        # Let client know they can send input (unless interaction is running)
-        if not self._active_interact_task or self._active_interact_task.done():
-            await self.send_user_turn_start()
-        else:
-            self.logger.info(f"UI session {self.ui_session_id} reconnected during active interaction")
-        
-        self.logger.info(f"UI session {self.ui_session_id} successfully reconnected")
-
-    async def flush_session(self, touch: bool = True, chat_session: Optional[ChatSession] = None) -> None:
+    async def flush_session(self, touch: bool = True, chat_session: Optional['ChatSession'] = None) -> None:
         """Flush the current chat session to persistent storage"""
         chat_session = chat_session or self.chat_session
-        if chat_session:
-            await self.chat_session_manager.flush_session(chat_session, touch)
-            if touch:
-                await self.send_to_all_user_sessions(ChatSessionAddedEvent(chat_session=chat_session.as_index_entry()))
+        try:
+            if chat_session:
+                await self.chat_session_manager.flush_session(chat_session, touch)
+                if touch and not chat_session.is_subsession:
+                    await self.send_to_all_user_sessions(ChatSessionAddedEvent(chat_session=chat_session.as_index_entry()))
+        except Exception as e:
+            self.logger.error(f"Failed to flush chat session {chat_session.session_id}: {e}\n{traceback.format_exc()}")
 
-    async def send_tool_error(self, tool_name: str, error: str) -> None:
-        """Report a tool error to the client"""
-        await self.send_event(SystemMessageEvent(content=f"# Error using tool '{tool_name}':\n\n```{error}```", session_id=self.chat_session.session_id,
-                                                 severity="error", role="system"))
-
-    async def send_tool_warning(self, tool_name: str, error: str) -> None:
-        """Report a tool error to the client"""
-        await self.send_event(SystemMessageEvent(content=f"# Error using tool '{tool_name}':\n\n```{error}```", session_id=self.chat_session.session_id,
-                                                 severity="error", role="warning"))
-
-    async def send_system_message(self, content: str, severity: str = "info") -> None:
-        """Send a system message to the client"""
-        await self.send_event(SystemMessageEvent(content=content, session_id=self.chat_session.session_id,
-                                                 severity=severity, role="system"))
+        try:
+            if self.chat_user.dirty:
+                UserLoader.instance().save_user(self.chat_user)
+        except Exception as e:
+            self.logger.error(f"Failed to save chat user {self.chat_user.user_id}: {e}\n{traceback.format_exc()}")
 
     async def cancel_interaction(self) -> None:
         self.client_wants_cancel.set()
@@ -232,33 +138,20 @@ class RealtimeBridge(ClientEventHandler):
         await self.send_event(SystemMessageEvent(content=f"Chat Session {session_id} deleted", session_id=self.chat_session.session_id,
                                                  severity="info", role="system"))
 
-    async def set_agent_voice(self, voice_id: str) -> None:
-        if voice_id == "none":
-           voice = no_voice_model
-        else:
-            voice = next((v for v in self._voices if v.voice_id == voice_id), None)
 
-        if not voice:
-            await self.send_system_message(f"Voice '{voice_id}' not found", severity="error")
-            return
-
-        await self.set_agent_voice(voice)
-
-
-        self.voice_io_manager.change_voice(voice)
-        await self.send_event(AgentVoiceChangedEvent(voice=voice))
 
     async def reload_agents(self) -> None:
         self.ui_session_manager.agent_config_loader.load_agents()
-        self.chat_session.agent_config = self.ui_session_manager.agent_config_loader.duplicate(self.chat_session.agent_config.key)
+        self.chat_session.update_agent_config(self.ui_session_manager.agent_config_loader.duplicate(self.chat_session.agent_config.key))
         await self.send_agent_list()
-        await self.tool_chest.activate_toolset(self.chat_session.agent_config.tools)
         await self.send_event(AgentConfigurationChangedEvent(agent_config=self.chat_session.agent_config))
 
     async def reload_blocks(self) -> None:
-        self.ui_session_manager.agent_config_loader.load_blocks()
+        from agent_c.prompt_rendering.instruction_block_loader import InstructionBlockLoader
+        block_loader = InstructionBlockLoader()
+        block_loader.load_blocks()
         await self.send_system_message("Core instruction blocks reloaded.", severity="info")
-        workspace = self.get_active_workspace()
+        workspace = self.chat_session.active_workspace
         if workspace:
             await workspace.load_blocks()
             await self.send_system_message(f"Workspace instruction blocks reloaded for {workspace.name}.", severity="info")
@@ -266,50 +159,6 @@ class RealtimeBridge(ClientEventHandler):
     async def send_agent_list(self) -> None:
         catalog = self.ui_session_manager.agent_config_loader.client_catalog
         await self.send_event(AgentListEvent(agents=catalog))
-
-    async def send_avatar_list(self) -> None:
-        if self.heygen_client:
-            resp = await self.heygen_client.list_avatars()
-            await self.send_event(AvatarListEvent(avatars=resp.data))
-        else:
-            await self.send_event(AvatarListEvent(avatars=[]))
-
-    async def end_avatar_session(self) -> None:
-        """End the current avatar session if it exists"""
-        if self.avatar_session:
-            try:
-                await self.heygen_client.close_session()
-                self.logger.info(f"Avatar session {self.avatar_session.session_id} ended successfully")
-                self.voice_io_manager.close()
-            except Exception as e:
-                self.logger.error(f"Failed to end avatar session {self.avatar_session.session_id}: {e}")
-            finally:
-                self.avatar_session = None
-                self.heygen_client = None
-
-    async def set_avatar(self, avatar_id: str, quality: str = "medium", video_encoding: str = "H264") -> None:
-        """Set the avatar for the current session by creating a HeyGen session"""
-        if self.avatar_session is not None:
-            await self.end_avatar_session()
-
-        self.avatar_client = self.heygen_client
-        session_request = NewSessionRequest(avatar_id=avatar_id, quality=quality, video_encoding=video_encoding)
-        self.avatar_session = await self.heygen_client.create_new_session(session_request)
-        await self.send_event(AvatarConnectionChangedEvent(avatar_session=self.avatar_session,
-                                                           avatar_session_request= session_request))
-        self.voice_io_manager.start(heygen_avatar_voice_model)
-
-    async def set_avatar_session(self, access_token: str, avatar_session_id: str) -> None:
-        """Set the avatar session for the current session"""
-        if self.avatar_session is not None:
-            await self.end_avatar_session()
-        self.avatar_session_id = avatar_session_id
-        self.avatar_session_token = access_token
-        self.avatar_client = HeyGenStreamingClient(api_key=access_token)
-        self.avatar_client.session_id = avatar_session_id
-        await self.send_event(AgentVoiceChangedEvent(voice=heygen_avatar_voice_model))
-        self.voice_io_manager.start(heygen_avatar_voice_model)
-        await self.avatar_say("Avtar bridge connected to avatar session", role="system")
 
     async def resume_chat_session(self, session_id: str) -> None:
         await self.release_current_session()
@@ -319,17 +168,19 @@ class RealtimeBridge(ClientEventHandler):
             return
 
         self.chat_session = session_info
-        self.chat_session.agent_config = self.ui_session_manager.agent_config_loader.duplicate(self.chat_session.agent_config.key)
+        self.chat_session.chat_user = self.chat_user
+        self.chat_session.update_agent_config(self.ui_session_manager.agent_config_loader.duplicate(self.chat_session.agent_config.key))
 
         if 'BridgeTools' not in self.chat_session.agent_config.tools:
             self.chat_session.agent_config.tools.append('BridgeTools')
-        self.logger.debug(f"Resuming session with {self.chat_session.agent_config.tools}")
 
-        await self.tool_chest.activate_toolset(self.chat_session.agent_config.tools)
         self.logger.info(f"RealtimeBridge resumed chat session {self.chat_session.session_id} with {len(self.chat_session.agent_config.tools)} tools")
         await self.send_chat_session()
         await self.send_event(SystemMessageEvent(content=F"Welcome back! **Session ID:** {self.chat_session.session_id}", session_id=self.chat_session.session_id,
                                                  severity="info", role="system"))
+        workspace = self.chat_session.active_workspace
+        if workspace:
+            await self.send_system_message(f"Active workspace set to {workspace.name}", severity="info")
 
     async def rename_current_session(self, new_name: str):
         await self.set_chat_session_name(new_name)
@@ -384,20 +235,18 @@ class RealtimeBridge(ClientEventHandler):
         self.logger.info(f"Requesting new tool list for agent {self.chat_session.agent_config.key} to: {new_tools}")
         equipped: bool = False
         try:
-            # old code
-            # equipped = await self.tool_chest.activate_toolset(self.chat_session.agent_config.tools)
-            # Use new_tools parameter (not agent_config.tools) to activate the updated tool list
-            equipped = await self.tool_chest.activate_toolset(new_tools)
+            tools = CallableToolRegistry.get_or_instantiate(new_tools, self.chat_user)
+            equipped = len(tools) >= len(new_tools)
         except Exception as e:
             self.logger.error(f"Error updating tools: {e}\n{traceback.format_exc()}")
             await self.send_system_message(f"Error updating tools: {e}", severity="error")
             return False
 
+        new_tool_names: List[str] = [t.name for t in tools]
+
         if not equipped:
-            self.logger.warning(f"Tool update failed. Current Active tools: "
-                                f"{list(self.tool_chest.available_tools.keys())}")
-            new_tools = [t for t in self.chat_session.agent_config.tools if t in self.tool_chest.available_tools]
-            await self.send_system_message("Some tools failed to equip, see server logs for details", severity="error")
+            message = f"Some tools could not be equipped for agent {self.chat_session.agent_config.key}.\n\nRequested:\n{as_markdown(new_tools)}\n\nEquipped:\n{as_markdown(new_tool_names)}"
+            await self.send_system_message(message, severity="error")
 
         self.chat_session.agent_config.tools = new_tools
         await self.send_event(AgentConfigurationChangedEvent(agent_config=self.chat_session.agent_config))
@@ -405,10 +254,21 @@ class RealtimeBridge(ClientEventHandler):
         return equipped
 
     async def call_tool(self, tool_name: str, params: Dict[str, Any]) -> None:
-        context = await self._tool_context()
-        result = await self.tool_chest.call_tool_internal(tool_name, params, context)
-        if result is not None:
-            await self.send_system_message(f"Tool call result:\n\n```\n{result}\n```\n\n", severity="info")
+        try:
+            callable_tool: CallableTool = CallableToolRegistry.get_or_instantiate(tool_name, self.chat_user)
+            if not callable_tool:
+                await self.send_system_message(f"Tool '{tool_name}' not found", severity="error")
+                return
+
+            tool_call_result = await callable_tool(tool_call_id='manual', context=self._current_context, **params)
+
+            if tool_call_result.exception:
+                await self.send_system_message(f"Tool '{tool_name}' call resulted in an exception: {tool_call_result.exception}", severity="error")
+            else:
+                await self.send_system_message(f"Tool '{tool_name}' call result: {as_markdown(tool_call_result.content)}", severity="info")
+        except Exception as e:
+            self.logger.error(f"Error calling tool '{tool_name}': {e}\n{traceback.format_exc()}")
+            await self.send_system_message(f"Error calling tool '{tool_name}': {e}", severity="error")
 
     async def set_session_metadata(self, meta: Dict[str, Any]) -> None:
         """Set the metadata for the current chat session"""
@@ -420,7 +280,6 @@ class RealtimeBridge(ClientEventHandler):
     async def release_current_session(self) -> None:
         if self.chat_session is None:
             return
-
         await self.chat_session_manager.release_session(self.chat_session.session_id, self.chat_session.user_id)
 
     async def new_chat_session(self, agent_key: Optional[str] = None) -> None:
@@ -434,14 +293,9 @@ class RealtimeBridge(ClientEventHandler):
         if 'BridgeTools' not in self.chat_session.agent_config.tools:
             self.chat_session.agent_config.tools.append('BridgeTools')
         await self.send_chat_session()
-
-        active_workspace = self.chat_session.metadata.get('active_workspace', None)
-        if active_workspace:
-            await self.send_system_message(f"Active workspace set to {active_workspace}", severity="info")
-
-    async def send_voices(self):
-        voices = [no_voice_model, heygen_avatar_voice_model] + open_ai_voice_models
-        await self.send_event(VoiceListEvent(voices=voices))
+        workspace = self.chat_session.active_workspace
+        if workspace:
+            await self.send_system_message(f"Active workspace set to {workspace.name}", severity="info")
 
     def is_user_input_message(self, message: Dict[str, Any]) -> bool:
         if message.get('role') != 'user':
@@ -484,7 +338,7 @@ class RealtimeBridge(ClientEventHandler):
         new_session_id = f"{self.chat_session.user_id}-{MnemonicSlugs.generate_slug(2)}"
 
         if session_id != self.chat_session.session_id:
-            old_session: ChatSession = await self.chat_session_manager.get_session(session_id, self.chat_user.user_id)
+            old_session: 'ChatSession' = await self.chat_session_manager.get_session(session_id, self.chat_user.user_id)
             if not old_session or old_session.user_id != self.chat_user.user_id:
                 await self.send_error(f"Session '{session_id}' not found", source="fork_session")
                 return
@@ -498,7 +352,7 @@ class RealtimeBridge(ClientEventHandler):
         session_data['session_name'] = f"{name} (fork)"
 
         try:
-            new_session = ChatSession.model_validate(session_data)
+            new_session = self.chat_session_manager.from_data(session_data)
             await self.chat_session_manager.flush_session(new_session, True)
             await self.send_to_all_user_sessions(ChatSessionAddedEvent(chat_session=new_session.as_index_entry()))
             await self.resume_chat_session(new_session.session_id)
@@ -510,18 +364,32 @@ class RealtimeBridge(ClientEventHandler):
             return
 
     async def send_tool_catalog(self) -> None:
-        event = ToolCatalogEvent(tools=Toolset.get_client_registry())
-        await self.send_event(event)
+        try:
+            event = ToolCatalogEvent(tools=ToolSourceRegistry.get_client_registry())
+            await self.send_event(event)
+        except Exception as e:
+            self.logger.error(f"Failed to send tool catalog: {e}\n{traceback.format_exc()}")
 
     async def send_user_info(self) -> None:
         await self.send_event(ChatUserDataEvent(user=self.chat_user))
+
+    async def refresh_user_info(self) -> None:
+        if UserLoader.instance().user_changed_on_disk(self.chat_user):
+            self.chat_user = UserLoader.instance().refresh_user(self.chat_user)
+            await self.send_event(ChatUserDataEvent(user=self.chat_user))
+            await self.send_system_message(f"User data for '{self.chat_user.user_id}' reloaded from disk.", severity="info")
+
+    async def refresh_current_agent_config(self) -> None:
+        if self.agent_config_loader.agent_changed_on_disk(self.chat_session.agent_config):
+            self.chat_session.update_agent_config(self.agent_config_loader.refresh_agent(self.chat_session.agent_config))
+            await self.send_event(AgentConfigurationChangedEvent(agent_config=self.chat_session.agent_config))
+            await self.send_system_message(f"Agent configuration '{self.chat_session.agent_config.name}' reloaded from disk.", severity="info")
 
     async def set_session_messages(self, messages: List[Dict[str, Any]]) -> None:
         """Set the messages for the current chat session"""
         self.chat_session.messages = messages
         self.logger.info(f"RealtimeBridge {self.chat_session.session_id}: Session messages updated")
         await self.flush_session()
-        await self.send_event(HistoryEvent(messages=self.chat_session.messages, session_id=self.chat_session.session_id))
 
     async def set_agent(self, agent_key: str) -> None:
         """Set the agent for the current session"""
@@ -531,19 +399,16 @@ class RealtimeBridge(ClientEventHandler):
                 await self.send_error(f"Agent '{agent_key}' not found")
                 return
 
-            self.chat_session.agent_config = agent_config
-            if self.chat_session.metadata.get('active_workspace') is None:
-                agent_workspace = agent_config.prompt_metadata.get('default_workspace', None)
-                if agent_workspace:
-                    self.chat_session.metadata['active_workspace'] = agent_workspace
-                    await self.send_system_message(f"Active workspace set to {agent_workspace}", severity="info")
+            self.chat_session.update_agent_config(agent_config)
+            workspace = self.chat_session.active_workspace
+            if workspace:
+                await self.send_system_message(f"Active workspace set to {workspace.name}", severity="info")
 
 
             if 'BridgeTools' not in self.chat_session.agent_config.tools:
                 self.chat_session.agent_config.tools.append('BridgeTools')
 
             await self.send_event(AgentConfigurationChangedEvent(agent_config=self.chat_session.agent_config))
-            await self.tool_chest.activate_toolset(self.chat_session.agent_config.tools)
             self.logger.debug(f"RealtimeBridge {self.chat_session.session_id}: Agent set to {agent_key}")
 
     def parse_event(self, data: dict) -> BaseEvent:
@@ -582,7 +447,11 @@ class RealtimeBridge(ClientEventHandler):
         if self.websocket is None or self.websocket.client_state != WebSocketState.CONNECTED:
             return
 
-        model_dump = event.model_dump()
+        if event.type is None:
+            self.logger.warning("Attempted to send event with no type, skipping.")
+            return
+
+        model_dump = event.model_dump(mode="json")
         if 'session_id' in model_dump:
             if self.chat_session.session_id not in [model_dump['session_id'], model_dump.get('user_session_id', "nousersession")]:
                 return
@@ -594,7 +463,6 @@ class RealtimeBridge(ClientEventHandler):
 
             #if event.type not in ["ping", "pong"]:
             #    self.logger.info(f"Sent event {event.type} to {self.chat_session.session_id}")
-                # self.logger.info(event_str)
         except RuntimeError as e:
             # Race condition: websocket closed between check and send
             # This is expected during disconnection, don't spam logs or stop interaction
@@ -622,7 +490,7 @@ class RealtimeBridge(ClientEventHandler):
         if self.chat_session:
             await self.send_event(SessionMetadataChangedEvent(meta=self.chat_session.metadata))
 
-    async def send_chat_session_name(self, session: Optional[ChatSession] = None):
+    async def send_chat_session_name(self, session: Optional['ChatSession'] = None):
         """Send the current chat session name to the client"""
         chat_session = session or self.chat_session
         if chat_session:
@@ -633,32 +501,6 @@ class RealtimeBridge(ClientEventHandler):
     async def handle_runtime_event(self, event: BaseEvent):
         """Default handler for runtime events, forward to client"""
         await self.send_event(event)
-
-    @handle_runtime_event.register
-    async def _(self, event: HistoryEvent):
-        if event.session_id == self.chat_session.session_id:
-            self.chat_session.messages = copy.deepcopy(event.messages)
-
-    @property
-    def avatar_think_message(self) -> str:
-        # Placeholder for avatar thinking message
-        return "Let me think about that..."
-
-    async def avatar_say(self, text: str, role: str = "assistant"):
-        if not self.avatar_session and not self.avatar_session_id:
-            self.logger.error(f"RealtimeBridge {self.ui_session_id}: No active avatar session to send message")
-            return
-        try:
-            await self.avatar_client.send_task(text)
-        except Exception as e:
-            self.logger.error(f"RealtimeBridge {self.ui_session_id}: Failed to send message to avatar: {e}")
-            await self.send_error(f"Failed to send message to avatar: {str(e)}")
-
-        await self.send_event(TextDeltaEvent(
-            content=text,
-            session_id=self.chat_session.session_id,
-            role=role
-        ))
 
     async def runtime_callback(self, event: BaseEvent):
         """Handle runtime events from the agent"""
@@ -685,10 +527,6 @@ class RealtimeBridge(ClientEventHandler):
 
         if len(self.chat_session.messages) > 0:
             message = "# Welcome back Agent C\n\nYour previous session has been restored."
-            # Activate tools for the restored session
-            if len(self.chat_session.agent_config.tools) > 0:
-                await self.tool_chest.activate_toolset(self.chat_session.agent_config.tools)
-                self.logger.debug(f"Activated tools for restored session: {self.chat_session.agent_config.tools}")
 
         await self.raise_render_media_markdown(message)
 
@@ -760,11 +598,12 @@ class RealtimeBridge(ClientEventHandler):
             if self.is_connected:
                 await self._clear_websocket()
 
-    async def raise_render_media_markdown(self, text: str, sent_by_class: str = "RealtimeBridge"):
+    async def raise_render_media_markdown(self, text: str, sent_by_class: str = "RealtimeBridge", sent_by_function: Optional[str] = None, role: str = "assistant"):
         event = RenderMediaEvent(content=text, session_id=self.chat_session.session_id,
                                  content_type="text/markdown", sent_by_class=sent_by_class, foreign_content=False,
                                  user_session_id=self.chat_session.session_id,
-                                 role="assistant")
+                                 sent_by_function=sent_by_function,
+                                 role=role)
 
         await self.send_event(event)
 
@@ -787,182 +626,44 @@ class RealtimeBridge(ClientEventHandler):
             name=f"interact-{self.chat_session.session_id}"
         )
 
-    async def iter_interact(self, text: str, file_ids: Optional[List[str]] = None, max_buffer: int = 512) -> AsyncIterator[str]:
-        """
-        Wraps the interaction in an async generator to yield text chunks
-        as they are received from the agent so that they can be processed
-        by TTS system in real-time.
-
-        Usage:
-            async for chunk in iter_interact(agent, "Hello"):
-                yield chunk  # -> pipe to TTS
-
-        Backpressure policy: if producer is faster than consumer, we drop the oldest
-        item to keep latency low (tweak as you like).
-        """
-        queue: asyncio.Queue[Any] = asyncio.Queue(maxsize=max_buffer)
-        DONE = object()
-
-        def on_event(event: BaseEvent):
-            if event.type == "text_delta":
-                try:
-                    queue.put_nowait(event.content)
-                except asyncio.QueueFull:
-                    with suppress(Exception):
-                        queue.get_nowait()
-                    queue.put_nowait(event.content)
-
-            self.runtime_callback(event)
-
-        async def run_chat():
-            try:
-                await self.interact(text, file_ids, on_event)
-            except Exception as e:
-                # propagate runtime errors
-                await queue.put(e)
-            finally:
-                await queue.put(DONE)
-
-        # Run your chat in parallel while we consume the queue.
-        task = asyncio.create_task(run_chat())
-
-        try:
-            while True:
-                item = await queue.get()
-                if item is DONE:
-                    break
-                if isinstance(item, BaseException):
-                    raise item
-                yield item  # item is a str chunk
-        finally:
-            # If the consumer stops early (barge-in, stop button), cancel the chat.
-            if not task.done():
-                task.cancel()
-                with suppress(asyncio.CancelledError):
-                    await task
-
-    async def _build_prompt_metadata(self) -> Dict[str, Any]:
-        """
-        Build metadata for prompts including user and session information.
-
-        Creates a comprehensive metadata dictionary that provides context
-        for prompt generation, including session details, user information,
-        and system configuration.
-
-        Returns:
-            Dict[str, Any]: Metadata dictionary containing:
-                - session_id: Session ID for the chat session (not UI session ID)
-                - current_user_username: Username of the current user
-                - persona_prompt: Prompt for the persona
-                - agent_config: Complete agent configuration
-                - voice_tools: Voice tools configuration
-                - timestamp: Current timestamp in ISO format
-                - env_name: Environment name (development, production, etc.)
-        """
-        agent_meta = self.chat_session.agent_config.prompt_metadata or {}
-        return {
-            "session_id": self.chat_session.session_id,
-            "user_id": self.chat_session.user_id,
-            "user_name": self.chat_user.user_name,
-            "persona_prompt": self.chat_session.agent_config.persona,
-            "agent_config": self.chat_session.agent_config,
-            "agent_long_name": self.chat_session.agent_config.name,
-            "agent_name": self.chat_session.agent_config.short_name,
-            "agent_key": self.chat_session.agent_config.key,
-            "timestamp": datetime.now().isoformat(),
-            "env_name": os.getenv('ENV_NAME', "development"),
-            "user_session_id": self.chat_session.session_id,
-            "chat_session": self.chat_session,
-            "chat_user": self.chat_user
-        } | agent_meta | self.chat_session.metadata
-
     async def send_to_all_user_sessions(self, event: BaseEvent):
         """Send an event to all sessions for the current user"""
         await self.ui_session_manager.send_to_all_user_sessions(self.chat_user.user_id, event)
 
     async def send_workspace_list(self):
-        workspaces = self.ui_session_manager.user_workspaces[self.chat_user.user_id]
+        workspaces = self.chat_user.workspace_list
 
         await self.send_event(WorkspaceListEvent(workspaces=[ws.entry for ws in workspaces if ws.valid]))
 
+    def get_cached_block(self, block_key: str, chat_session: 'ChatSession' = None) -> Optional[JinjaLikeTemplate]:
+        if chat_session is None:
+            chat_session = self.chat_session
 
-    async def _tool_context(self, on_event: Optional[callable] = None, prompt_metadata: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
-        if prompt_metadata is None:
-            prompt_metadata = await self._build_prompt_metadata()
-
-        return {'active_agent': self.chat_session.agent_config,
-                'bridge': self,
-                'parent_session_id': None,
-                'user_session_id': self.chat_session.session_id,
-                'user_id': self.chat_session.user_id,
-                'session_id': self.chat_session.session_id,
-                "client_wants_cancel": self.client_wants_cancel,
-                "env_name": os.getenv('ENV_NAME', 'development'),
-                "streaming_callback": on_event if on_event is not None else self.runtime_callback,
-                "prompt_metadata": prompt_metadata,
-                'agent_runtime': self.runtime_cache.runtime_for_agent(self.chat_session.agent_config)}
-
-    def get_active_workspace(self) -> Optional[BaseWorkspace]:
-        workspace_name = self.chat_session.metadata.get('active_workspace', None)
-        if workspace_name is None:
-            return None
-
-        workspaces = self.ui_session_manager.user_workspaces.get(self.chat_user.user_id, [])
-        for ws in workspaces:
-            if ws.name == workspace_name and ws.valid:
-                return ws
-
-        return None
-
-    async def get_block(self, block_key: str) -> Optional[str]:
-        workspace = self.get_active_workspace()
+        workspace = chat_session.active_workspace
         if workspace is not None:
-            block = await workspace.get_block(block_key)
+            block = workspace.get_cached_block(block_key)
             if block is not None:
                 return block
 
-        return await self.ui_session_manager.agent_config_loader.get_block(block_key)
+        return self.ui_session_manager.agent_config_loader.get_cached_block(block_key)
+
+    def get_block(self, block_key: str, chat_session: 'ChatSession' = None) -> Optional[JinjaLikeTemplate]:
+        if chat_session is None:
+            chat_session = self.chat_session
+
+        workspace = chat_session.active_workspace
+        if workspace is not None:
+            block = workspace.get_cached_block(block_key)
+            if block is not None:
+                return block
+
+        return self.agent_config_loader.get_block(block_key)
 
     async def preview_system_prompt(self) :
         try:
-            await self.chat_session_manager.update()
-            agent_runtime = self.runtime_cache.runtime_for_agent(self.chat_session.agent_config)
-            prompt_metadata = await self._build_prompt_metadata()
-            tool_params = {}
-            if len(self.chat_session.agent_config.tools):
-                await self.tool_chest.activate_toolset(self.chat_session.agent_config.tools)
-                tool_params = self.tool_chest.get_inference_data(self.chat_session.agent_config.tools, agent_runtime.tool_format)
-                tool_params['schemas'] = self.chat_session.agent_config.filter_allowed_tools(tool_params['schemas'])
-                tool_params["toolsets"] = self.chat_session.agent_config.tools
-
-            agent_prompt = self.chat_session.agent_config.persona
-
-            if "ThinkTools" in self.chat_session.agent_config.tools:
-                agent_sections = [ThinkSection(), EnvironmentInfoSection(), DynamicPersonaSection(template=agent_prompt), MarkdownFormatting()]
-            else:
-                agent_sections = [EnvironmentInfoSection(), DynamicPersonaSection(template=agent_prompt), MarkdownFormatting()]
-
-            chat_params: Dict[str, Any] = {
-                "user_id": self.chat_session.user_id,
-                "chat_session": self.chat_session,
-                "tool_chest": self.tool_chest,
-                "user_message": "preview_system_prompt",
-                "prompt_metadata": prompt_metadata,
-                "client_wants_cancel": self.client_wants_cancel,
-                "streaming_callback":  self.runtime_callback,
-                'tool_context': await self._tool_context(prompt_metadata=prompt_metadata),
-                'prompt_builder': PromptBuilder(self, self, sections=agent_sections),
-            }
-            full_params = chat_params | tool_params
-        except Exception as e:
-            error_type = type(e).__name__
-            error_traceback = traceback.format_exc()
-            self.logger.error(f"Error preparing preview parameters: {error_type}: {str(e)}\n{error_traceback}")
-            await self.send_error(f"Error preparing preview parameters: {error_type}: {str(e)}\n{error_traceback}")
-            return
-
-        try:
-            sys_prompt = await agent_runtime.preview_system_prompt(**full_params)
+            await self.refresh_current_agent_config()
+            await self.refresh_user_info()
+            sys_prompt = await self.current_context.render_system_prompt()
         except Exception as e:
             error_type = type(e).__name__
             error_traceback = traceback.format_exc()
@@ -972,90 +673,52 @@ class RealtimeBridge(ClientEventHandler):
 
         await self.raise_render_media_markdown(sys_prompt)
 
+    async def _build_interaction_inputs(self, user_message: str, file_ids: Optional[List[str]] = None) -> InteractionInputs:
+        file_inputs = []
+        if file_ids and self.file_handler:
+            file_inputs = await self.process_files_for_message(file_ids, self.chat_session.session_id)
+
+            # Log information about processed files
+            if file_inputs:
+                input_types = {type(input_obj).__name__: 0 for input_obj in file_inputs}
+                for input_obj in file_inputs:
+                    input_types[type(input_obj).__name__] += 1
+                self.logger.info(f"Processing {len(file_inputs)} files: {input_types}")
+
+        # Categorize file inputs by type to pass to appropriate parameters
+        image_inputs = [input_obj for input_obj in file_inputs
+                        if isinstance(input_obj, ImageInput)]
+        audio_inputs = [input_obj for input_obj in file_inputs
+                        if isinstance(input_obj, AudioInput)]
+        document_inputs = [input_obj for input_obj in file_inputs
+                           if isinstance(input_obj, FileInput) and
+                           not isinstance(input_obj, ImageInput) and
+                           not isinstance(input_obj, AudioInput)]
+
+        return InteractionInputs(text=TextInput(content=user_message), images=image_inputs, audio=audio_inputs, files=document_inputs)
+
+    @property
+    def current_context(self) -> InteractionContext:
+        if not self._current_context:
+            self._current_context = InteractionContext(
+            chat_session=self.chat_session,
+            runtime_callback=self.runtime_callback,
+            chat_user=self.chat_user,
+            client_wants_cancel=self.client_wants_cancel,
+            block_loader=self,
+            notifier=self
+        )
+        return self._current_context
+
     async def interact(self, user_message: str, file_ids: Optional[List[str]] = None, on_event: Optional[callable] = None) -> None:
-        """
-        Streams chat responses for a given user message.
-
-        This method handles the complete chat interaction process, including:
-        - Session updates
-        - Custom prompt integration
-        - Message processing
-        - Response streaming
-        - Event handling
-
-        Args:
-            user_message (str): The message from the user to process
-            file_ids (List[str], optional): IDs of files to include with the message
-            on_event (callable, optional): Callback function to override the default runtime callback
-                                           the iter_interact method uses to stream text chunks
-        Raises:
-            Exception: Any errors during chat processing
-        """
         self.client_wants_cancel.clear()
         await self.send_user_turn_end()
         try:
             await self.chat_session_manager.update()
             self.chat_session.touch()
             await self.send_to_all_user_sessions(ChatSessionAddedEvent(chat_session=self.chat_session.as_index_entry()))
-
-            agent_runtime = self.runtime_cache.runtime_for_agent(self.chat_session.agent_config)
-            file_inputs = []
-            if file_ids and self.file_handler:
-                file_inputs = await self.process_files_for_message(file_ids, self.chat_session.session_id)
-
-                # Log information about processed files
-                if file_inputs:
-                    input_types = {type(input_obj).__name__: 0 for input_obj in file_inputs}
-                    for input_obj in file_inputs:
-                        input_types[type(input_obj).__name__] += 1
-                    self.logger.info(f"Processing {len(file_inputs)} files: {input_types}")
-
-            prompt_metadata = await self._build_prompt_metadata()
-            tool_params = {}
-            if len(self.chat_session.agent_config.tools):
-                await self.tool_chest.activate_toolset(self.chat_session.agent_config.tools)
-                tool_params = self.tool_chest.get_inference_data(self.chat_session.agent_config.tools, agent_runtime.tool_format)
-                tool_params['schemas'] = self.chat_session.agent_config.filter_allowed_tools(tool_params['schemas'])
-                tool_params["toolsets"] = self.chat_session.agent_config.tools
-
-            agent_prompt = self.chat_session.agent_config.persona
-
-            if "ThinkTools" in self.chat_session.agent_config.tools:
-                agent_sections = [ThinkSection(), EnvironmentInfoSection(),  DynamicPersonaSection(template=agent_prompt), MarkdownFormatting()]
-            else:
-                agent_sections = [EnvironmentInfoSection(), DynamicPersonaSection(template=agent_prompt), MarkdownFormatting()]
-
-            chat_params: Dict[str, Any] = {
-                "user_id": self.chat_session.user_id,
-                "chat_session": self.chat_session,
-                "tool_chest": self.tool_chest,
-                "user_message": user_message,
-                "prompt_metadata": prompt_metadata,
-                "client_wants_cancel": self.client_wants_cancel,
-                "streaming_callback": on_event  if on_event else self.runtime_callback,
-                'tool_context': await self._tool_context(on_event, prompt_metadata),
-                'prompt_builder': PromptBuilder(self, self, sections=agent_sections),
-            }
-
-            # Categorize file inputs by type to pass to appropriate parameters
-            image_inputs = [input_obj for input_obj in file_inputs
-                            if isinstance(input_obj, ImageInput)]
-            audio_inputs = [input_obj for input_obj in file_inputs
-                            if isinstance(input_obj, AudioInput)]
-            document_inputs = [input_obj for input_obj in file_inputs
-                               if isinstance(input_obj, FileInput) and
-                               not isinstance(input_obj, ImageInput) and
-                               not isinstance(input_obj, AudioInput)]
-
-            # Only add parameters if there are inputs of that type
-            if image_inputs:
-                chat_params["images"] = image_inputs
-            if audio_inputs:
-                chat_params["audio_clips"] = audio_inputs
-            if document_inputs:
-                chat_params["files"] = document_inputs
-
-            full_params = chat_params | tool_params
+            await self.refresh_current_agent_config()
+            await self.refresh_user_info()
         except Exception as e:
             error_type = type(e).__name__
             error_traceback = traceback.format_exc()
@@ -1065,7 +728,8 @@ class RealtimeBridge(ClientEventHandler):
             return
 
         try:
-            await agent_runtime.chat(**full_params)
+            inputs = await self._build_interaction_inputs(user_message, file_ids)
+            await self.current_context.run_interaction(inputs)
         except Exception as e:
             error_type = type(e).__name__
             error_traceback = traceback.format_exc()
@@ -1089,7 +753,7 @@ class RealtimeBridge(ClientEventHandler):
     async def add_user_workspace(self, entry):
         await self.ui_session_manager.add_user_workspace(self.chat_user.user_id, entry)
 
-    async def _get_or_create_chat_session(self, session_id: Optional[str] = None, user_id: Optional[str] = None, agent_key: str = 'default_realtime') -> ChatSession:
+    async def _get_or_create_chat_session(self, session_id: Optional[str] = None, user_id: Optional[str] = None, agent_key: str = 'default') -> 'ChatSession':
         session_id = session_id or f"{self.chat_user.user_id}-{MnemonicSlugs.generate_slug(2)}"
         user_id = user_id or self.chat_user.user_id
         chat_session = await self.chat_session_manager.get_session(session_id, user_id)
@@ -1097,18 +761,23 @@ class RealtimeBridge(ClientEventHandler):
         if chat_session is None:
             agent_config = self.ui_session_manager.agent_config_loader.duplicate(agent_key)
             user_id = user_id or self.chat_user.user_id
-            chat_session = ChatSession(session_id=session_id, agent_config=agent_config, user_id=user_id)
-            agent_workspace = agent_config.prompt_metadata.get('default_workspace', None)
-            if agent_workspace:
-                chat_session.metadata['active_workspace'] = agent_workspace
+            chat_session = self.chat_session_manager.stub_session(session_id=session_id, agent_config=agent_config, user_id=user_id)
         else:
-            chat_session.agent_config = self.ui_session_manager.agent_config_loader.duplicate(agent_key)
+            chat_session.update_agent_config( self.ui_session_manager.agent_config_loader.duplicate(agent_key))
+
+        self.chat_session = chat_session
+        chat_session.chat_user = self.chat_user
+
+        workspace = chat_session.active_workspace
+        if workspace is not None:
+            await self.send_system_message(f"Active workspace set to {workspace.name}", severity="info")
+            await workspace.load_blocks()
 
         return chat_session
 
     async def initialize(self, chat_session_id: Optional[str] = None, agent_key: Optional[str] = None) -> None:
         self.chat_session = await self._get_or_create_chat_session(session_id=chat_session_id, agent_key=agent_key)
-        await self.initialize_agent_parameters()
+
 
     async def process_files_for_message(
             self,
@@ -1161,32 +830,3 @@ class RealtimeBridge(ClientEventHandler):
         return input_objects
 
 
-    async def initialize_agent_parameters(self) -> None:
-        """
-        Initialize the internal agent with prompt builders, tools, and configurations.
-
-        This method creates and configures the conversational agent for the application.
-        It sets up the agent's prompt builder and initializes the appropriate agent
-        class based on the specified backend (Claude, Bedrock, or OpenAI).
-
-        Process:
-            1. Build the system prompt using configured sections
-            2. Prepare common agent parameters
-            3. Add backend-specific parameters (temperature, reasoning settings, etc.)
-            4. Initialize the appropriate agent class based on backend
-
-        Raises:
-            Exception: If an error occurs during agent initialization.
-
-        Note:
-            Sets self.agent_runtime to the initialized agent instance, which will be
-            one of ClaudeChatAgent, ClaudeBedrockChatAgent, or GPTChatAgent.
-        """
-        agent_params = self.chat_session.agent_config.agent_params.model_dump(exclude_none=True)
-
-        agent_params |= {
-            "tool_chest": self.tool_chest,
-            "streaming_callback": self.runtime_callback
-        }
-
-        self.logger.info(f"Agent initialized using the following parameters: {agent_params}")

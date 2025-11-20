@@ -1,17 +1,22 @@
 import yaml
 
 from datetime import datetime
-from typing import Any, Dict, List, Optional, cast
+from typing import Any, Dict, List, Optional, TYPE_CHECKING
 
-from agent_c.toolsets.tool_set import Toolset
+from agent_c.serializers.yaml import YAMLStringSerializer
+from agent_c.tools import agentc_tool
+from agent_c.tools.base_workspace import WorkspacePath, BaseWorkspace
+from agent_c.tools.tool_set import Toolset
+from agent_c.util import MnemonicSlugs
 from agent_c.util.uncish_path import UNCishPath
-from agent_c.toolsets.json_schema import json_schema
-from agent_c_tools.tools.workspace.tool import WorkspaceTools
+from agent_c.tools.json_schema import json_schema
 from agent_c_tools.helpers.validate_kwargs import validate_required_fields
-from agent_c_tools.tools.workspace_planning.prompt import WorkspacePlanSection
-from agent_c_tools.tools.workspace_planning.html_converter import PlanHTMLConverter
+from .html_converter import PlanHTMLConverter
 from agent_c_tools.helpers.path_helper import ensure_file_extension, os_file_system_path
-from agent_c_tools.tools.workspace_planning.models import PlanModel, TaskModel, LessonLearnedModel, PriorityType, TaskListing
+from .models import PlanModel, TaskModel, LessonLearnedModel, PriorityType, TaskListing
+
+if TYPE_CHECKING:
+    from agent_c.agent_runtimes.models.interaction_context import InteractionContext
 
 
 class WorkspacePlanningTools(Toolset):
@@ -20,159 +25,104 @@ class WorkspacePlanningTools(Toolset):
     track progress, and learn from experiences. Your agent can organize work hierarchically, set priorities,
     manage deadlines, and generate comprehensive reports to keep projects on track.
     """
-
-    def __init__(self, **kwargs: Any):
-        super().__init__(name='wsp', **kwargs)
-        self.section = WorkspacePlanSection()
-        self.workspace_tool: Optional[WorkspaceTools] = None
-
-    async def post_init(self):
-        """Post-initialization to set up required tools.
-          This method is called by the toolchest after the main init is finished
-          to allow for async calls in tools that need them.
-        """
-        self.workspace_tool = cast(WorkspaceTools, self.tool_chest.available_tools.get('WorkspaceTools'))
+    name: str = 'wsp'
 
     @staticmethod
     def _format_response(success: bool, **additional_data) -> str:
         """Return consistent YAML response format."""
         response = {"success": success}
         response.update(additional_data)
-        return yaml.dump(response, default_flow_style=False, sort_keys=False, allow_unicode=True)
+        return YAMLStringSerializer.serialize(response)
 
-    async def _get_plans_meta(self, workspace_name: str) -> Dict[str, Any]:
+    @staticmethod
+    async def _get_plans_meta(context: 'InteractionContext', workspace_name: str) -> Dict[str, Any]:
         """Get the plans metadata dictionary for a workspace."""
-        if not self.workspace_tool:
-            raise RuntimeError("WorkspaceTools not available")
+        workspace = context.chat_user.workspaces.get(workspace_name)
 
-        error, workspace, key = self.workspace_tool.validate_and_get_workspace_path(f"//{workspace_name}/_kg")
-
-        if error is not None:
-            raise ValueError(f"Invalid workspace path: {workspace_name}. Error: {error}")
+        if workspace is None:
+            raise ValueError(f"Invalid workspace path: {workspace_name}.")
 
         plans_meta = await workspace.safe_metadata("_plans")
         return plans_meta or {}
 
-    async def _save_plans_meta(self, workspace_name: str, plans_meta: Dict[str, Any]) -> None:
-        """Save the plans metadata dictionary for a workspace."""
-        if not self.workspace_tool:
-            raise RuntimeError("WorkspaceTools not available")
-
-        error, workspace, key = self.workspace_tool.validate_and_get_workspace_path(f"//{workspace_name}/_kg")
-        if error is not None:
-            raise ValueError(f"Invalid workspace path: {workspace_name}. Error: {error}")
-
-        val = await workspace.safe_metadata_write("_plans", plans_meta)
-        await workspace.save_metadata()
-        return val
-
-    async def _get_plan(self, plan_path: str) -> Optional[PlanModel]:
+    async def _get_plan(self, context: 'InteractionContext',  plan_path: str) -> Optional[PlanModel]:
         """Get a plan by its path."""
-        try:
-            path = UNCishPath(plan_path)
-            plan_id = path.path
-        except ValueError:
-            return None
-
-        plans_meta = await self._get_plans_meta(path.source)
-
-        if plan_id not in plans_meta:
-            return None
-
-        try:
-            return PlanModel.model_validate(plans_meta[plan_id])
-        except Exception as e:
-            self.logger.error(f"Error deserializing plan: {e}")
-            return None
-
-    async def _save_plan(self, plan_path: str, plan: PlanModel) -> None:
-        """Save a plan to its path."""
-        path = UNCishPath(plan_path)
+        path = WorkspacePath(plan_path, context)
         plan_id = path.path
+        workspace = path.workspace
 
-        plans_meta = await self._get_plans_meta(path.source)
+        plans: Dict[str, PlanModel] = await self.get_user_plans(context, workspace)
+        return plans.get(plan_id, None)
+
+    async def _save_plan(self, context: 'InteractionContext', plan_path: str, plan: PlanModel) -> None:
+        """Save a plan to its path."""
+        path = WorkspacePath(plan_path, context)
+        plan_id = path.path
+        workspace = path.workspace
 
         # Update the plan's updated_at timestamp
         plan.updated_at = datetime.now()
 
-        # Convert the PlanModel to a dict for storage
-        plans_meta[plan_id] = plan.model_dump()
-        await self._save_plans_meta(path.source, plans_meta)
+        plans: Dict[str, PlanModel] = await self.get_user_plans(context, workspace)
+        if plan_id not in plans:
+            plans[plan_id] = plan
 
-    @json_schema(
-        description="Create a new plan in a workspace",
-        params={
-            "plan_path": {
-                "type": "string",
-                "description": "Path to the plan in the format //workspace/plan_id",
-                "required": True
-            },
-            "title": {
-                "type": "string",
-                "description": "Title of the plan",
-                "required": True
-            },
-            "description": {
-                "type": "string",
-                "description": "Description of the plan"
-            }
-        }
-    )
-    async def create_plan(self, **kwargs) -> str:
-        """Create a new plan in the specified workspace."""
-        plan_path = kwargs.get('plan_path')
-        title = kwargs.get('title')
-        description = kwargs.get('description', "")
-        tool_context = kwargs.get('tool_context')
-        bridge = tool_context.get('bridge')
+        plan_str = YAMLStringSerializer.serialize(plan)
+
+        disk_path  = f".agent_c/plans/{plan_id}.yaml"
+        await workspace.write_internal(disk_path, plan_str)
 
 
-        if not plan_path:
-            return "Error: plan_path is required"
-        if not title:
-            return "Error: title is required"
+    @agentc_tool()
+    async def create_plan(self, context: 'InteractionContext', plan_path_or_id: str, title: str, description: str = "") -> str:
+        """
+        Create a new plan in the specified workspace. Make sure ot provide a meaningful title.
+        Your description should outline the objectives and scope of the plan.
 
-        try:
-            path = UNCishPath(plan_path)
-            plan_id = path.path
-        except ValueError:
-            return f"Error: Invalid plan path format: {plan_path}. Must start with //"
-
-        plans_meta = await self._get_plans_meta(path.source)
-
-        if plan_id in plans_meta:
-            return f"Plan with ID '{plan_id}' already exists"
-
-        new_plan = PlanModel(title=title, description=description)
-        await self._save_plan(plan_path, new_plan)
-
-        message = f"New plan created: {title}\n\nDescription: {description}\n\nPlan ID: `//{path.source}/{plan_id}`\n"
-
-        await bridge.send_system_message(message)
-
-        return f"Plan '{title}' created successfully with ID '{plan_id}'"
-
-    @json_schema(
-        description="List all plans in a workspace",
-        params={
-            "workspace": {
-                "type": "string",
-                "description": "Name of the workspace",
-                "required": True
-            }
-        }
-    )
-    async def list_plans(self, **kwargs) -> str:
-        """List all plans in the specified workspace."""
-        workspace = kwargs.get('workspace')
+        Args:
+            plan_path_or_id: Must be one of: a plan ID (to use the active workspace), or full path in the format //workspace/plan_id
+            title: Title of the plan
+            description: Description of the plan
+        """
+        unc_path: WorkspacePath = WorkspacePath(plan_path_or_id, context)
+        plan_id = unc_path.path
+        workspace = unc_path.workspace
 
         if not workspace:
             return "Error: workspace is required"
 
-        plans_meta = await self._get_plans_meta(workspace)
+        plans: Dict[str, PlanModel]  = await self.get_user_plans(context, workspace)
+        if plan_id in plans:
+            return f"Plan with ID '{plan_id}' already exists"
+
+        try:
+            new_plan = PlanModel(title=title, description=description, id=plan_id)
+            await self._save_plan(context, plan_path_or_id, new_plan)
+            message = f"New plan created: {title} ({plan_id})\n\nDescription: {description}"
+            await context.send_system_message(message)
+            context.chat_session.metadata['wsp_active_plan'] = plan_id
+            context.chat_session.metadata['wsp_active_task'] = None
+            return f"Plan '{title}' created successfully with ID '{plan_id}'"
+        except Exception as e:
+            return f"Error creating plan: {str(e)}"
+
+    @agentc_tool()
+    async def list_plans(self, context: 'InteractionContext', workspace_name: Optional[str] = None ) -> str:
+        """
+        List all plans in a workspace.
+
+        Args:
+            workspace_name: The name of the workspace to list plans from, defaults to the active workspace.
+        """
+        workspace = context.chat_user.workspaces.get(workspace_name)
+
+        if not workspace:
+            return "Error: workspace is required"
+
+        plans: Dict[str, PlanModel]  = await self.get_user_plans(context, workspace)
 
         plans_list = []
-        for plan_id, plan_data in plans_meta.items():
+        for plan_id, plan_data in plans.items():
             plans_list.append({
                 "id": plan_id,
                 "title": plan_data.get("title", ""),
@@ -181,21 +131,51 @@ class WorkspacePlanningTools(Toolset):
                 "updated_at": plan_data.get("updated_at", "")
             })
 
-        return yaml.dump({"plans": plans_list}, default_flow_style=False, sort_keys=False, allow_unicode=True)
 
-    @json_schema(
-        description="Get details of a plan",
-        params={
-            "plan_path": {
-                "type": "string",
-                "description": "Path to the plan in the format //workspace/plan_id",
-                "required": True
-            }
-        }
-    )
-    async def get_plan(self, **kwargs) -> str:
-        """Get details of a plan."""
-        plan_path = kwargs.get('plan_path')
+        return YAMLStringSerializer.serialize(plans_list)
+
+    async def get_user_plans(self, context: 'InteractionContext', workspace: Optional[BaseWorkspace] = None) -> Dict[str, PlanModel]:
+        """Get or cache the user's plans for a workspace."""
+        if workspace is None:
+            workspace = context.chat_session.active_workspace
+
+        plans: Optional[Dict[str, PlanModel]] = context.chat_user.tool_memcache(self.name).get(f"plans_{workspace.name}", None)
+        if plans is not None:
+            return plans
+
+        await context.send_system_message(F"Loading plans for workspace '{workspace.name}' into cache...", "info")
+
+        # get any legacy plans
+        plans = await self._get_plans_meta(context, workspace.name)
+        plan_files = await workspace.glob(".agent_c/plans/*.yaml")
+
+        for plan_file in plan_files:
+            plan_data_str = await workspace.read_internal(plan_file)
+            try:
+                plan_data = YAMLStringSerializer.deserialize(plan_data_str)
+                plan_model = PlanModel.model_validate(plan_data)
+                plans[plan_model.id] = plan_data
+            except Exception as e:
+                self.logger.error(f"Error deserializing plan file '{plan_file}': {e}")
+                continue
+
+        context.chat_user.tool_memcache(self.name)[f"plans_{workspace.name}"] = plans
+
+        return plans
+
+    @agentc_tool()
+    async def get_plan(self, context: 'InteractionContext',  plan_path_or_id: str) -> str:
+        """
+        Get details of a plan in the current workspace by its ID, or by UNC style `//workspace/plan_id` path.
+
+        Args:
+            plan_path_or_id: Must be one of: a plan ID (to use the active workspace), or full path in the format //workspace/plan_id
+        """
+        if plan_path_or_id.startswith('//'):
+            plan_path = plan_path_or_id
+        else:
+            active_workspace = context.chat_session.active_workspace
+            plan_path = f"//{active_workspace.name}/{plan_path_or_id}"
 
         if not plan_path:
             return "Error: plan_path is required"
@@ -205,68 +185,158 @@ class WorkspacePlanningTools(Toolset):
         if not plan:
             return f"Plan not found at path: {plan_path}"
 
-        return yaml.dump({"plan": plan.model_dump()}, default_flow_style=False, sort_keys=False, allow_unicode=True)
+        return YAMLStringSerializer.serialize(plan)
 
-    @json_schema(
-        description="Create a new task in a plan",
-        params={
-            "plan_path": {
-                "type": "string",
-                "description": "Path to the plan in the format //workspace/plan_id",
-                "required": True
-            },
-            "title": {
-                "type": "string",
-                "description": "Title of the task",
-                "required": True
-            },
-            "description": {
-                "type": "string",
-                "description": "Description of the task"
-            },
-            "priority": {
-                "type": "string",
-                "description": "Priority of the task: low, medium, or high",
-                "enum": ["low", "medium", "high"]
-            },
-            "parent_id": {
-                "type": "string",
-                "description": "ID of the parent task if this is a subtask"
-            },
-            "context": {
-                "type": "string",
-                "description": "Additional context for the task"
-            },
-            "sequence": {
-                "type": "integer",
-                "description": "Optional sequence number for controlling display order (lower numbers appear first)"
-            }
-        }
-    )
-    async def create_task(self, **kwargs) -> str:
-        """Create a new task in the specified plan."""
-        plan_path = kwargs.get('plan_path')
-        title = kwargs.get('title')
-        description = kwargs.get('description', "")
-        priority = kwargs.get('priority', "medium")
-        parent_id = kwargs.get('parent_id')
-        context = kwargs.get('context', "")
-        sequence = kwargs.get('sequence')
-        tool_context = kwargs.get('tool_context')
-        bridge = tool_context.get('bridge')
+    @agentc_tool()
+    async def complete_task(self,
+                            context: 'InteractionContext',
+                            plan_path_or_id: str,
+                            task_id: str,
+                            completion_report: str,
+                            completion_signoff_by: Optional[str] = None,
+                            user_signoff_code: Optional[str] = None) -> str:
+        """
+        Mark a task as completed in the specified plan.
 
-        if not plan_path:
-            return "Error: plan_path is required"
+        Args:
+            plan_path_or_id: Must be one of: a plan ID (to use the active workspace), or full path in the format //workspace/plan_id
+            task_id: ID of the task to mark as completed
+            completion_report: Detailed report on task completion explaining what was done and any relevant outcomes
+            completion_signoff_by: Name of the user or supervising agent who signed off on the task completion
+            user_signoff_code: Optional code provided by the user  to verify signoff
+        """
+        ws_path: WorkspacePath = WorkspacePath(plan_path_or_id, context)
+
+        if not ws_path.workspace:
+            return "Error: workspace is required with not active workspace"
+
+        if not ws_path.path:
+            return "Error: plan_id is required"
+
+        workspace = ws_path.workspace
+        plan_id: str = ws_path.path
+
+        plans: Dict[str, PlanModel] = await self.get_user_plans(context, workspace)
+
+        if plan_id not in plans:
+            return f"Plan with ID '{plan_id}' not found in workspace '{workspace}'"
+
+        plan = plans[plan_id]
+
+        if task_id not in plan.tasks:
+            return f"Task with ID '{task_id}' not found in the plan"
+
+        task = plan.tasks[task_id]
+        task.completion_report = completion_report
+
+        await context.render_media_markdown(f"### *{task.id}* Completion report\n\n{completion_report}\n", "WorkspacePlanningTools")
+
+        if task.requires_completion_signoff:
+            if task.requires_completion_signoff == "user_required":
+                if not user_signoff_code:
+                    slug = MnemonicSlugs.generate_id_slug(2, task_id)
+                    await context.send_system_message(f"Task *{task.id}* requires user signoff before it can be completed. Please provide the signoff code {slug}.", "warning")
+                    return "Your completion report has been saved but this task is not complete until the user signs off. You MUST halt, report and get approval before proceeding."
+                else:
+                    slug = MnemonicSlugs.generate_id_slug(2, task_id)
+                    if user_signoff_code != slug:
+                        await context.send_system_message(f"Invalid signoff code provided for task *{task.id}*. Expected code: {slug}.", "error")
+                        return "Your completion report has been saved but this task is not complete until the user signs off. You MUST halt, report and get approval before proceeding."
+                    else:
+                        task.completion_signoff_by = "user"
+            else:
+                if context.chat_session.is_clone_session:
+                    return f"Your completion report has been saved but this task is not complete until signed off by a prime agent. Task *{task.id}* requires signoff by a supervising/prime agent."
+
+                if not completion_signoff_by:
+                    return f"Your completion report has been saved but this task is not complete until signed off. Task *{task.id}* requires signoff by a supervising agent or user before it can be completed. Please provide the name of the agent or user who is signing off."
+                else:
+                    task.completion_signoff_by = completion_signoff_by
+
+        task.completed = True
+        task.completed_at = datetime.now()
+        await self._save_plan(context, plan_path_or_id, plan)
+        message = f"Task *{task.id}* marked as completed.\n"
+        await context.send_system_message(message, "success")
+
+        next_task = plan.get_next_incomplete_task()
+        if next_task:
+            message = f"Active task set to next incomplete task is *{next_task.id}*: {next_task.title}"
+            await context.send_system_message(message, "info")
+            context.chat_session.metadata['wsp_active_task'] = next_task.id
+        else:
+            message = f"All tasks in plan *{plan.id}* are now complete!"
+            await context.send_system_message(message, "success")
+            context.chat_session.metadata['wsp_active_task'] = None
+
+        return message
+
+    @agentc_tool()
+    async def get_completion_report(self,
+                                    context: 'InteractionContext',
+                                    plan_path_or_id: str,
+                                    task_id: str ) -> str:
+        """
+        Get a consolidated completion report for all completed tasks in a plan.
+        Args:
+            plan_path_or_id: Must be one of: a plan ID (to use the active workspace), or full path in the format //workspace/plan_id
+        """
+        ws_path: WorkspacePath = WorkspacePath(plan_path_or_id, context)
+        if not ws_path.workspace:
+            return "Error: workspace is required with not active workspace"
+        if not ws_path.path:
+            return "Error: plan_id is required"
+
+        workspace = ws_path.workspace
+        plan_id: str = ws_path.path
+        plans: Dict[str, PlanModel] = await self.get_user_plans(context, workspace)
+        if plan_id not in plans:
+            return f"Plan with ID '{plan_id}' not found in workspace '{workspace}'"
+        plan = plans[plan_id]
+
+        if task_id not in plan.tasks:
+            return f"Task with ID '{task_id}' not found in the plan"
+
+        task = plan.tasks[task_id]
+        return task.completion_report or f"No completion report available for task '{task_id}'."
+
+
+    @agentc_tool()
+    async def create_task(self,
+                          context: 'InteractionContext',
+                          plan_path_or_id: str,
+                          title: str,
+                          description: str = "",
+                          priority: PriorityType = "medium",
+                          parent_id: Optional[str] = None,
+                          task_context: str = "",
+                          before_task: Optional[str] = None) -> str:
+
+        """
+        Create a new task in the specified plan.
+        Args:
+            plan_path_or_id: Must be one of: a plan ID (to use the active workspace), or full path in the format //workspace/plan_id
+            title: Title of the task
+            description: Description of the task
+            priority: Priority of the task: low, medium, or high
+            parent_id: ID of the parent task if this is a subtask
+            task_context: Additional context for the task
+            before_task: ID of the task to insert this task before
+        """
+
+        if not plan_path_or_id:
+            return "Error: plan_path_or_id is required"
+
         if not title:
             return "Error: title is required"
 
-        plan = await self._get_plan(plan_path)
+        plan_model = await self._get_plan(context, plan_path_or_id)
 
-        if not plan:
-            return f"Plan not found at path: {plan_path}"
+        if not plan_model:
+            return f"Plan not found at path: {plan_path_or_id}"
 
         # Validate parent task if provided
-        if parent_id and parent_id not in plan.tasks:
+        if parent_id and parent_id not in plan_model.tasks:
             return f"Parent task with ID '{parent_id}' not found"
 
         # Create the new task
@@ -275,152 +345,145 @@ class WorkspacePlanningTools(Toolset):
             description=description,
             priority=priority,
             parent_id=parent_id,
-            context=context,
-            sequence=sequence
+            context=task_context
         )
 
         # Add to parent's child tasks if applicable
         if parent_id:
-            parent_task = plan.tasks[parent_id]
-            parent_task.child_tasks.append(new_task.id)
+            parent_task = plan_model.tasks[parent_id]
+
+            if before_task and before_task in parent_task.child_tasks:
+                index = parent_task.child_tasks.index(before_task)
+                parent_task.child_tasks.insert(index, new_task.id)
+            else:
+                parent_task.child_tasks.append(new_task.id)
+        else:
+            # It's a root task
+            if before_task:
+                # Find the task to insert before among root tasks
+                root_tasks = [t.id for t in plan_model.tasks.values() if t.parent_id is None]
+                if before_task in root_tasks:
+                    index = root_tasks.index(before_task)
+                    # Insert at the correct position
+                    all_root_tasks = [t.id for t in plan_model.tasks.values() if t.parent_id is None]
+                    all_root_tasks.insert(index, new_task.id)
+                    # Rebuild the root tasks in plan_model
+                    for i, task_id in enumerate(all_root_tasks):
+                        task = plan_model.tasks[task_id]
+                        task.sequence = i  # Update sequence to reflect new order
+                else:
+                    return f"Task to insert before with ID '{before_task}' not found among root tasks"
+            # No parent and no before_task means it's just a new root task
 
         # Add to plan's tasks
-        plan.tasks[new_task.id] = new_task
-        await self._save_plan(plan_path, plan)
+        plan_model.tasks[new_task.id] = new_task
+        await self._save_plan(context, plan_path_or_id, plan_model)
 
         message = f"Task *{new_task.id}* created\n\n## {title}\n\n{description}\n\nContext: `{context}`\n"
 
-        await bridge.send_system_message(message)
+        await context.send_system_message(message)
 
         return f"Task '{title}' created successfully with ID '{new_task.id}'"
 
-    @json_schema(
-        description="Set the active plan for the agent in the specified workspace",
-        params={
-            "workspace": {
-                "type": "string",
-                "description": "Name of the workspace",
-                "required": True
-            },
-            "plan_id": {
-                "type": "string",
-                "description": "ID of the plan to set as active",
-                "required": True
-            }
-        }
-    )
-    async def set_active_plan(self, **kwargs) -> str:
-        """Set the active plan for the agent in the specified workspace."""
-        workspace = kwargs.get('workspace')
-        plan_id = kwargs.get('plan_id')
-        bridge = kwargs.get('tool_context')['bridge']
+    @agentc_tool()
+    async def set_active_plan(self, context: 'InteractionContext', plan_path_or_id: str) -> str:
+        """
+        Set the active plan for the current chat session.
+        
+        Args:
+            plan_path_or_id: Must be one of: a plan ID (to use the active workspace), or full path in the format //workspace/plan_id
+        """
+        ws_path: WorkspacePath = WorkspacePath(plan_path_or_id, context)
 
-        if not workspace:
-            return "Error: workspace is required"
-        if not plan_id:
+        if not ws_path.workspace:
+            return "Error: workspace is required with not active workspace"
+
+        if not ws_path.path:
             return "Error: plan_id is required"
 
-        plans_meta = await self._get_plans_meta(workspace)
+        workspace = ws_path.workspace
+        plan_id: str = ws_path.path
 
-        if plan_id not in plans_meta:
+        plans: Dict[str, PlanModel] = await self.get_user_plans(context, workspace)
+
+        if plan_id not in plans:
             return f"Plan with ID '{plan_id}' not found in workspace '{workspace}'"
 
-        # Save the current_plan metadata
-        if not self.workspace_tool:
-            raise RuntimeError("WorkspaceTools not available")
+        plan = plans[plan_id]
 
-        error, ws, key = self.workspace_tool.validate_and_get_workspace_path(f"//{workspace}/_kg")
-        if error is not None:
-            return f"Error: Invalid workspace path: {workspace}. Error: {error}"
+        existing = context.chat_session.metadata.get('wsp_active_plan')
 
-        await ws.safe_metadata_write("current_plan", plan_id)
-        await ws.save_metadata()
+        if existing == plan_id:
+            return f"Plan '{plan_id}' is already the active plan for the session"
 
-        await bridge.send_system_message(f"Active plan set to *{plan_id}* in workspace *{workspace}*", "info")
+        context.chat_session.metadata['wsp_active_plan'] = plan_id
+        plan.build_outline()
+        active_task = plan.get_next_incomplete_task()
+        if active_task:
+            context.chat_session.metadata['wsp_active_task'] = active_task.id
+        else:
+            context.chat_session.metadata['wsp_active_task'] = None
+
+        await context.send_system_message(f"Active plan set to *{plan_id}* in workspace *{workspace}*", "info")
 
         return f"Active plan set to '{plan_id}' in workspace '{workspace}'"
 
 
-    @json_schema(
-        description="Update an existing task",
-        params={
-            "plan_path": {
-                "type": "string",
-                "description": "Path to the plan in the format //workspace/plan_id",
-                "required": True
-            },
-            "task_id": {
-                "type": "string",
-                "description": "ID of the task to update",
-                "required": True
-            },
-            "title": {
-                "type": "string",
-                "description": "New title for the task"
-            },
-            "description": {
-                "type": "string",
-                "description": "New description for the task"
-            },
-            "priority": {
-                "type": "string",
-                "description": "New priority for the task: low, medium, or high",
-                "enum": ["low", "medium", "high"]
-            },
-            "completed": {
-                "type": "boolean",
-                "description": "Mark the task as completed"
-            },
-            "completion_report": {
-                "type": "string",
-                "description": "Optional report on task completion"
-            },
-            "requires_completion_signoff": {
-                "type": "string",
-                "description": "Whether the task requires signoff upon completion. Can be one of: true, false or human_required",
-            },
-            "completion_signoff_by": {
-                "type": "string",
-                "description": "Name of the user or supervising agent who signed off on the task completion",
-            },
-            "context": {
-                "type": "string",
-                "description": "New context for the task"
-            },
-            "sequence": {
-                "type": "integer",
-                "description": "New sequence number for controlling display order"
-            }
-        }
-    )
-    async def update_task(self, **kwargs) -> str:
-        """Update an existing task in the specified plan."""
-        plan_path = kwargs.get('plan_path')
-        task_id = kwargs.get('task_id')
-        title = kwargs.get('title')
-        description = kwargs.get('description')
-        priority = kwargs.get('priority')
-        completed = kwargs.get('completed')
-        context = kwargs.get('context')
-        sequence = kwargs.get('sequence')
-        completion_report = kwargs.get('completion_report')
-        completion_signoff_by = kwargs.get('completion_signoff_by')
-        requires_completion_signoff = kwargs.get('requires_completion_signoff', "true")
-        tool_context = kwargs.get('tool_context')
-        bridge = tool_context.get('bridge')
+    @agentc_tool()
+    async def update_task(self,
+                          context: 'InteractionContext',
+                          plan_path_or_id: str,
+                          task_id: str,
+                          title: Optional[str] = None,
+                          description: Optional[str] = None,
+                          priority: Optional[PriorityType] = None,
+                          task_context: Optional[str] = None,
+                          sequence: Optional[int] = None,
+                          completion_report: Optional[str] = None,
+                          completion_signoff_by: Optional[str] = None,
+                          requires_completion_signoff: Optional[str] = None) -> str:
 
+        """
+        Update an existing task in the specified plan.
+
+        Args:
+            plan_path_or_id: Must be one of: a plan ID (to use the active workspace), or full path in the format //workspace/plan_id
+            task_id: ID of the task to update
+            title: New title for the task
+            description: New description for the task
+            priority: New priority for the task: low, medium, or high
+            completed: Mark the task as completed
+            task_context: New context for the task
+            sequence: New sequence number for controlling display order
+            completion_report: Optional report on task completion
+            completion_signoff_by: Name of the user or supervising agent who signed off on the task completion
+            requires_completion_signoff: Whether the task requires signoff upon completion. Can be one of: true, false or human_required
+        """
         change_list = []
 
 
-        if not plan_path:
+        if not plan_path_or_id:
             return "Error: plan_path is required"
         if not task_id:
             return "Error: task_id is required"
 
-        plan = await self._get_plan(plan_path)
+        ws_path: WorkspacePath = WorkspacePath(plan_path_or_id, context)
 
-        if not plan:
-            return f"Plan not found at path: {plan_path}"
+        if not ws_path.workspace:
+            return "Error: workspace is required with not active workspace"
+
+        if not ws_path.path:
+            return "Error: plan_id is required"
+
+        workspace = ws_path.workspace
+        plan_id: str = ws_path.path
+
+        plans: Dict[str, PlanModel] = await self.get_user_plans(context, workspace)
+
+        if plan_id not in plans:
+            return f"Plan with ID '{plan_id}' not found in workspace '{workspace}'"
+
+        plan = plans[plan_id]
 
         if task_id not in plan.tasks:
             return f"Task with ID '{task_id}' not found in the plan"
@@ -441,8 +504,8 @@ class WorkspacePlanningTools(Toolset):
             task.completed = completed
             change_list.append(f"- Marked as {'completed' if completed else 'not completed'}")
         if context is not None:
-            task.context = context
-            change_list.append(f"- Context updated to: {context}")
+            task.context = task_context
+            change_list.append(f"- Context updated to: {task_context}")
         if sequence is not None:
             task.sequence = sequence
             change_list.append(f"- Sequence updated to: {sequence}")
@@ -458,373 +521,286 @@ class WorkspacePlanningTools(Toolset):
 
         # Update the task's updated_at timestamp
         task.updated_at = datetime.now()
-        await self._save_plan(plan_path, plan)
+        await self._save_plan(context, plan_path_or_id, plan)
 
         message = f"Task *{task.id}* updated:\n" + "\n".join(change_list) + f"\n\n"
-        await bridge.send_system_message(message)
+        await context.send_system_message(message)
 
         if task.completed and task.completion_report:
             message = f"### *{task.id}* Completion report\n\n{task.completion_report}\n"
-            await bridge.raise_render_media_markdown(message, "WorkspacePlanningTools")
+            await context.render_media_markdown(message, "WorkspacePlanningTools")
 
         return f"Task '{task_id}' updated successfully"
 
-    @json_schema(
-        description="Get details of a task",
-        params={
-            "plan_path": {
-                "type": "string",
-                "description": "Path to the plan in the format //workspace/plan_id",
-                "required": True
-            },
-            "task_id": {
-                "type": "string",
-                "description": "ID of the task to get",
-                "required": True
-            }
-        }
-    )
-    async def get_task(self, **kwargs) -> str:
-        """Get details of a task."""
-        plan_path = kwargs.get('plan_path')
-        task_id = kwargs.get('task_id')
+    @agentc_tool()
+    async def get_task(self, context: 'InteractionContext', plan_path_or_id: str, task_id: str) -> str:
+        """Get details of a task
 
-        if not plan_path:
-            return "Error: plan_path is required"
-        if not task_id:
-            return "Error: task_id is required"
+        Args:
+            plan_path_or_id: Must be one of: a plan ID (to use the active workspace), or full path in the format //workspace/plan_id
+            task_id: ID of the task to retrieve
+        ."""
+        ws_path: WorkspacePath = WorkspacePath(plan_path_or_id, context)
 
-        plan = await self._get_plan(plan_path)
+        if not ws_path.workspace:
+            return "Error: workspace is required with not active workspace"
 
-        if not plan:
-            return f"Plan not found at path: {plan_path}"
+        if not ws_path.path:
+            return "Error: plan_id is required"
+
+        workspace = ws_path.workspace
+        plan_id: str = ws_path.path
+
+        plans: Dict[str, PlanModel] = await self.get_user_plans(context, workspace)
+
+        if plan_id not in plans:
+            return f"Plan with ID '{plan_id}' not found in workspace '{workspace}'"
+
+        plan = plans[plan_id]
 
         if task_id not in plan.tasks:
             return f"Task with ID '{task_id}' not found in the plan"
 
         task = plan.tasks[task_id]
 
-        return yaml.dump({"task": task.model_dump()}, default_flow_style=False, sort_keys=False, allow_unicode=True)
+        return YAMLStringSerializer.serialize(task)
 
-    def _build_task_listing(self, plan: PlanModel, parent_id: Optional[str] = None) -> List[TaskListing]:
-        """Build hierarchical task listing structure with proper sequence ordering.
-        
-        Args:
-            plan: The plan containing tasks
-            parent_id: Parent task ID to build subtree for, or None for root tasks
-            
-        Returns:
-            List of TaskListing objects, sorted by sequence if present
+
+
+    @agentc_tool()
+    async def list_tasks(self,
+                         context: 'InteractionContext',
+                         plan_path_or_id: str,
+                         parent_id: Optional[str] = None ) -> str:
         """
-        # Find all tasks with the specified parent_id
-        tasks = [
-            task for task in plan.tasks.values()
-            if task.parent_id == parent_id
-        ]
-        
-        # Sort by sequence (None values go to the end)
-        tasks.sort(key=lambda t: (t.sequence is None, t.sequence if t.sequence is not None else 0))
-        
-        # Build TaskListing objects with recursive child tasks
-        result = []
-        for task in tasks:
-            listing = TaskListing(
-                task_id=task.id,
-                title=task.title,
-                completed=task.completed,
-                child_tasks=self._build_task_listing(plan, task.id)
-            )
-            result.append(listing)
-        
-        return result
-
-    @json_schema(
-        description="List tasks in a plan",
-        params={
-            "plan_path": {
-                "type": "string",
-                "description": "Path to the plan in the format //workspace/plan_id",
-                "required": True
-            },
-            "parent_id": {
-                "type": "string",
-                "description": "ID of the parent task to list subtasks for. If not provided, lists root tasks."
-            }
-        }
-    )
-    async def list_tasks(self, **kwargs) -> str:
-        """List tasks in a plan in a hierarchical structure, optionally filtered by parent task.
-        
-        Returns a lightweight task outline showing only task_id, title, completed status,
-        and nested child tasks. This avoids token bloat from large description and context fields.
+        List tasks in a plan in a hierarchical structure, optionally filtered by parent task.
+        Returns a lightweight task outline showing only task_id, title, completed status, and nested child tasks.
         """
-        plan_path = kwargs.get('plan_path')
-        parent_id = kwargs.get('parent_id')
+        ws_path: WorkspacePath = WorkspacePath(plan_path_or_id, context)
 
-        if not plan_path:
-            return "Error: plan_path is required"
+        if not ws_path.workspace:
+            return "Error: workspace is required with not active workspace"
 
-        plan = await self._get_plan(plan_path)
+        if not ws_path.path:
+            return "Error: plan_id is required"
 
-        if not plan:
-            return f"Plan not found at path: {plan_path}"
+        workspace = ws_path.workspace
+        plan_id: str = ws_path.path
 
-        # Build hierarchical task listing
-        tasks_list = self._build_task_listing(plan, parent_id)
-        
+        plans: Dict[str, PlanModel] = await self.get_user_plans(context, workspace)
+
+        if plan_id not in plans:
+            return f"Plan with ID '{plan_id}' not found in workspace '{workspace}'"
+
+        plan = plans[plan_id]
+        plan.build_outline()
+        if parent_id is not None and parent_id not in plan.tasks:
+            return f"Parent task with ID '{parent_id}' not found in the plan"
+
+        if parent_id is None:
+            tasks_list = plan.task_listing
+        else:
+            tasks_list = plan.tasks[parent_id].listing
+
         # Convert to dicts for YAML serialization
-        tasks_dict = [task.model_dump() for task in tasks_list]
+        tasks_dict = [task.model_dump(mode='json') for task in tasks_list]
 
-        return yaml.dump({"tasks": tasks_dict}, default_flow_style=False, sort_keys=False, allow_unicode=True)
+        return YAMLStringSerializer.serialize(tasks_dict)
 
-    @json_schema(
-        description="Add a lesson learned to a plan",
-        params={
-            "plan_path": {
-                "type": "string",
-                "description": "Path to the plan in the format //workspace/plan_id",
-                "required": True
-            },
-            "lesson": {
-                "type": "string",
-                "description": "Lesson learned text",
-                "required": True
-            },
-            "learned_task_id": {
-                "type": "string",
-                "description": "ID of the task associated with this lesson",
-                "required": True
-            }
-        }
-    )
-    async def add_lesson_learned(self, **kwargs) -> str:
-        """Add a lesson learned to a plan."""
-        plan_path = kwargs.get('plan_path')
-        lesson = kwargs.get('lesson')
-        learned_task_id = kwargs.get('learned_task_id')
-        bridge = kwargs.get('tool_context').get('bridge')
+    @agentc_tool()
+    async def add_lesson_learned(self,
+                                 context: 'InteractionContext',
+                                 plan_path_or_id: str,
+                                 learned_task_id: str,
+                                 lesson: str) -> str:
+        """Add a lesson learned to a plan.
 
-        if not plan_path:
-            return "Error: plan_path is required"
-        if not lesson:
-            return "Error: lesson is required"
-        if not learned_task_id:
-            return "Error: learned_task_id is required"
+        Args:
+            plan_path_or_id: Must be one of: a plan ID (to use the active workspace), or full path in the format //workspace/plan_id
+            learned_task_id: ID of the task the lesson is associated with
+            lesson: The lesson learned text
+        """
+        ws_path: WorkspacePath = WorkspacePath(plan_path_or_id, context)
 
-        plan = await self._get_plan(plan_path)
+        if not ws_path.workspace:
+            return "Error: workspace is required with not active workspace"
 
-        if not plan:
-            return f"Plan not found at path: {plan_path}"
+        if not ws_path.path:
+            return "Error: plan_id is required"
+
+        workspace = ws_path.workspace
+        plan_id: str = ws_path.path
+
+        plans: Dict[str, PlanModel] = await self.get_user_plans(context, workspace)
+
+        if plan_id not in plans:
+            return f"Plan with ID '{plan_id}' not found in workspace '{workspace}'"
+
+        plan = plans[plan_id]
 
         if learned_task_id not in plan.tasks:
             return f"Task with ID '{learned_task_id}' not found in the plan"
 
+        task = plan.tasks[learned_task_id]
+
         new_lesson = LessonLearnedModel(lesson=lesson, learned_task_id=learned_task_id)
-
+        task.lessons_learned.append(new_lesson.id)
         plan.lessons_learned.append(new_lesson)
-        await self._save_plan(plan_path, plan)
+        await self._save_plan(context, plan_path_or_id, plan)
         message = f"New lesson learned added for task *{learned_task_id}*:\n\n{lesson}\n"
-        await bridge.send_system_message(message)
-        return yaml.dump({"lesson": new_lesson.model_dump()}, default_flow_style=False, sort_keys=False,
-                         allow_unicode=True)
+        await context.send_system_message(message)
 
-    @json_schema(
-        description="List lessons learned in a plan",
-        params={
-            "plan_path": {
-                "type": "string",
-                "description": "Path to the plan in the format //workspace/plan_id",
-                "required": True
-            },
-            "task_id": {
-                "type": "string",
-                "description": "ID of the task to filter lessons by. If not provided, lists all lessons."
-            }
-        }
-    )
-    async def list_lessons_learned(self, **kwargs) -> str:
-        """List lessons learned in a plan, optionally filtered by task."""
-        plan_path = kwargs.get('plan_path')
-        task_id = kwargs.get('task_id')
+        return f"New lesson learned added for task {learned_task_id}"
 
-        if not plan_path:
-            return "Error: plan_path is required"
+    @agentc_tool()
+    async def list_lessons_learned(self,
+                                   context: 'InteractionContext',
+                                   plan_path_or_id: str,
+                                   task_id: Optional[str] = None ) -> str:
+        """List lessons learned in a plan, optionally filtered by task.
 
-        plan = await self._get_plan(plan_path)
+        Args:
+            plan_path_or_id: Must be one of: a plan ID (to use the active workspace), or full path in the format //workspace/plan_id
+            task_id: ID of the task to filter lessons by
 
-        if not plan:
-            return f"Plan not found at path: {plan_path}"
+        Returns:
+            YAML string of lessons learned
+        """
+        ws_path: WorkspacePath = WorkspacePath(plan_path_or_id, context)
+
+        if not ws_path.workspace:
+            return "Error: workspace is required with not active workspace"
+
+        if not ws_path.path:
+            return "Error: plan_id is required"
+
+        workspace = ws_path.workspace
+        plan_id: str = ws_path.path
+
+        plans: Dict[str, PlanModel] = await self.get_user_plans(context, workspace)
+
+        if plan_id not in plans:
+            return f"Plan with ID '{plan_id}' not found in workspace '{workspace}'"
+
+        plan = plans[plan_id]
 
         lessons_list = []
 
         for lesson in plan.lessons_learned:
             # If task_id is provided, filter by task_id
             if task_id is None or lesson.learned_task_id == task_id:
-                lessons_list.append(lesson.model_dump())
+                lessons_list.append(lesson.model_dump(mode='json'))
 
-        return yaml.dump({"lessons": lessons_list}, default_flow_style=False, sort_keys=False, allow_unicode=True)
+        return YAMLStringSerializer.serialize(lessons_list)
 
-    @json_schema(
-        description="Delete a task and its subtasks",
-        params={
-            "plan_path": {
-                "type": "string",
-                "description": "Path to the plan in the format //workspace/plan_id",
-                "required": True
-            },
-            "task_id": {
-                "type": "string",
-                "description": "ID of the task to delete",
-                "required": True
-            }
-        }
-    )
-    async def delete_task(self, **kwargs) -> str:
-        """Delete a task and all its subtasks from a plan."""
-        plan_path = kwargs.get('plan_path')
-        task_id = kwargs.get('task_id')
-        bridge = kwargs.get('tool_context').get('bridge')
+    @agentc_tool()
+    async def delete_task(self,
+                           context: 'InteractionContext',
+                           plan_path_or_id: str,
+                           task_id: str ) -> str:
+        """Delete a task and all its subtasks from a plan.
 
-        if not plan_path:
-            return "Error: plan_path is required"
-        if not task_id:
-            return "Error: task_id is required"
+        Args:
+            plan_path_or_id: Must be one of: a plan ID (to use the active workspace), or full path in the format //workspace/plan_id
+            task_id: ID of the task to delete
 
-        plan = await self._get_plan(plan_path)
+        Returns:
+            Confirmation message
+        """
+        ws_path: WorkspacePath = WorkspacePath(plan_path_or_id, context)
 
-        if not plan:
-            return f"Plan not found at path: {plan_path}"
+        if not ws_path.workspace:
+            return "Error: workspace is required with not active workspace"
 
-        if task_id not in plan.tasks:
-            return f"Task with ID '{task_id}' not found in the plan"
+        if not ws_path.path:
+            return "Error: plan_id is required"
 
-        # Get the parent_id BEFORE deleting the task - otherwise when the task is removed, I can't see its parent.
-        task_to_delete = plan.tasks.get(task_id)
-        parent_id = task_to_delete.parent_id if task_to_delete else None
+        workspace = ws_path.workspace
+        plan_id: str = ws_path.path
 
-        # Delete the task and its subtasks
-        deleted_tasks = self._delete_task_recursive(plan, task_id)
+        plans: Dict[str, PlanModel] = await self.get_user_plans(context, workspace)
 
-        # If the task had a parent, remove it from the parent's child_tasks
-        if parent_id and parent_id in plan.tasks:
-            parent_task = plan.tasks[parent_id]
-            if task_id in parent_task.child_tasks:
-                parent_task.child_tasks.remove(task_id)
+        if plan_id not in plans:
+            return f"Plan with ID '{plan_id}' not found in workspace '{workspace}'"
 
-        await self._save_plan(plan_path, plan)
+        plan = plans[plan_id]
+        plan.delete_recursively(task_id)
 
-        if len(deleted_tasks) == 1:
-            message = f"Task *{task_id}* removed from {plan_path}.\n"
-        else:
-            message = f"Task *{task_id}* and its {len(deleted_tasks)-1} subtask(s) removed from {plan_path}.\n"
+        await self._save_plan(context, plan_path_or_id, plan)
 
-        await bridge.send_system_message(message, "warning")
+        message = f"Task *{task_id}* removed from {plan_path_or_id}.\n"
 
-        return f"{len(deleted_tasks)} task(s) deleted successfully"
+        await context.send_system_message(message, "warning")
 
-    def _delete_task_recursive(self, plan: PlanModel, task_id: str) -> List[str]:
-        """Recursively delete a task and all its subtasks."""
-        deleted_tasks = [task_id]
+        return f"task(s) deleted successfully"
 
-        # Get the task
-        task = plan.tasks.get(task_id)
-        if not task:
-            return deleted_tasks
 
-        # Recursively delete all child tasks
-        for child_id in list(task.child_tasks):  # Make a copy to avoid modifying while iterating
-            deleted_tasks.extend(self._delete_task_recursive(plan, child_id))
+    @agentc_tool()
+    async def export_plan_report(self,
+                                 context: 'InteractionContext',
+                                 plan_path_or_id: str,
+                                 output_path: Optional[str] = None,
+                                 ouput_format: str = "md" ) -> str:
+        """Export a plan to a markdown or html report file in the .scratch folder or specified location
 
-        # Remove the task from the plan
-        del plan.tasks[task_id]
+        Args:
+            plan_path_or_id: Must be one of: a plan ID (to use the active workspace), or full path in the format //workspace/plan_id
+            output_path: Optional output path. If not provided, saves to //workspace/.scratch/plan_id_report.md
+            ouput_format: Format of the report: 'md' or 'html'. Defaults to 'md'.
 
-        return deleted_tasks
+        """
+        ws_path: WorkspacePath = WorkspacePath(plan_path_or_id, context)
 
-    @json_schema(
-        description="Export a plan to a markdown or html report file in the .scratch folder or specified location",
-        params={
-            "plan_path": {
-                "type": "string",
-                "description": "Path to the plan in the format //workspace/plan_id",
-                "required": True
-            },
-            "output_path": {
-                "type": "string",
-                "description": "Optional output path. If not provided, saves to //workspace/.scratch/plan_id_report.md",
-                "required": False
-            },
-            "format": {
-                "type": "string",
-                "description": "Format of the report: 'md' or 'html'. Defaults to 'md'.",
-                "enum": ["md", "html"],
-                "default": "md"
-            }
-        }
-    )
-    async def export_plan_report(self, **kwargs) -> str:
-        """Export a plan to a markdown report file."""
+        if not ws_path.workspace:
+            return "Error: workspace is required with not active workspace"
 
-        # validate required fields
-        success, message = validate_required_fields(kwargs=kwargs, required_fields=['plan_path'])
-        if not success:
-            return f"Error: {message}"
+        if not ws_path.path:
+            return "Error: plan_id is required"
 
-        # extract parameters
-        plan_path = kwargs.get('plan_path')
-        output_path = kwargs.get('output_path')
-        report_format = kwargs.get('format', 'md').lower()
+        workspace = ws_path.workspace
+        plan_id: str = ws_path.path
+
+        plans: Dict[str, PlanModel] = await self.get_user_plans(context, workspace)
+
+        if plan_id not in plans:
+            return f"Plan with ID '{plan_id}' not found in workspace '{workspace}'"
+
+        plan = plans[plan_id]
 
         try:
-            # Parse the plan path to get workspace name and plan ID
-            # then load the plan
-            try:
-                path = UNCishPath(plan_path)
-                plan_id = path.path
-            except ValueError:
-                return f"Error: Invalid plan path format: {plan_path}. Must start with //"
-
-            plan = await self._get_plan(plan_path)
-
-            if not plan:
-                return f"Plan not found at path: {plan_path}"
 
             if not output_path:
-                output_path = f"//{path.source}/.scratch/{plan_id}_report.{report_format}"
-                output_path = ensure_file_extension(output_path, report_format)
+                output_path = f"//{ws_path.source}/.scratch/{plan_id}_report.{ouput_format}"
+                output_path = ensure_file_extension(output_path, ouput_format)
 
-            if report_format == 'md':
+            if ouput_format == 'md':
                 # Generate the markdown report
-                report_content = self._generate_plan_markdown(plan, path.source, plan_id)
-            elif report_format == 'html':
+                report_content = self._generate_plan_markdown(plan, ws_path.source, plan_id)
+            elif ouput_format == 'html':
                 yaml_data = {
                     '_plans': {
-                        plan_id: plan.model_dump()
+                        plan_id: plan.model_dump(mode='json')
                     },
                     'current_plan': plan_id
                 }
-                yaml_content = yaml.dump(yaml_data, default_flow_style=False, sort_keys=False, allow_unicode=True)
+                yaml_content = YAMLStringSerializer.serialize(yaml_data)
                 converter = PlanHTMLConverter()
                 report_content = converter.convert_plan_to_html(yaml_content, plan_id)
             else:
-                return f"Error: Unsupported format '{report_format}'. Use 'md' or 'html'."
+                return f"Error: Unsupported format '{ouput_format}'. Use 'md' or 'html'."
+
+            wso_path = WorkspacePath(output_path, context)
+            oworkspace = wso_path.workspace
 
             # write to file
-            result = await self.workspace_tool.write(
-                path=output_path,
-                data=report_content
-            )
+            result = await oworkspace.write( path=ws_path.path, data=report_content )
+
             # Check if write was successful
             if result.startswith('{"error":'):
                 return f"Error writing report: {result}"
 
-            file_system_path = os_file_system_path(self.workspace_tool, output_path)
-            await self._raise_render_media(
-                sent_by_class=self.__class__.__name__,
-                sent_by_function='export_plan_report',
-                content_type="text/html",
-                content=f"<p>Interactive HTML plan report created: <a href='file://{file_system_path}' target='_blank'>{output_path}</a></p>",
-                tool_context=kwargs.get('tool_context', {})
-            )
+            file_system_path = ws_path.os_path()
+            await context.render_media_markdown(f"Interactive HTML plan report created: [{output_path}](file://{file_system_path})\n")
 
             return f"Plan report exported successfully to: {output_path}"
 
@@ -834,11 +810,7 @@ class WorkspacePlanningTools(Toolset):
 
     def _generate_plan_markdown(self, plan: PlanModel, workspace_name: str, plan_id: str) -> str:
         """Generate markdown content for a plan report."""
-        lines = []
-
-        # Header
-        lines.append(f"# {plan.title}")
-        lines.append("")
+        lines = [f"# {plan.title}", ""]
 
         # Overview
         if plan.description:
@@ -951,6 +923,3 @@ class WorkspacePlanningTools(Toolset):
                 self._add_task_to_markdown(lines, child_task, all_tasks, indent_level + 1)
 
         lines.append("")
-
-
-Toolset.register(WorkspacePlanningTools, required_tools=['WorkspaceTools'])

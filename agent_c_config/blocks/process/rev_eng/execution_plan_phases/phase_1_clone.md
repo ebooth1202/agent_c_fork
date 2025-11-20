@@ -1,0 +1,9 @@
+- Review all files in `//{{active_workspace}}/{{reference_folder}}`
+- Extract and document:
+  - Client coding standards and conventions
+  - Business terminology and definitions
+  - Architectural patterns and preferences
+  - Requirements documentation standards
+  - Any specific modernization guidelines for {{target_lang}} projects
+- Store findings in `//{{output_workspace}}/client_standards/` as Markdown documents
+- Provide summary of key standards that will impact requirements extraction for the {{project_name}} modernization

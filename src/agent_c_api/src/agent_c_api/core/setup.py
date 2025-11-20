@@ -3,10 +3,10 @@ import random
 import re
 
 from agent_c.util.logging_utils import LoggingManager
-logging_manager = LoggingManager("agent_c_api")
-logger = logging_manager.get_logger()
 
-from typing import Dict, Any
+
+logger = LoggingManager("agent_c_api").get_logger()
+
 from fastapi import FastAPI, APIRouter
 from contextlib import asynccontextmanager
 
@@ -47,11 +47,11 @@ def create_application(router: APIRouter, **kwargs) -> FastAPI:
     @asynccontextmanager
     async def lifespan(lifespan_app: FastAPI):
         logger.info(f"🔧 Initializing loaders:")
-        from agent_c.config.agent_config_loader import AgentConfigLoader
+        from agent_c.agent_runtimes.agent_config_loader import AgentConfigLoader
         lifespan_app.state.agent_config_loader = AgentConfigLoader()
         logger.info("✅  Agent config loader initialized successfully")
 
-        from agent_c.config import ModelConfigurationLoader
+        from agent_c.agent_runtimes.model_config_loader import ModelConfigurationLoader
         lifespan_app.state.model_config_loader = ModelConfigurationLoader()
         lifespan_app.state.model_configs = lifespan_app.state.model_config_loader.flattened_config()
         logger.info("✅  Model config loader initialized successfully")
@@ -59,6 +59,22 @@ def create_application(router: APIRouter, **kwargs) -> FastAPI:
         from agent_c.config.saved_chat import SavedChatLoader
         lifespan_app.state.chat_loader = SavedChatLoader()
         logger.info("✅  Saved chat loader initialized successfully")
+
+        from agent_c_tools.tools.workspace.workspace_loader import WorkspaceLoader
+        lifespan_app.state.workspace_loader = WorkspaceLoader(os.environ.get("WORKSPACES_FILE",
+                                                                             '.local_workspaces.json'))
+        logger.info("✅  Workspace loader initialized successfully")
+
+        logger.info(f"🔧 Discovering instruction blocks:")
+        from agent_c.prompt_rendering.instruction_block_loader import InstructionBlockLoader
+        lifespan_app.state.block_loader = InstructionBlockLoader()
+        lifespan_app.state.block_loader.load_blocks()
+
+        logger.info(f"🔧 Initializing Runtime Factory:")
+        from agent_c.agent_runtimes.runtimes.runtime_factory import RuntimeFactory
+        lifespan_app.state.runtime_factory = RuntimeFactory(model_configs=lifespan_app.state.model_configs,
+                                                            agent_config_loader=lifespan_app.state.agent_config_loader)
+        logger.info("✅  Runtime Factory initialized successfully")
 
         logger.info("🔧 Initializing HeyGen client")
         try:
@@ -79,21 +95,17 @@ def create_application(router: APIRouter, **kwargs) -> FastAPI:
         logger.info("✅  Chat session manager initialized successfully")
 
         logger.info(f"🔧 Discovering tools")
-        from agent_c_tools import discovered_tools # noqa
-        from agent_c_tools.tools.standalone import BridgeTools # noqa
-        from agent_c.util.registries.section import SectionRegistry
-        SectionRegistry.export_prompt_vars()
-
-        logger.info("🤖 Initializing Client Session Manager...")
-        from agent_c_api.core.realtime_session_manager import RealtimeSessionManager
-        lifespan_app.state.realtime_manager = RealtimeSessionManager(lifespan_app.state)
-
-        logger.info(f"🔧 Pre-creating runtime cache entries...")
-        await lifespan_app.state.realtime_manager.create_user_runtime_cache_entry("admin")  # Pre-create cache for admin user
-        logger.info("✅  Client Session Manager initialized successfully")
+        from .tool_disc import tools_discovered # noqa
+        if tools_discovered:
+            logger.info("✅  Tools discovered successfully")
+        else:
+            logger.error("❌ Tool discovery failed")
 
         # Initialize authentication database
         logger.info("🔐 Initializing auth")
+        from agent_c.config.user_loader import UserLoader
+        lifespan_app.state.user_loader = UserLoader().instance()
+
         from agent_c_api.config.database import initialize_database
         await initialize_database()
         logger.info("✅  Authentication database initialized")
@@ -102,6 +114,15 @@ def create_application(router: APIRouter, **kwargs) -> FastAPI:
         lifespan_app.state.auth_service = AuthService()
         await lifespan_app.state.auth_service.initialize()
         logger.info("✅  Authentication Service initialized successfully")
+
+        logger.info("🤖 Initializing Client Session Manager...")
+        from agent_c_api.core.realtime_session_manager import RealtimeSessionManager
+        lifespan_app.state.realtime_manager = RealtimeSessionManager(lifespan_app.state)
+
+        logger.info(f"🔧 Pre-creating runtime cache entries...")
+        user = lifespan_app.state.user_loader.load_user_id("admin")
+        lifespan_app.state.realtime_manager.init_user_runtime_and_workspaces(user)  # Pre-create cache for admin user
+        logger.info("✅  Client Session Manager initialized successfully")
 
         # Log startup completion
         logger.info("🎉 Application startup completed successfully")

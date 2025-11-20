@@ -8,7 +8,7 @@ if TYPE_CHECKING:
 class ReloadBlocksCommand(Command):
     @property
     def command_strings(self) -> List[str]:
-        return ['!load_bocks', '!lb']
+        return ['!load_blocks', '!lb']
 
     @property
     def help_text(self) -> str:

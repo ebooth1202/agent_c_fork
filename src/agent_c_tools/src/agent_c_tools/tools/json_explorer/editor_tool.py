@@ -4,8 +4,8 @@ import json
 from typing import Any, Optional
 import yaml
 
-from agent_c.toolsets.tool_set import Toolset
-from agent_c.toolsets.json_schema import json_schema
+from agent_c.tools.tool_set import Toolset
+from agent_c.tools.json_schema import json_schema
 
 from .json_editor import JSONEditor
 from agent_c_tools.tools.workspace.tool import WorkspaceTools

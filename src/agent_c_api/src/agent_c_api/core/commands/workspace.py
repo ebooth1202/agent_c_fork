@@ -5,7 +5,7 @@ from typing import List, TYPE_CHECKING
 
 from agent_c_api.core.commands.base_command import Command
 from agent_c_api.core.commands.parsers import ArgparseParser
-from agent_c_tools.tools.workspace.base import WorkspaceDataEntry
+from agent_c.agent_runtimes.models.workspace_defintion import WorkspaceDefinition
 
 if TYPE_CHECKING:
     from agent_c_api.core.realtime_bridge import RealtimeBridge
@@ -37,4 +37,4 @@ class AddLocalWorkspaceCommand(Command):
         if path is None:
             await context.send_system_message("You must specify a path to the local workspace", severity="error")
 
-        await context.add_user_workspace(WorkspaceDataEntry(path_or_bucket=path, name=kwargs.get('name'), type='local'))
+        await context.add_user_workspace(WorkspaceDefinition(path_or_bucket=path, name=kwargs.get('name'), type='local'))

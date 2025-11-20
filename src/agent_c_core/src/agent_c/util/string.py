@@ -1,11 +1,14 @@
 import fnmatch
 import os
 import re
-from typing import List
+import datetime
+import platform
+
+from typing import List, Optional, Union
 
 DEFAULT_TREE_IGNORE_PATTERNS = [".git", "__pycache__", "*.pyc", "node_modules", ".venv"]
 
-def to_snake_case(s: str) -> str:
+def to_snake_case(s: str, remove_prefixes: Optional[Union[str, List[str]]] = None, remove_suffixes: Optional[Union[str, List[str]]] = None) -> str:
     """
     Converts a given string to snake_case format.
 
@@ -15,14 +18,36 @@ def to_snake_case(s: str) -> str:
 
     Args:
         s (str): The input string to convert to snake_case.
+        remove_prefixes (Optional[Union[str, List[str]]]): Prefix or list of prefixes to remove from the start of the string.
+        remove_suffixes (Optional[Union[str, List[str]]]): Suffix or list of suffixes to remove from the end of the string.
 
     Returns:
         str: The snake_case version of the input string.
     """
     s = re.sub(r'[\.\s]', '_', s)  # Replace '.' and ' ' with '_'
     s = re.sub(r'\W', '', s)  # Remove non-word characters
-    return ''.join(['_' + i.lower() if i.isupper() else i for i in s]).lstrip('_')
+    result = ''.join(['_' + i.lower() if i.isupper() else i for i in s]).lstrip('_')
 
+    if remove_prefixes:
+        if isinstance(remove_prefixes, str):
+            remove_prefixes = [remove_prefixes]
+
+        # Sort by length (longest first) to ensure longest matches are tried first
+        sorted_prefixes = sorted(remove_prefixes, key=len, reverse=True)
+        escaped = [re.escape(p) for p in sorted_prefixes]
+        pattern = f"^({'|'.join(escaped)})_?"
+        result = re.sub(pattern, '', result, count=1)
+
+    if remove_suffixes:
+        if isinstance(remove_suffixes, str):
+            remove_suffixes = [remove_suffixes]
+
+        sorted_suffixes = sorted(remove_suffixes, key=len, reverse=True)
+        escaped = [re.escape(s) for s in sorted_suffixes]
+        pattern = f"_?({'|'.join(escaped)})$"
+        result = re.sub(pattern, '', result, count=1)
+
+    return result
 
 def pascal_to_spaced(text):
     """
@@ -66,3 +91,24 @@ def generate_path_tree(start_path: str, prefix: str = "", ignore_patterns: List[
             tree_structure.extend(generate_path_tree(path, prefix + extension, ignore_patterns))
 
     return tree_structure
+
+def platform_timestamp() -> str:
+    """
+    Retrieves the current local timestamp formatted according to the OS platform.
+
+    Returns:
+        str: Formatted timestamp.
+
+    Raises:
+        Logs an error if formatting the timestamp fails, returning an error message.
+    """
+    try:
+
+        local_time_with_tz = datetime.datetime.now(datetime.timezone.utc).astimezone()
+        if platform.system() == "Windows":
+            formatted_timestamp = local_time_with_tz.strftime('%A %B %#d, %Y %#I:%M%p (%Z %z)')
+        else:
+            formatted_timestamp = local_time_with_tz.strftime('%A %B %-d, %Y %-I:%M%p (%Z %z)')
+        return formatted_timestamp
+    except Exception:
+        return 'Warn the user that there was an error formatting the timestamp.'

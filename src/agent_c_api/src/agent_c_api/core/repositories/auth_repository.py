@@ -6,14 +6,16 @@ and session handling for the Avatar API.
 """
 
 import time
-from datetime import datetime
+import structlog
+
+from datetime import datetime, UTC
 from typing import Optional, List
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 from sqlalchemy.exc import IntegrityError
-import structlog
 
-from agent_c.models.chat_history.user import ChatUser
+from agent_c.config.user_loader import UserLoader
+from agent_c.chat.models.user import ChatUser
 from agent_c.util import MnemonicSlugs
 from agent_c_api.models.auth_models import ChatUserTable
 
@@ -72,18 +74,18 @@ class AuthRepository:
                 user_id=user_id,
                 user_name=username,
                 email=email,
-                password_hash=password_hash,
                 first_name=first_name or "New",
                 last_name=last_name or "User",
                 roles=roles or [],
                 groups=[],
                 meta={},
-                is_active=True,
-                created_at=datetime.now().isoformat()
+                created_at=datetime.now()
             )
+
+            UserLoader.instance().save_user(chat_user)
             
             # Convert to table model and save
-            table_user = ChatUserTable.from_chat_user(chat_user)
+            table_user = ChatUserTable.from_chat_user(chat_user, password_hash)
             self.session.add(table_user)
             await self.session.commit()
             await self.session.refresh(table_user)
@@ -119,7 +121,7 @@ class AuthRepository:
             )
             raise
     
-    async def get_user_by_username(self, username: str) -> Optional[ChatUser]:
+    async def get_user_by_username(self, username: str) -> Optional[ChatUserTable]:
         """
         Get user by username.
         
@@ -141,8 +143,8 @@ class AuthRepository:
             result = await self.session.execute(
                 select(ChatUserTable).where(ChatUserTable.user_name == username)
             )
-            table_user = result.scalar_one_or_none()
-            user = table_user.to_chat_user() if table_user else None
+            user = result.scalar_one_or_none()
+
             
             duration = time.time() - start_time
             self.logger.debug(
@@ -164,7 +166,7 @@ class AuthRepository:
             )
             raise
     
-    async def get_user_by_id(self, user_id: str) -> Optional[ChatUser]:
+    async def get_user_by_id(self, user_id: str) -> Optional[ChatUserTable]:
         """
         Get user by user ID.
         
@@ -186,8 +188,8 @@ class AuthRepository:
             result = await self.session.execute(
                 select(ChatUserTable).where(ChatUserTable.user_id == user_id)
             )
-            table_user = result.scalar_one_or_none()
-            user = table_user.to_chat_user() if table_user else None
+            user = result.scalar_one_or_none()
+
             
             duration = time.time() - start_time
             self.logger.debug(
@@ -209,7 +211,7 @@ class AuthRepository:
             )
             raise
     
-    async def update_last_login(self, user_id: str) -> bool:
+    async def update_last_login_by_id(self, user_id: str) -> bool:
         """
         Update user's last login timestamp.
         
@@ -225,9 +227,8 @@ class AuthRepository:
             result = await self.session.execute(
                 select(ChatUserTable).where(ChatUserTable.user_id == user_id)
             )
-            table_user = result.scalar_one_or_none()
-            user = table_user.to_chat_user() if table_user else None
-            
+            user = result.scalar_one_or_none()
+
             if user:
                 user.last_login = datetime.utcnow()
                 await self.session.commit()
@@ -248,6 +249,45 @@ class AuthRepository:
             self.logger.error(
                 "user_login_update_error",
                 user_id=user_id,
+                error=str(e),
+                duration_ms=round(duration * 1000, 2)
+            )
+            raise
+
+    async def update_last_login(self, user: ChatUserTable) -> bool:
+        """
+        Update user's last login timestamp.
+
+        Args:
+            user: User table model to update
+
+        Returns:
+            bool: True if updated successfully
+        """
+        start_time = time.time()
+
+        try:
+            if user:
+                user.last_login = datetime.now(UTC).isoformat()
+
+                await self.session.commit()
+
+                duration = time.time() - start_time
+                self.logger.debug(
+                    "user_login_updated",
+                    user_id=user.user_id,
+                    duration_ms=round(duration * 1000, 2)
+                )
+                return True
+
+            return False
+
+        except Exception as e:
+            await self.session.rollback()
+            duration = time.time() - start_time
+            self.logger.error(
+                "user_login_update_error",
+                user_id=user.user_id,
                 error=str(e),
                 duration_ms=round(duration * 1000, 2)
             )

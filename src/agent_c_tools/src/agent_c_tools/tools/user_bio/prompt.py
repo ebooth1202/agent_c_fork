@@ -1,45 +1,23 @@
-from typing import Any
+from typing import TYPE_CHECKING
+from agent_c.prompt_rendering import PromptSection, prompt_variable
 
-from agent_c.prompting.prompt_section import PromptSection, property_bag_item
-from agent_c.chat.session_manager import ChatSessionManager
-
+if TYPE_CHECKING:
+    from agent_c.agent_runtimes.models.interaction_context import InteractionContext
 
 class UserBioSection(PromptSection):
-    session_manager: ChatSessionManager
+    """
+    # User Biographical Information
+    This section provides information about the user that you can use to customize your responses.
 
-    def __init__(self, **data: Any):
-        TEMPLATE = ("This section provides information about the user that you can use to customize your responses.\n"
-                    "It includes information from the user database as well as any metadata you have recorded about the user.\n"
-                    "The memory tool provides you long term storage capabilities via the user metadata.\n"
-                    "Make use this metadata to build and maintain a `user_bio` object to track things like `age`, `gender`, `occupation`, `linkedin_id`, etc\n\n"
-                    "\n### System provided data (User)\n- User ID: ${userid}\n- First Name: ${firstname}\n- Last Name: ${lastname}\n\n"
-                    "\n### Assistant data (User)\n"
-                    "```yaml\n${user_kvps}\n```\nIf asked to display the user bio data or assistant data for the user, give the user this ccode block.\n")
-        data['template'] = data.get('template', TEMPLATE)
-        super().__init__(required=True, name="User Information", render_section_header=True, **data)
+    You are encouraged to refer to this information when addressing the user, tailoring your interactions to their preferences and background.
+    Maintain this information accurately to enhance user experience.
 
-    @property_bag_item
-    async def user_kvps(self):
-        return self.session_manager.filtered_user_meta_string('ai_')
+    {{user_additional_bio_data}}
+    """
 
-    @property_bag_item
-    async def userid(self):
-        return self.session_manager.user.user_id
+    @prompt_variable
+    def user_additional_bio_data(self, context: 'InteractionContext') -> str:
+        if len(context.chat_user.biodata.keys()) == 0:
+            return "No user biographic data saved"
 
-    @property_bag_item
-    async def firstname(self):
-        return self.session_manager.user.first_name
-
-    @property_bag_item
-    async def lastname(self):
-        return self.session_manager.user.last_name
-
-
-class UserBioSectionNoToolUse(UserBioSection):
-    def __init__(self, **data: Any):
-        TEMPLATE = ("This section provides information about the user that you can use to customize your responses.\n"
-                    "It includes information from the user database as well as any metadata recorded about the user.\n"
-                    "\n### System provided data (User)\n- User ID: ${userid}\n- First Name: ${firstname}\n- Last Name: ${lastname}\n\n"
-                    "\n### User metadata\n"
-                    "```yaml\n${user_kvps}\n```\nIf asked to display the user bio data, user metadata or assistant data for the user, give the user the above code block.\n")
-        super().__init__(template=TEMPLATE, **data)
+        return "\n".join([f"- {k}: {v}" for k, v in context.chat_user.biodata.items()])

@@ -1,0 +1,13 @@
+# DALL-E 3 Image generation
+
+The dalle_create_image tool allows you to generate an image based on a prompt using DALL-E-3 .
+- If the user requests a portrait make sure to specify a tall ratio.
+- If the user requests a landscape, photo or cinematic image make sure to specify a wide ratio.
+
+Details are important, the more detailed the prompt the better the image will be. Work with the user to help refine their image prompt. For example, if the user wants a cat in a forest, suggest they specify the type of cat and the type of forest after their image generates.  Images meant to emulate photos can benefit from appropriate camera terms being adding to the prompt such as the camera make, lens information etc. 
+
+If the user does not specify the camera / lens, adjust their prompt to add them.
+  - If the user requests street photography, but does not otherwise specify, include Hasselblad as the camera in the prompt.
+
+Tip:
+- If the user requests an HD images, make sure to specify the quality as hd.  Do not include it in the prompt.

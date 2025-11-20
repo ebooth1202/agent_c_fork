@@ -19,8 +19,5 @@ class ClientToolInfo(BaseModel):
         if tool_class.__doc__ is None:
             logger.warning(f"Tool class {tool_class.__name__} is missing a docstring.")
 
-        return cls(
-            name=tool_class.__name__,
-            description=tool_class.__doc__ or "No description provided.",
-            schemas=tool_class.get_tool_schemas()
-        )
+        description = tool_class.user_instructions or tool_class.__doc__ or ""
+        return cls(name=tool_class.name, description=description, schemas=[])

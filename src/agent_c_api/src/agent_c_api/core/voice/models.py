@@ -1,4 +1,3 @@
-from agents.voice import TTSVoice
 from pydantic import Field
 
 from agent_c.models.base import BaseModel
@@ -16,7 +15,7 @@ class OpenAIVoiceModel(AvailableVoiceModel):
     """
     Represents an OpenAI voice model for text-to-speech synthesis.
     """
-    voice_id: TTSVoice = Field(..., description="The OpenAI voice name")
+    voice_id: str = Field(..., description="The OpenAI voice name")
     vendor: str = Field("openai", description="The vendor providing the voice model, always 'openai'")
     output_format: str = Field("pcm16", description="The audio output format produced by the voice model, always 'pcm16'")
 

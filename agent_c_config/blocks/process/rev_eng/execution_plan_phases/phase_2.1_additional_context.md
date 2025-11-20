@@ -1,0 +1,11 @@
+### Additional Context
+- **Related Source Folders** (may contain shared dependencies for {{project_name}}):
+  - `//{{active_workspace}}/Shared Libraries/`
+  - `//{{active_workspace}}/Core Fee GL File/`
+  - `//{{active_workspace}}/OmniPay File Transfer/`
+  - `//{{active_workspace}}/Smart Matcher/`
+- **Modernization Target**: The end goal is a modern C# Angular application, so pay special attention to:
+  - API endpoints that will need to be redesigned
+  - Business logic that should be separated from UI concerns
+  - Data access patterns that need updating
+  - Authentication and authorization patterns

@@ -1,9 +1,7 @@
-from .workspace import WorkspaceTools, LocalStorageWorkspace, WorkspaceSection
+from .workspace import WorkspaceTools, LocalStorageWorkspace
 from .web_search import WebSearchTools
-from .web_search import WikipediaTools, HackerNewsTools, SeekingAlphaTools, TavilyResearchTools
-from .web_search import GoogleSerpTools, GoogleTrendsTools, HackerNewsTools, NewsApiTools
-from .user_preferences import UserPreference, AddressMeAsPreference, AssistantPersonalityPreference, \
-    UserPreferencesTools
+from .web_search import WikipediaTools, HackerNewsTools, TavilyResearchTools
+from .web_search import GoogleSerpTools, HackerNewsTools, NewsApiTools
 from .rss import RssTools
 from .dall_e import DallETools
 from .memory import MemoryTools
@@ -57,7 +55,6 @@ __all__ = [
     # Workspace tools
     'WorkspaceTools',
     'LocalStorageWorkspace',
-    'WorkspaceSection',
 
     # Planning and Knowledge Tools
     'WorkspacePlanningTools',
@@ -85,12 +82,6 @@ __all__ = [
     # CRM Tools
     "DynamicsCrmTools",
     "SalesforceTools",
-
-    # User preference tools
-    'UserPreference',
-    'AddressMeAsPreference',
-    'AssistantPersonalityPreference',
-    'UserPreferencesTools',
 
     # Other tools
     'RssTools',

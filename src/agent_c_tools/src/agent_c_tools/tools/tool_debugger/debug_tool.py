@@ -1,18 +1,14 @@
-import asyncio
 import importlib
 import json
 import logging
 import os
 import sys
-import threading
 import time
 import types
 from pathlib import Path
-from typing import Dict, List, Any, Type, Optional, Union
-
+from typing import Dict, List, Any, Type
 
 # Import the base ToolChest class
-from agent_c.toolsets import ToolChest, ToolCache
 # Try to import python-dotenv for .env file loading
 try:
     from dotenv import load_dotenv
@@ -137,7 +133,7 @@ sys.modules['agent_c.util.token_counter'] = mock_module
 
 
 # Import the base ToolChest class AFTER the mock is set up
-from agent_c.toolsets import ToolChest, ToolCache
+from agent_c.tools import ToolChest, ToolCache
 
 
 class ToolDebugger:
@@ -346,7 +342,7 @@ class ToolDebugger:
 
         from agent_c_tools.tools.workspace.local_storage import LocalStorageWorkspace
         from agent_c_tools.tools.workspace.local_project import LocalProjectWorkspace
-        from agent_c_tools.tools.workspace.base import WorkspaceDataEntry
+        from agent_c.agent_runtimes.models.workspace_defintion import WorkspaceDefinition
 
         import agent_c_tools.tools.workspace.local_storage as local_storage_module
         local_storage_module.TokenCounter = MockTokenCounter
@@ -362,18 +358,22 @@ class ToolDebugger:
         try:
             self.logger.info(f"Loading local workspaces from: {workspaces_file_path}")
             with open(workspaces_file_path, 'r') as json_file:
-                workspaces_list = json.load(json_file)
+                local_workspaces = json.load(json_file)
 
-            for ws in workspaces_list:
-                # Create WorkspaceDataEntry object
-                entry = WorkspaceDataEntry(**ws)
+            for ws in local_workspaces['local_workspaces']:
+                # Convert workspace_path to path_or_bucket if needed (for backwards compatibility)
+                if 'workspace_path' in ws and 'path_or_bucket' not in ws:
+                    ws['path_or_bucket'] = ws.pop('workspace_path')
+
+                # Create WorkspaceDefinition object
+                entry = WorkspaceDefinition(**ws)
 
                 # Create LocalStorageWorkspace with the entry
                 new_workspace = LocalStorageWorkspace(entry=entry)
                 self.workspaces.append(new_workspace)
                 self.logger.debug(f"  Loaded workspace '{entry.name}' from {entry.path_or_bucket}")
 
-            self.logger.info(f"Loaded {len(workspaces_list)} additional workspaces from config file")
+            self.logger.info(f"Loaded {len(local_workspaces['local_workspaces'])} additional workspaces from config file")
             self.logger.info(f"Total workspaces available: {len(self.workspaces)}")
         except FileNotFoundError:
             self.logger.warning(f"No .local_workspaces.json file found at: {workspaces_file_path}")
@@ -418,7 +418,7 @@ class ToolDebugger:
         except Exception as e:
             print(f"  Error accessing map: {e}")
 
-    async def run_tool_test(self, tool_name: str, tool_params: Dict[str, Any], tool_context: Dict[str, Any] = None, bridge: Dict[str, Any] = None) -> List[Dict[str, Any]]:
+    async def run_tool_test(self, tool_name: str, tool_params: Dict[str, Any], context: 'InteractionContext' = None, bridge: Dict[str, Any] = None) -> List[Dict[str, Any]]:
         """
         Run a test for a specific tool with given parameters.
 

@@ -1,7 +1,3 @@
-import os
-from agent_c.config.model_config_loader import ModelConfigurationLoader
-
-
 def locate_config_path() -> str:
     """
     Locate configuration path by walking up directory tree.
@@ -12,6 +8,7 @@ def locate_config_path() -> str:
     Raises:
         FileNotFoundError: If configuration folder cannot be found
     """
+    import os
     current_dir = os.getcwd()
     while True:
         config_dir = os.path.join(current_dir, "agent_c_config")
@@ -33,4 +30,4 @@ def locate_config_path() -> str:
         "Configuration folder not found. Please ensure you are in the correct directory or set AGENT_C_CONFIG_PATH.")
 
 
-__all__ = ["ModelConfigurationLoader", "locate_config_path"]
+__all__ = ["locate_config_path"]

@@ -6,7 +6,7 @@ import re
 import html
 from bs4 import BeautifulSoup
 
-from agent_c.toolsets import json_schema, Toolset
+from agent_c.tools import json_schema, Toolset
 from .base import GmailBase, GmailError, GmailResourceType
 
 class GmailSearch(GmailBase):

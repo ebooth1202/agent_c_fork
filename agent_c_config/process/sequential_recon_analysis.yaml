@@ -1,0 +1,216 @@
+name: "Sequential Recon Analysis"
+description: "Four-step sequential reconnaissance analysis with verification between steps"
+version: "1.0.0"
+
+auto_generate_state_machine: true
+max_iterations: 10
+timeout_seconds: 7200  # 2 hours
+
+context_vars:
+  source_path: "//bokf_source/Gatekeeper/"
+  analysis_output_base: "//bokf_source/.scratch/analyze_source"
+  ateam_oneshot_tool: "ateam_oneshot"
+  workspace_tree_tool: "workspace_tree"
+
+steps:
+  - name: recon_step_1_basic
+    description: "Initial broad codebase analysis"
+    step_type: action
+    instructions: |
+      Use ateam_oneshot with agent_key "recon_oneshot"
+      Request: "Perform initial analysis of the VB.NET Gatekeeper application at {{ context.source_path }}. 
+      Coordinate file-by-file analysis using clones to identify major components, business domains, 
+      and architectural patterns. This is for modernization to C# Angular. 
+      Save all analysis files to the standard locations."
+      
+      Expected Output: Analysis files in {{ context.analysis_output_base }}/basic/
+    next_step: verify_step_1
+    metadata:
+      recon_phase: "basic"
+      agent_key: "recon_oneshot"
+      output_dir: "basic"
+
+  - name: verify_step_1
+    description: "Verify basic analysis completed successfully"
+    step_type: decision
+    instructions: |
+      Use workspace_tree to verify {{ context.analysis_output_base }}/basic/ contains analysis files
+      If directory is empty or missing, report error and halt
+    branches:
+      analysis_files_found: recon_step_2_enhanced
+      no_files_found: error_no_basic_analysis
+    metadata:
+      verification_type: "file_presence"
+      required_dir: "basic"
+
+  - name: error_no_basic_analysis
+    description: "Handle missing basic analysis error"
+    step_type: action
+    instructions: |
+      Report error: "Basic recon analysis produced no output files. 
+      Check if recon_oneshot agent is functioning correctly and source path is valid."
+    metadata:
+      error_type: "missing_output"
+      status: "failed"
+
+  - name: recon_step_2_enhanced
+    description: "Enhanced analysis with cross-file dependencies"
+    step_type: action
+    instructions: |
+      PREREQUISITE: Step 1 must be complete
+      
+      Use ateam_oneshot with agent_key "recon_revise_oneshot"
+      Request: "Perform enhanced analysis on the Gatekeeper codebase at {{ context.source_path }}. 
+      Coordinate clone-based enhancement of the basic analysis files, adding cross-file dependencies, 
+      business logic flows, and relationship mapping. Focus on business rules and workflows spanning multiple files."
+      
+      Expected Output: Enhanced analysis files in {{ context.analysis_output_base }}/enhanced/
+    conditions:
+      - "basic_analysis_complete"
+    next_step: verify_step_2
+    metadata:
+      recon_phase: "enhanced"
+      agent_key: "recon_revise_oneshot"
+      output_dir: "enhanced"
+
+  - name: verify_step_2
+    description: "Verify enhanced analysis completed successfully"
+    step_type: decision
+    instructions: |
+      Use workspace_tree to verify {{ context.analysis_output_base }}/enhanced/ contains enhanced files
+      Check for cross-file relationship data
+    branches:
+      enhanced_files_found: check_sql_needed
+      no_files_found: error_no_enhanced_analysis
+    metadata:
+      verification_type: "file_presence"
+      required_dir: "enhanced"
+
+  - name: error_no_enhanced_analysis
+    description: "Handle missing enhanced analysis error"
+    step_type: action
+    instructions: |
+      Report error: "Enhanced recon analysis produced no output files. 
+      Verify recon_revise_oneshot ran after basic analysis completed."
+    metadata:
+      error_type: "missing_output"
+      status: "failed"
+
+  - name: check_sql_needed
+    description: "Determine if SQL analysis is required"
+    step_type: decision
+    instructions: |
+      Check if:
+      1. SQL files exist in source tree
+      2. Code analysis shows SQL object references (tables, stored procedures, views)
+      
+      If both conditions met, proceed to SQL analysis
+      Otherwise skip to answers phase
+    branches:
+      sql_analysis_needed: recon_step_3_sql
+      sql_not_needed: check_questions_needed
+    metadata:
+      decision_type: "conditional_step"
+
+  - name: recon_step_3_sql
+    description: "Targeted SQL analysis of code-referenced objects"
+    step_type: action
+    instructions: |
+      PREREQUISITE: Steps 1 and 2 must be complete, SQL files must exist
+      
+      Use ateam_oneshot with agent_key "recon_sql_oneshot"
+      Request: "Analyze only the SQL objects referenced by the Gatekeeper application code. 
+      First review the code analysis files to identify SQL references (table names, stored procedures, views), 
+      then extract and analyze only those SQL objects from the SQL files, plus their dependencies. 
+      Focus on business-relevant SQL that actually impacts the application."
+      
+      Expected Output: Targeted SQL analysis files in {{ context.analysis_output_base }}/sql/
+    conditions:
+      - "enhanced_analysis_complete"
+      - "sql_files_exist"
+      - "code_references_sql"
+    next_step: verify_step_3
+    metadata:
+      recon_phase: "sql"
+      agent_key: "recon_sql_oneshot"
+      output_dir: "sql"
+
+  - name: verify_step_3
+    description: "Verify SQL analysis completed successfully"
+    step_type: decision
+    instructions: |
+      Use workspace_tree to verify {{ context.analysis_output_base }}/sql/ contains SQL analysis files
+    branches:
+      sql_files_found: check_questions_needed
+      no_files_found: error_no_sql_analysis
+    metadata:
+      verification_type: "file_presence"
+      required_dir: "sql"
+
+  - name: error_no_sql_analysis
+    description: "Handle missing SQL analysis error"
+    step_type: action
+    instructions: |
+      Report error: "SQL analysis produced no output files. 
+      Verify SQL objects were referenced in code and SQL files exist."
+    metadata:
+      error_type: "missing_output"
+      status: "failed"
+
+  - name: check_questions_needed
+    description: "Determine if clarification questions are needed"
+    step_type: decision
+    instructions: |
+      Review all analysis outputs from previous steps
+      Determine if there are specific unanswered questions requiring targeted research
+    branches:
+      questions_exist: recon_step_4_answers
+      no_questions: recon_complete
+    metadata:
+      decision_type: "conditional_step"
+
+  - name: recon_step_4_answers
+    description: "Query clarification for specific questions"
+    step_type: action
+    instructions: |
+      PREREQUISITE: Steps 1, 2, and 3 (if applicable) must be complete
+      
+      Use ateam_oneshot with agent_key "recon_answers_oneshot"
+      Request: "Answer specific questions about the Gatekeeper analysis: {{ context.questions }}. 
+      Coordinate clone research across the analysis files to provide detailed answers with source references."
+      
+      Expected Output: Targeted answers with source file references
+    conditions:
+      - "all_prior_analysis_complete"
+      - "specific_questions_identified"
+    next_step: recon_complete
+    metadata:
+      recon_phase: "answers"
+      agent_key: "recon_answers_oneshot"
+
+  - name: recon_complete
+    description: "All reconnaissance steps completed successfully"
+    step_type: action
+    instructions: |
+      Mark reconnaissance as complete
+      Prepare summary of analysis coverage:
+      - Basic analysis: COMPLETE
+      - Enhanced analysis: COMPLETE
+      - SQL analysis: {{ 'COMPLETE' if sql_analysis_run else 'SKIPPED' }}
+      - Clarification answers: {{ 'COMPLETE' if answers_run else 'NOT NEEDED' }}
+    metadata:
+      status: "completed"
+      next_phase: "consolidation"
+
+initial_step: recon_step_1_basic
+
+tags:
+  - "reconnaissance"
+  - "sequential"
+  - "verification_required"
+  - "agent_team_coordination"
+
+metadata:
+  execution_model: "sequential_with_verification"
+  error_handling: "halt_on_failure"
+  supports_conditional_steps: true

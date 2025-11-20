@@ -3,8 +3,8 @@ from datetime import datetime
 import json
 import yaml
 
-from agent_c.toolsets.tool_set import Toolset
-from agent_c.toolsets.json_schema import json_schema
+from agent_c.tools.tool_set import Toolset
+from agent_c.tools.json_schema import json_schema
 from agent_c_tools.tools.workspace_sequential_thinking.prompt import WorkspaceSequentialThinkingSection
 from agent_c_tools.tools.workspace_sequential_thinking.models import (
     ThoughtModel, ThoughtBranchModel, SequentialThinkingModel

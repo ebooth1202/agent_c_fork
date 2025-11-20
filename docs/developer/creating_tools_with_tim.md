@@ -73,16 +73,17 @@ Tim can help you validate your setup and troubleshoot any issues.
 If your tool fits into an existing toolset, you can extend that. Otherwise, you'll create a new toolset class:
 
 ```python
-from agent_c.toolsets.tool_set import Toolset
-from agent_c.toolsets.json_schema import json_schema
+from agent_c.tools.tool_set import Toolset
+from agent_c.tools.json_schema import json_schema
+
 
 class MyNewToolset(Toolset):
     """My new toolset that does something awesome."""
-    
+
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         # Initialize any resources or connections your tools will need
-        
+
     async def post_init(self):
         # Optional: perform setup that requires other toolsets to be initialized
         pass
@@ -181,23 +182,6 @@ stored_value = self.tool_cache.get("my_key")
 self.tool_cache.set("temporary_key", temp_value, expire=3600)  # 1 hour
 ```
 
-### Streaming Events
-
-For long-running operations, you can stream progress updates:
-
-```python
-async def process_large_dataset(self, dataset_path):
-    # Start processing
-    self._raise_message_event("Starting to process dataset")
-    
-    # Update progress periodically
-    for i in range(10):
-        await asyncio.sleep(1)  # Simulate work
-        self._raise_text_delta_event(f"Processing batch {i+1}/10\n")
-    
-    # Return final result
-    return "Processing complete!"
-```
 
 ### Environment Requirements
 

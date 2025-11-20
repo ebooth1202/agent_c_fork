@@ -1,0 +1,381 @@
+import threading
+from copy import copy
+
+from agent_c.interfaces import StringOrTemplate
+from agent_c.tools import ToolCache
+from agent_c.util.slugs import  MnemonicSlugs
+from agent_c.util.user_notifier import UserNotifier
+
+from pydantic import Field, model_validator
+from typing import Optional, Dict, Any, Callable, Awaitable, TYPE_CHECKING, Union
+from agent_c.agent_runtimes.models.runtime_events import BaseEvent, RenderMediaEvent
+from agent_c.agent_runtimes.runtimes.runtime_factory import RuntimeFactoryUserAdapter, RuntimeFactory
+from agent_c.interfaces.agent_configuration import AbstractAgentConfiguration
+from agent_c.interfaces.agent_runtime import AbstractAgentRuntime
+from agent_c.interfaces.chat_session import AbstractChatSession
+from agent_c.interfaces.chat_session_manager import AbstractChatSessionManager
+from agent_c.interfaces.chat_user import AbstractChatUser
+from agent_c.interfaces.interaction_context import AbstractInteractionContext
+from agent_c.interfaces.tool_cache import AbstractToolCache
+from agent_c.interfaces.tools import ToolProviderDict
+from agent_c.interfaces.user_notifier import AbstractUserNotifier
+from agent_c.interfaces.input.interaction_inputs import InteractionInputs
+from agent_c.prompt_rendering import PromptBuilder
+from agent_c.interfaces.render_variable_provider import RenderVariableProvider
+from agent_c.tools.collection import ToolCollection
+from agent_c.util.string import platform_timestamp
+from agent_c.interfaces.env_provider import AbstractEnvProvider
+from agent_c.util.has_proxy import HasProxy
+from agent_c.interfaces.block_loader import AbstractBlockLoader
+
+if TYPE_CHECKING:
+    from agent_c.chat.models import ChatSession
+    from agent_c.state_machines.orchestrator import StateMachineOrchestrator
+    from agent_c.agent_runtimes.models.agent_config import CurrentAgentConfiguration
+
+class InteractionContext(AbstractInteractionContext, RenderVariableProvider, UserNotifier):
+    """
+    Represents the context of an interaction with an agent.
+    """
+    interaction_id: str                 # The ID of the interaction, used to identify the interaction in the system. Will be generated if not provided
+    chat_session: 'ChatSession'         # The chat session that this interaction is part of. This is used to group interactions together.
+    chat_user: AbstractChatUser         # The user associated with the interaction.
+    inputs: InteractionInputs           # The inputs for the interaction.
+    agent_runtime: AbstractAgentRuntime # The agent runtime to use for the interaction
+    tool_providers: Optional[ToolProviderDict]               # tool providers available for the interaction.
+    client_wants_cancel: threading.Event                     # An event that is set when the client wants to cancel the interaction. this is used to signal the agent to stop processing.
+    runtime_callback: Callable[[BaseEvent], Awaitable[None]] # The callback to use for sending events back to the client.
+    parent_context: Optional['InteractionContext']           # The parent context of this interaction. This is used to link interactions together in a hierarchy.")
+    runtime_role: str = "assistant"                          # The role the runtime should used for events in the interaction.
+
+    block_loader: AbstractBlockLoader = Field(..., description="The block loader to use for loading instruction blocks.")
+    notifier: AbstractUserNotifier = Field(..., description="The notifier to use for sending messages to the user.")
+    env_provider: AbstractEnvProvider = Field(..., description="The environment provider to use for loading environment variables.")
+    tool_cache: AbstractToolCache = Field(..., description="The cache for tools to use for storing data.")
+    chat_session_manager: AbstractChatSessionManager = Field(..., description="The chat session manager to use for managing chat sessions.")
+
+    _tool_collection: Optional[ToolCollection] = None
+    _prompt_builder: Optional[PromptBuilder] = None
+    _prompt_vars: Optional[Dict[str, Any]] = None
+    _event_opts: Optional[Dict[str, Any]] = None
+    _has_proxy: Optional[HasProxy] = None
+    _has_tool_proxy: Optional[HasProxy] = None
+
+    def __init__(self,
+                 chat_user: AbstractChatUser,
+                 chat_session: 'ChatSession',
+                 client_wants_cancel: threading.Event,
+                 parent_context: Optional['InteractionContext'] = None,
+                 tool_providers: Optional[ToolProviderDict] = None,
+                 block_loader: Optional[AbstractBlockLoader] = None,
+                 notifier: Optional[AbstractUserNotifier] = None,
+                 env_provider: Optional[AbstractEnvProvider] = None,
+                 chat_session_manager: Optional[AbstractChatSessionManager] = None,
+                 runtime_callback: Optional[Callable[[BaseEvent], Awaitable[None]]] = None,
+                 *args,
+                 **kwargs):
+        super().__init__(chat_user=chat_user,
+                         chat_session=chat_session,
+                         client_wants_cancel=client_wants_cancel,
+                         parent_context=parent_context,
+                         tool_providers=tool_providers,
+                         block_loader=block_loader,
+                         notifier=notifier,
+                         env_provider=env_provider,
+                         chat_session_manager=chat_session_manager,
+                         *args, **kwargs)
+
+        self.runtime_callback = runtime_callback,
+        self.chat_user = chat_user
+        self.chat_session = chat_session
+        self.client_wants_cancel = client_wants_cancel
+        self.parent_context = parent_context
+        self.tool_providers = tool_providers
+        self.block_loader = block_loader
+        self.tool_cache = ToolCache()
+        self.notifier = notifier
+        if env_provider is None:
+            if hasattr(chat_user, 'get_env'):
+                env_provider = chat_user
+
+        self.env_provider = env_provider
+        self.chat_session_manager = chat_session_manager
+        self.runtime_callback = runtime_callback
+
+    @property
+    def current_agent(self) -> 'CurrentAgentConfiguration':
+        return self.chat_session.agent_config
+
+    def populate_render_variables(self, context: 'InteractionContext', data: Dict[str, Any]):
+        session_name = self.chat_session.session_name or "ALERT! This session has no name!  Use `bridge_set_session_name` to set a name once you know the topic of the session."
+        data['chat_session_info'] = f"- Session ID: {self.chat_session.session_id}\n- Session Name: {session_name}\n"
+        groups: str = ", ".join(self.chat_user.groups) if self.chat_user.groups else "None"
+        data['chat_session_user_info'] =f"- User Name: {self.chat_user.user_name}\n- Name: {self.chat_user.first_name} {self.chat_user.last_name}\n- Email: {self.chat_user.email}\n- Groups: {groups}\n"
+        for source in self.tool_collection.tool_source_instance_list:
+            source.populate_render_variables(context, data)
+
+    def apply_tool_helpers(self):
+        for source in self.tool_collection.tool_source_instance_list:
+            source.extend_context(self)
+
+    async def run_interaction(self, inputs: InteractionInputs, runtime_factory: Optional[Union[RuntimeFactoryUserAdapter, RuntimeFactory]] = None) -> None:
+        """
+        Runs the interaction by invoking the agent runtime's run_interaction method.
+        """
+        self.inputs = inputs
+        self.interaction_id = f"{self.chat_session.session_id}:{MnemonicSlugs.generate_slug(2)}"
+        if runtime_factory is None:
+            runtime_factory = self.chat_user.runtime_factory
+
+        self.agent_runtime = runtime_factory.runtime_for_agent(self.current_agent)
+
+        await self.agent_runtime.chat(self)
+
+        self.chat_session.agent_config.tool_source_names = [instance.name for instance in self.tool_collection.tool_source_instance_list]
+        self.chat_session.agent_config.tool_names = [tool.name for tool in self.tool_collection.tool_list]
+        self.chat_session.touch()
+
+    @property
+    def machines(self) -> 'StateMachineOrchestrator':
+        return self.chat_session.machines
+
+    @property
+    def timestamp(self) -> str:
+        return platform_timestamp()
+
+    @property
+    def event_opts(self) -> Dict[str, Any]:
+        if self._event_opts is  None:
+            self._event_opts = {'session_id': self.chat_session.session_id, 'role': self.runtime_role,
+                                    'user_session_id': self.chat_session.user_session_id,
+                                    'parent_session_id': self.chat_session.user_session_id
+                                   }
+
+        return self._event_opts
+
+    @property
+    def prompt_builder(self) -> PromptBuilder:
+        """
+        Returns the prompt builder for the interaction.
+        """
+        if self._prompt_builder is None:
+            self._prompt_builder = PromptBuilder(self.notifier, self.block_loader)
+
+        return self._prompt_builder
+
+    async def render_system_prompt(self, starting_template: Optional[StringOrTemplate] = None, data: Optional[Dict[str, Any]] = None) -> str:
+        self.tool_collection.refresh_tools()
+        self.apply_tool_helpers()
+
+        if starting_template is None:
+            starting_template = self.current_agent.template
+
+        if data is None:
+            data: Dict[str, any] = copy(self.chat_user.metadata)
+            data.update(copy(self.current_agent.metadata))
+            data.update(copy(self.chat_session.metadata))
+
+        return await self.prompt_builder.render_system_prompt(starting_template, self, data)
+
+    async def update_session_system_message(self, role: str = "system"):
+        prompt = await self.render_system_prompt()
+        if len(self.chat_session.messages) > 0:
+            self.chat_session.messages[0]["content"] = prompt
+        else:
+            self.chat_session.messages.append({"role": role, "content": prompt})
+
+        return prompt
+
+    @property
+    def tool_collection(self) -> ToolCollection:
+        """
+        Returns the tool collection for the interaction.
+        """
+        if self._tool_collection is None:
+            self._tool_collection = ToolCollection(
+                tool_source_list=self.chat_session.agent_config.tool_source_names,
+                tool_name_list=self.chat_session.agent_config.tool_names,
+                tool_providers=self.tool_providers,
+                user=self.chat_user,
+                tool_filter_fn=self.chat_session.agent_config.tool_name_filter
+            )
+
+        return self._tool_collection
+
+
+    @model_validator(mode='before')
+    @classmethod
+    def validate_interaction_id(cls, values):
+        """
+        Ensure the interaction_id is set to a unique value based on the chat session ID.
+        """
+        if 'interaction_id' not in values or not values['interaction_id']:
+            values['interaction_id'] = f"{values['chat_session'].session_id}:{MnemonicSlugs.generate_slug(2)}"
+
+        return values
+
+    async def render_media_markdown(self, markdown_text: str, sent_by_class: Optional[str] = None, sent_by_function: Optional[str] = None,
+                                    file_name: Optional[str] = None, foreign_content: bool = False) -> None:
+        """
+        Raises a render media even to render markdown text.
+        """
+        await self.render_media(sent_by_class=sent_by_class, sent_by_function=sent_by_function, content_type="text/markdown", content=markdown_text, foreign_content=foreign_content, file_name=file_name)
+
+    async def render_media(self,  content_type: str, name: Optional[str] = None,
+                                  url: Optional[str] = None, content: Optional[str] = None, content_bytes: Optional[bytes] = None,
+                                  sent_by_class: Optional[str] = None, sent_by_function: Optional[str] = None, file_name: Optional[str] = None,
+                                  foreign_content: bool = False) -> None:
+        """
+        Raises a render media event. Either content, content_bytes, or url must be provided.
+        Will encode content_bytes to base64 if provided.
+
+        Args:
+            context (InteractionContext): The interaction context.
+            content_type (str): The content type of the media.
+            name (Optional[str]): The name of the media.
+            url (Optional[str]): The URL of the media.
+            content (Optional[str]): The content of the media as a base64 string.
+            content_bytes (Optional[bytes]): The content of the media as raw bytes.
+            sent_by_class (Optional[str]): The class name sending the event.
+            sent_by_function (Optional[str]): The function name sending the event.
+            file_name (Optional[str]): The file name of the media.
+            foreign_content (bool): Whether the content is foreign.
+        """
+
+        if content is None and content_bytes is None and url is None:
+            raise ValueError("Either content, content_bytes, or url must be provided for RenderMediaEvent.")
+
+        if content is None and content_bytes is not None:
+            import base64
+            content = base64.b64encode(content_bytes).decode('utf-8')
+            content_bytes = None  # Clear content_bytes to avoid duplication
+
+
+        render_media_event = RenderMediaEvent(content_type=content_type,
+                                              name=name,
+                                              url=url,
+                                              content=content,
+                                              content_bytes=content_bytes,
+                                              sent_by_class=sent_by_class or self.name,
+                                              sent_by_function=sent_by_function,
+                                              foreign_content=foreign_content,
+                                              **self.event_opts)
+
+        await self.streaming_callback(render_media_event)
+
+
+    async def send_event(self, event: BaseEvent) -> None:
+        """
+        Sends a generic event through the streaming callback.
+
+        Args:
+            event (BaseEvent): The event to be sent.
+        """
+        await self.runtime_callback(event)
+
+    def machine_state_block(self, machine_name: str, prefix: Optional[str], suffix: Optional[str]) -> str:
+        """
+        Returns an instruction block to be rendered  based on the current state of a state machine.
+        """
+        machine = self.machines.get_machine(machine_name)
+        if machine is None:
+            return f"@@`INVALID_MACHINE {machine_name} @@"
+
+        state_name = machine.state
+        block_path = f"blocks/{prefix or ''}{state_name}{suffix or ''}"
+        return block_path
+
+    def machine_when_block(self, machine_name: str, state_name: str, block_path: str) -> str:
+        """
+        Conditionally include a block. if the machine is in the given state.
+
+        Returns a new template placeholder like '{{ blocks/... }}'
+        so your render loop will pick it up on the next pass.
+        """
+        machine = self.machines.get_machine(machine_name)
+        if machine is None:
+            return f"@@`INVALID_MACHINE {machine_name} @@"
+
+        return self.if_block(machine.state == state_name, block_path)
+
+    def unless_machine_when_block(self, machine_name: str, state_name: str, block_path: str) -> str:
+        """
+        Conditionally include a block. if the machine is NOT in the given state.
+
+        Returns a new template placeholder like '{{ blocks/... }}'
+        so your render loop will pick it up on the next pass.
+        """
+        machine = self.machines.get_machine(machine_name)
+        if machine is None:
+            return f"@@`INVALID_MACHINE {machine_name} @@"
+
+        return self.unless_block(machine.state == state_name, block_path)
+
+    def machine_if_else_block(self, machine_name: str, state_name: str, if_block_path: str, else_block_path: str) -> str:
+        """
+        Conditionally include one of two blocks based on the state of a machine.
+
+        Returns a new template placeholder like '{{ blocks/... }}'
+        so your render loop will pick it up on the next pass.
+        """
+        machine = self.machines.get_machine(machine_name)
+        if machine is None:
+            return f"@@`INVALID_MACHINE {machine_name} @@"
+
+        return self.if_block_else(machine.state == state_name, if_block_path, else_block_path)
+
+    def if_clone_block(self, block_path: str) -> str:
+        """
+        Conditionally include a block. if this is a clone sesion
+
+        Returns a new template placeholder like '{{ blocks/... }}'
+        so your render loop will pick it up on the next pass.
+        """
+        return self.if_block(self.chat_session.is_clone_session, block_path)
+
+    def if_prime_block(self, block_path: str) -> str:
+        """
+        Conditionally include a block. if this is a clone sesion
+
+        Returns a new template placeholder like '{{ blocks/... }}'
+        so your render loop will pick it up on the next pass.
+        """
+        return self.unless_block(self.chat_session.is_clone_session, block_path)
+
+    def clone_prime_block(self, prefix: str) -> str:
+        """
+        Returns a block path based on whether this is a clone or prime session.
+        """
+        if self.chat_session.is_clone_session:
+            return f"{prefix}_clone"
+        else:
+            return f"{prefix}_prime"
+
+    def clone(self, as_child: bool = False, chat_user: Optional[ AbstractChatUser]=None,
+                    chat_session: Optional[AbstractChatSession] = None, client_wants_cancel: Optional[threading.Event] = None,
+                    parent_context: Optional[AbstractInteractionContext] = None,
+                    tool_providers: Optional[ToolProviderDict] = None, block_loader: Optional[AbstractBlockLoader] = None,
+                    notifier: Optional[AbstractUserNotifier] = None, env_provider: Optional[AbstractEnvProvider] = None,
+                    chat_session_manager: Optional[AbstractChatSessionManager]= None,
+                    runtime_callback: Optional[Callable[[BaseEvent], Awaitable[None]]] = None) -> 'InteractionContext':
+        """
+        Creates a clone of the current interaction context.
+        """
+        if parent_context is None:
+            parent_context = self if as_child else self.parent_context
+
+        if chat_user is None:
+            chat_user = self.chat_user
+
+        return InteractionContext(
+            chat_user=chat_user,
+            chat_session= chat_session or self.chat_session,
+            client_wants_cancel=client_wants_cancel or self.client_wants_cancel,
+            parent_context= parent_context,
+            tool_providers= tool_providers or self.tool_providers,
+            block_loader = block_loader or self.block_loader,
+            notifier = notifier or self.notifier,
+            env_provider = env_provider or chat_user,
+            chat_session_manager = chat_session_manager or self.chat_session_manager,
+            runtime_callback = runtime_callback or self.runtime_callback
+        )

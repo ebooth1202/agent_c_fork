@@ -4,21 +4,16 @@ import json
 import base64
 import re
 import shutil
-import logging
 import functools
 import glob
 
 
 from pathlib import Path
 from typing import Optional, Union, Tuple, Callable, TypeVar, List, Dict
-
 from agent_c.util.logging_utils import LoggingManager
-from agent_c.util.token_counter import TokenCounter
-from agent_c_tools.tools.workspace.base import BaseWorkspace, WorkspaceDataEntry
-from agent_c_tools.tools.workspace.util.trees.renderers.minimal import MinimalTreeRenderer
-from agent_c_tools.tools.workspace.util.trees.builders.local_file_system import LocalFileSystemTreeBuilder
-from .executors.local_storage.secure_command_executor import SecureCommandExecutor, CommandExecutionResult
-from .executors.local_storage.yaml_policy_provider import YamlPolicyProvider
+from agent_c.prompt_rendering.jinjalike_template import JinjaLikeTemplate
+from agent_c.agent_runtimes.util.token_counter import TokenCounter
+from agent_c.tools.base_workspace import BaseWorkspace
 
 # Type variable for function return types
 T = TypeVar('T')
@@ -48,7 +43,7 @@ class LocalStorageWorkspace(BaseWorkspace):
         return None
 
 
-    def __init__(self, entry: WorkspaceDataEntry, **kwargs):
+    def __init__(self, entry: 'WorkspaceDefinition', **kwargs):
         super().__init__(entry, **kwargs)
 
         self.workspace_root: Path = self._resolve_path(entry.path_or_bucket)
@@ -60,6 +55,8 @@ class LocalStorageWorkspace(BaseWorkspace):
         self.max_filename_length = 200
 
         # For OS level secure command execution
+        from .executors.local_storage.yaml_policy_provider import YamlPolicyProvider
+        from agent_c_tools.tools.workspace.executors.local_storage.secure_command_executor import SecureCommandExecutor
         policy_provider = YamlPolicyProvider()
         self.executor = SecureCommandExecutor(
             log_output=True,  # keep your logging
@@ -70,14 +67,16 @@ class LocalStorageWorkspace(BaseWorkspace):
 
     async def load_blocks(self):
         if self.block_folder.exists():
+            self._block_cache: Dict[str, 'JinjaLikeTemplate'] = {}
             file_paths = glob.glob(os.path.join(self.block_folder, "**/*.md"), recursive=True)
 
             for file_path in file_paths:
-                key = file_path.removeprefix(str(self.block_folder)).replace("\\", "/").removeprefix("/").removesuffix(".md").replace("/", "_")
+                key = file_path.removeprefix(str(self.block_folder)).replace("\\", "/").removeprefix("/").removesuffix(".md")
                 try:
                     with open(file_path, 'r', encoding='utf-8') as file:
                         content = file.read()
-                        self._block_cache[f"block_{key}"] = content
+
+                    self._block_cache[f"blocks_{key}"] = JinjaLikeTemplate(content)
                 except Exception as e:
                     self.logger.exception(f"Failed to read block file {file_path}: {e}", exc_info=True)
 
@@ -189,13 +188,13 @@ class LocalStorageWorkspace(BaseWorkspace):
             return self._error_response(error_msg)
 
         ignore_patterns = self._find_nearest_ignore_file(full_path)
-
+        from agent_c_tools.tools.workspace.util.trees.builders.local_file_system import LocalFileSystemTreeBuilder
         builder = LocalFileSystemTreeBuilder(ignore_patterns=ignore_patterns)
         if relative_path is not None and relative_path != '' and relative_path != '/':
             root_name = f"//{self.name}/{relative_path}"
         else:
             root_name = f"//{self.name}"
-
+        from agent_c_tools.tools.workspace.util.trees.renderers.minimal import MinimalTreeRenderer
         tree = builder.build_tree(start_path=str(full_path),
                                   root_name=root_name)
         renderer = MinimalTreeRenderer()
@@ -234,7 +233,11 @@ class LocalStorageWorkspace(BaseWorkspace):
         except Exception as e:
             return self._error_response(str(e))
 
-    async def read_internal(self, file_path: str, encoding: Optional[str] = "utf-8") -> str:
+    async def read_internal(self, file_path: str, encoding: Optional[str] = "utf-8", cache: bool = False) -> str:
+        content = await super().read_internal(file_path, cache=cache)
+        if content is not None:
+            return content
+
         valid, error_msg, full_path = self._validate_path(file_path)
         if not valid:
             raise ValueError(error_msg)
@@ -245,7 +248,11 @@ class LocalStorageWorkspace(BaseWorkspace):
 
             if full_path.is_file():
                 with open(full_path, 'r', encoding=encoding, errors='replace') as file:
-                    return file.read()
+                    content =  file.read()
+
+                if cache:
+                    self._file_cache[file_path] = content
+                return content
             else:
                 return self._error_response(f'The path {file_path} is not a file.')
         except Exception as e:
@@ -305,6 +312,7 @@ class LocalStorageWorkspace(BaseWorkspace):
         return full_path.is_dir()
 
     async def write(self, file_path: str, mode: str, data: str) -> str:
+        await super().write(file_path, mode, data)
         read_only_error = self._check_read_only()
         if read_only_error:
             return read_only_error
@@ -317,33 +325,43 @@ class LocalStorageWorkspace(BaseWorkspace):
         return await self._write_impl(file_path, mode, data, is_binary=True)
 
     async def _write_impl(self, file_path: str, mode: str, data: Union[str, bytes], is_binary: bool) -> str:
-        valid, error_msg, full_path = self._validate_path(file_path)
-        if not valid:
-            return self._error_response(error_msg)
-
         try:
-            self._ensure_parent_dirs(full_path)
-
-            if is_binary:
-                write_mode = 'wb' if (mode == 'write' or mode == 'wb') else 'ab'
-            else:
-                write_mode = 'w' if (mode == 'write' or mode == 'w') else 'a'
-
-            with open(full_path, write_mode, encoding=None if is_binary else 'utf-8') as file:
-                file.write(data)
-
-            action = 'written to' if write_mode.startswith('w') else 'appended in'
+            await self.write_internal(file_path, data, mode, is_binary)
+            action = 'written to' if mode.startswith('w') else 'appended in'
             return self._success_response(f'Data successfully {action} {file_path}.')
         except Exception as e:
             error_msg = f'An error occurred while writing to the file: {e}'
             self.logger.exception(f"Failed to write to the file: {file_path}")
             return self._error_response(error_msg)
 
+    async def write_internal(self, file_path: str,  data: Union[str, bytes], mode: str = 'w', is_binary: bool = False):
+        valid, error_msg, full_path = self._validate_path(file_path)
+        if not valid:
+            raise ValueError(error_msg)
+
+        try:
+            self._ensure_parent_dirs(full_path)
+
+            if is_binary:
+                write_mode = 'wb' if mode.startswith('w') else 'ab'
+            else:
+                write_mode = 'w' if mode.startswith('w') else 'a'
+
+            with open(full_path, write_mode, encoding=None if is_binary else 'utf-8') as file:
+                file.write(data)
+
+            return
+        except Exception as e:
+            error_msg = f'An error occurred while writing to the file: {e}'
+            self.logger.exception(f"Failed to write to the file: {file_path}")
+            raise RuntimeError(error_msg)
+
     async def cp(self, src_path: str, dest_path: str) -> str:
         """Copy a file or directory from src_path to dest_path within the workspace."""
         read_only_error = self._check_read_only()
         if read_only_error:
             return read_only_error
+        await super().cp(src_path, dest_path)
         return await self._transfer_impl(src_path, dest_path, is_move=False)
 
     async def mv(self, src_path: str, dest_path: str) -> str:
@@ -351,6 +369,7 @@ class LocalStorageWorkspace(BaseWorkspace):
         read_only_error = self._check_read_only()
         if read_only_error:
             return read_only_error
+        await super().mv(src_path, dest_path)
         return await self._transfer_impl(src_path, dest_path, is_move=True)
 
     async def _transfer_impl(self, src_path: str, dest_path: str, is_move: bool) -> str:
@@ -625,11 +644,12 @@ class LocalStorageWorkspace(BaseWorkspace):
     async def run_command(self, command: str,
                           working_directory: Optional[str] = None,
                           timeout: Optional[int]=None,
-                          suppress_success_output: Optional[bool] = None) -> CommandExecutionResult:
+                          suppress_success_output: Optional[bool] = None) -> 'CommandExecutionResult':
         """Run a shell command in the workspace with secure execution."""
         if working_directory:
             valid, error_msg, full_path = self._validate_path(working_directory, "working directory")
             if not valid:
+                from .executors.local_storage.secure_command_executor import CommandExecutionResult
                 return CommandExecutionResult(
                     status="error",
                     command=command,
@@ -648,4 +668,3 @@ class LocalStorageWorkspace(BaseWorkspace):
         }
         
         return await self.executor.execute_command(command=command, working_directory=working_directory, override_env=override_env, timeout=timeout, suppress_success_output=suppress_success_output)
-from agent_c_tools.tools.workspace.local_project import LocalProjectWorkspace  # noqa

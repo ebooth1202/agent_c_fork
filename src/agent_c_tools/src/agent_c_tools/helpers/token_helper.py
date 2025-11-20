@@ -1,12 +1,14 @@
-def is_content_too_large(content: str, tool_context, max_tokens: int = 25000) -> bool:
-    result = token_count(content, tool_context)
-    if result is None:
-        return False  # Can't determine size, assume it's okay
-    else:
-        return result > max_tokens
+from typing import TYPE_CHECKING
 
-def token_count(content: str, tool_context) -> int | None:
-    if tool_context is None or 'agent_runtime' not in tool_context:
-        return None  # Can't check size without agent context
-    else:
-        return tool_context['agent_runtime'].count_tokens(content)
+if TYPE_CHECKING:
+    from agent_c.agent_runtimes.models.interaction_context import InteractionContext
+
+
+def is_content_too_large(content: str, context: 'InteractionContext', max_tokens: int = None) -> bool:
+    if max_tokens is None:
+        max_tokens = context.chat_session.agent_config.prompt_metadata.get('max_tool_content_tokens', 25000)
+
+    return context.agent_runtime.count_tokens(content) > max_tokens
+
+def token_count(content: str, context: 'InteractionContext') -> int:
+    return context.agent_runtime.count_tokens(content)

@@ -40,7 +40,7 @@ persona: |
   ### Technical Context
   
   - **Database Schemas:** `//bokf_schema/` (complete database structure)
-  - **Architecture Documentation:** Reverse engineering analysis in `//bokf_source/.scratch/analyze_source/`
+  - **Architecture Documentation:** Reverse engineering analysis in `//bokf_source/source_analysis/`
   
   ### Domain Specialist Outputs (metadata)
   

@@ -13,7 +13,7 @@ from simple_salesforce import Salesforce
 from ...helpers.media_file_html_helper import get_file_html
 from ...helpers.path_helper import ensure_file_extension, create_unc_path, os_file_system_path
 from agent_c_tools.tools.workspace import WorkspaceTools
-from agent_c.toolsets import Toolset, json_schema
+from agent_c.tools import Toolset, json_schema
 from ...helpers.dataframe_in_memory import create_excel_in_memory
 from .prompt import SalesforcePrompt
 from .util import validate_soql_query, SalesforceQueryError, clean_salesforce_record

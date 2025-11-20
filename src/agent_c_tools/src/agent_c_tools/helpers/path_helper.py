@@ -1,6 +1,8 @@
 from typing import List, Tuple, Optional
 import logging
 
+from agent_c.agent_runtimes.models.interaction_context import InteractionContext
+from agent_c.tools.base_workspace import WorkspacePath
 from ..tools.workspace import WorkspaceTools
 
 logger = logging.getLogger(__name__)
@@ -37,17 +39,14 @@ def ensure_file_extension(filename: str, extension: str) -> str:
         return f"{filename}{extension}"
     return filename
 
-def os_file_system_path(workspace_tool: WorkspaceTools, unc_path: str) -> str|None:
-    try:
-        _, workspace_obj, rel_path = workspace_tool._parse_unc_path(unc_path)
-        if workspace_obj and hasattr(workspace_obj, 'full_path'):
-            return workspace_obj.full_path(rel_path, mkdirs=False)
-        return None
-    except Exception as e:
-        logger.error(f"Error getting file system path: {e}")
-        return None
+def os_file_system_path(context: 'InteractionContext', unc_path: str) -> str|None:
+    w_path = WorkspacePath(unc_path, context)
+    if w_path.error_message is not None:
+        return  None
 
-def os_path(workspace_tools: WorkspaceTools,
+    return w_path.os_path(False)
+
+def os_path(context: 'InteractionContext', workspace_tools: WorkspaceTools,
                         unc_path: str,
                         *,
                         mkdirs: bool = False) -> Tuple[Optional[str], Optional[str]]:
@@ -56,13 +55,12 @@ def os_path(workspace_tools: WorkspaceTools,
 
     Returns (error, abs_path). If error is not None, abs_path is None.
     """
-    err, workspace, rel_path = workspace_tools.validate_and_get_workspace_path(unc_path)
-    if err:
-        return err, None
-    try:
-        abs_path = workspace.full_path(rel_path or "", mkdirs=mkdirs)  # validated + normalized
-        if not abs_path:
-            return f"Invalid path: {rel_path!r}", None
-        return None, abs_path
-    except Exception as e:
-        return f"Failed to resolve path: {e}", None
+    w_path = WorkspacePath(unc_path, context)
+    if w_path.error_message is not None:
+        return w_path.error_message, None
+
+    abs_path = w_path.os_path(mkdirs)
+    if abs_path is None:
+        return f"Invalid path: {w_path.path!r}", abs_path
+
+    return None, abs_path

@@ -5,7 +5,7 @@ import logging
 
 from newsapi.newsapi_client import NewsApiClient
 
-from agent_c.toolsets import json_schema, Toolset
+from agent_c.tools import json_schema, Toolset
 
 class NewsApiTools(Toolset):
     """
@@ -39,7 +39,7 @@ class NewsApiTools(Toolset):
     """
     def __init__(self, **kwargs):
         super().__init__(**kwargs, name='newsapiorg', needed_keys=['NEWSAPI_API_KEY'])
-        api_key = kwargs.get('api_key', os.environ['NEWSAPI_API_KEY'])
+        api_key = self.get_env('NEWSAPI_API_KEY')
         self.newsapi = NewsApiClient(api_key=api_key)
         self.logger: logging.Logger = logging.getLogger(__name__)
 

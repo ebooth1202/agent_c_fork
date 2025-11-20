@@ -1,16 +1,11 @@
-from typing import Any, Optional, Dict
-import re
-import markdown
-import yaml
-import json
+from typing import Optional, TYPE_CHECKING
 
-from agent_c.models.agent_config import CurrentAgentConfiguration
-from agent_c.models.events import SystemMessageEvent
-from agent_c.models.events.chat import SubsessionStartedEvent, SubsessionEndedEvent
-from agent_c.toolsets import Toolset, json_schema
-from agent_c.util import MnemonicSlugs
+from agent_c.serializers.json import JSONStringSerializer
+from agent_c.tools.tool_decorator import agentc_tool
 from .base import AgentAssistToolBase
-from .prompt import AgentAssistSection
+
+if TYPE_CHECKING:
+    from agent_c.agent_runtimes.models.interaction_context import InteractionContext
 
 class AgentAssistTools(AgentAssistToolBase):
     """
@@ -18,113 +13,31 @@ class AgentAssistTools(AgentAssistToolBase):
     Your agent can delegate specific tasks to expert agents, have ongoing conversations with them, or get one-time
     assistance with particular challenges that require specialized knowledge or capabilities.
     """
-    def __init__(self, **kwargs: Any):
-        if not 'name' in kwargs:
-            kwargs['name'] = 'aa'
+    name: str ='aa'
+    def __init__(self, delegation_type: str = 'assist', message_prefix: str = None):
 
-        super().__init__( **kwargs)
-        self.section = AgentAssistSection(tool=self)
+        if message_prefix is None:
+            message_prefix = "# Agent Assist Tool Notice\nThe following request is from another agent. The agent is delegating a task for YOU the expert.\n\n---\n\n"
 
-
-
-    @staticmethod
-    def fix_markdown_formatting(text: str) -> str:
-        """Fix common markdown formatting issues caused by missing newlines."""
-
-        if not isinstance(text, str):
-            text = str(text)
-
-        print("=== BEFORE FIXING ===")
-        print(repr(text))
-        print("=== END BEFORE ===")
-
-        # STEP 1: Handle specific cases first (bold followed by lists)
-        original_text = text
-        text = re.sub(r'(\*\*[^*]+\*\*:?)\n([-*+] )', r'\1\n\n\2', text)
-        if text != original_text:
-            print("=== AFTER BOLD→BULLET FIX ===")
-            print(repr(text))
-            print("=== END AFTER ===")
-
-        text = re.sub(r'(\*\*[^*]+\*\*:?)\n(\d+\. )', r'\1\n\n\2', text)
-
-        # STEP 2: Handle general cases
-        text = re.sub(r'(?<!^)(?<!\n\n)(\n[-*+] )', r'\n\1', text)
-        text = re.sub(r'(?<!^)(?<!\n\n)(\n\d+\. )', r'\n\1', text)
-
-        # STEP 3: Other markdown elements
-        text = re.sub(r'(?<!^)(?<!\n\n)(\n#{1,6} )', r'\n\1', text)
-        text = re.sub(r'(?<!^)(?<!\n\n)(\n```)', r'\n\1', text)
-        text = re.sub(r'(?<!^)(?<!\n\n)(\n> )', r'\n\1', text)
-        text = re.sub(r'(?<!^)(?<!\n\n)(\n---)', r'\n\1', text)
-        text = re.sub(r'(?<!^)(?<!\n\n)(\n\*\*\*)', r'\n\1', text)
-
-        print("=== FINAL RESULT ===")
-        print(repr(text))
-        print("=== END FINAL ===")
-
-        return markdown.markdown(text, extensions=['markdown.extensions.nl2br', 'markdown.extensions.tables'])
-
-    @json_schema(
-        ('Make a request of an agent and receive a response. This is a reasoning agent with a large thinking budget. '
-         'This is a "oneshot" request, meaning that the agent will not be able to remember anything from this '
-         'request in the future.'),
-        {
-            'request': {
-                'type': 'string',
-                'description': 'A question, or request for the agent.',
-                'required': True
-            },
-            'agent_key': {
-                'type': 'string',
-                'description': 'The ID key of the agent to make a request of.',
-                'required': True
-            },
-            'process_context': {
-                'type': 'string',
-                'description': 'Optional process rules, context, or specific instructions to provide to the assistant. This will be prepended to the assistant\'s persona to guide its behavior for this oneshot.',
-                'required': False
-            }
-        }
-    )
-    async def oneshot(self, **kwargs) -> str:
-        request: str = ("# Agent Assist Tool Notice\nThe following oneshot request is from another agent. "
-                        f"The agent is delegating a task for YOU to perform.\n\n---\n\n{kwargs.get('request')}\n")
-        tool_context: Dict[str, Any] = kwargs.get('tool_context')
-        process_context: Optional[str] = kwargs.get('process_context')
-        calling_agent_config: CurrentAgentConfiguration = tool_context.get('agent_config', tool_context.get('active_agent'))
-
-        user_session_id = tool_context.get('user_session_id', tool_context['session_id'])
-        parent_session_id = tool_context.get('session_id')
-
-        calling_agent_key: str = calling_agent_config.key
-
-        try:
-            agent_config = self.agent_loader.catalog[kwargs.get('agent_key')]
-        except Exception:
-            return f"Error: Agent {kwargs.get('agent_key')} not found in catalog."
-
-        content = f"**{calling_agent_key} agent** requesting assistance:\n\n{request}"
+        super().__init__(message_prefix=message_prefix, delegation_type=delegation_type)
 
 
-        agent_session_id = f"oneshot-{MnemonicSlugs.generate_slug(2)}"
+    @agentc_tool
+    async def oneshot(self, context: 'InteractionContext', request: str, agent_key: str, process_context: Optional[str]) -> str:
+        """
+        Make a request of another agent and receive a response. This is a "oneshot" request, meaning that the agent will not be able to remember anything from this request in the future.
 
-        await tool_context['bridge'].send_system_message(f"Oneshot interaction started by {calling_agent_key} with {agent_config.key}.", "info")
+        Args:
+            request (str): A question, or request for the agent.
+            agent_key (str): The ID key of the agent to make a request of.
+            process_context (Optional[str]): Optional process rules, context, or specific instructions to provide to the assistant.
 
-        messages = await self.agent_oneshot(content,
-                                            agent_config,
-                                            parent_session_id,
-                                            user_session_id,
-                                            tool_context,
-                                            process_context=process_context,
-                                            client_wants_cancel=tool_context.get('client_wants_cancel', None),
-                                            agent_session_id=agent_session_id,
-                                            sub_agent_type="assist",
-                                            prime_agent_key=calling_agent_config.key)
+        Returns:
+            str: The final messages from the agent in JSON format
+        """
+        chat_session = await self._agent_chat(context, request,  process_context=process_context, one_shot=True)
 
-        await tool_context['bridge'].send_system_message(f"Oneshot interaction complete between {calling_agent_key} and {agent_config.key} for oneshot request.", "info")
-
-
+        messages = chat_session.messages if chat_session else []
 
         if messages is not None and len(messages) > 0:
             last_message = messages[-1]
@@ -132,101 +45,60 @@ class AgentAssistTools(AgentAssistToolBase):
             response = {'notice': 'This response is also displayed in the UI for the user, you do not need to relay it.',
                         'agent_message': last_message}
 
-            return json.dumps(response, ensure_ascii=False)
+            return JSONStringSerializer.serialize(response)
 
-        await self._raise_event(SystemMessageEvent(content=f"Agent Assist session {agent_session_id} completed with no messages returned.",
-                                                   session_id=agent_session_id, parent_session_id=parent_session_id,
-                                                   user_session_id=user_session_id, ), tool_context['streaming_callback'])
+        await context.send_system_message(f"{self.delegation_type.title()} cone-shot completed with no messages returned.", "warning")
 
-        return f"No messages returned from agent session {agent_session_id}.  This usually means that you overloaded the agent with too many tasks."
+        return f"No messages returned from agent.  This usually means that you overloaded the agent with too many tasks."
 
-    @json_schema(
-        'Begin or resume a chat session with an agent assistant. The return value will be the final output from the agent along with the agent session ID.',
-        {
-            'message': {
-                'type': 'string',
-                'description': 'The message .',
-                'required': True
-            },
-            'agent_key': {
-                'type': 'string',
-                'description': 'The ID key of the agent to chat with.',
-                'required': True
-            },
-            'process_context': {
-                'type': 'string',
-                'description': 'Optional process rules, context, or specific instructions to provide to the assistant. This will be prepended to the assistant\'s persona to guide its behavior for this interaction.',
-                'required': False
-            },
-            'session_id': {
-                'type': 'string',
-                'description': 'Populate this with a an agent session ID to resume a chat session',
-                'required': False
-            }
-        }
-    )
-    async def chat(self, **kwargs) -> str:
-        message: str = ("# Agent Assist Tool Notice\nThe following chat message is from another agent. "
-                        f"The agent is delegating to YOU for your expertise.\n\n---\n\n{kwargs.get('message')}\n")
-        tool_context: Dict[str, Any] = kwargs.get('tool_context')
-        agent_session_id: Optional[str] = kwargs.get('session_id', None)
-        process_context: Optional[str] = kwargs.get('process_context')
+    @agentc_tool
+    async def chat(self, context: 'InteractionContext', message: str, agent_key: Optional[str] = None, agent_session_id: Optional[str] = None,  process_context: Optional[str] = '') -> str:
+        """
+        Begin or resume a chat session with another agent.
 
-        try:
-            agent_config = self.agent_loader.catalog[kwargs.get('agent_key')]
-        except Exception:
-            return f"Error: Agent {kwargs.get('agent_key')} not found in catalog."
+        Args:
+            message (str): The message .
+            agent_key (Optional[str]): The ID key of the agent to chat with, required if agent_session_id is not provided.
+            agent_session_id (Optional[str]): Populate this with an existing  agent session ID to resume a chat session, required if agent_key is not provided.
+            process_context (Optional[str]): Optional process rules, context, or specific instructions to provide to the assistant. This will be included in the assistant's instructions
 
-        calling_agent_config: CurrentAgentConfiguration = tool_context.get('agent_config', tool_context.get('active_agent'))
-        user_session_id = tool_context.get('user_session_id', tool_context['session_id'])
-        parent_session_id = tool_context.get('session_id')
-        calling_agent_key: str = calling_agent_config.key
-        content = f"**{calling_agent_key}** requesting assistance:\n\n{message}"
+        Returns:
+            str: The final output from the agent along with the agent session ID in JSON format.
+        """
+        if agent_key is None and agent_session_id is None:
+            return "Error: You must provide either an agent_key to start a new chat session or an agent_session_id to resume an existing session."
 
-        await tool_context['bridge'].send_system_message(f"Chat interaction started by {calling_agent_key} with {agent_config.key}.", "info")
+        chat_session = await self._agent_chat(context,
+                                              message,
+                                              with_agent_key=agent_key,
+                                              agent_session_id=agent_session_id,
+                                              process_context=process_context,
+                                              one_shot=False)
 
-        agent_session_id, messages = await self.agent_chat(content,
-                                                           agent_config,
-                                                           parent_session_id,
-                                                           user_session_id,
-                                                           tool_context,
-                                                           process_context=process_context,
-                                                           client_wants_cancel=tool_context.get('client_wants_cancel', None),
-                                                           agent_session_id=agent_session_id,
-                                                           sub_agent_type="assist",
-                                                           prime_agent_key=calling_agent_config.key
-                                                           )
-        await tool_context['bridge'].send_system_message(f"Chat interaction complete between {calling_agent_key} and {agent_config.key}.", "info")
+        messages = chat_session.messages if chat_session else []
 
         if messages is not None and len(messages) > 0:
             last_message = messages[-1]
 
             response = {'notice': 'This response is also displayed in the UI for the user, you do not need to relay it.',
+                        'session_id': chat_session.session_id,
                         'agent_message': last_message}
 
-            return json.dumps(response, ensure_ascii=False)
+            return JSONStringSerializer.serialize(response)
 
-        await self._raise_event(SystemMessageEvent(content=f"Agent Assist session {agent_session_id} completed with no messages returned.",
-                                                   session_id=agent_session_id, parent_session_id=parent_session_id,
-                                                   user_session_id=user_session_id,), tool_context['streaming_callback'])
+        await context.send_system_message(f"{self.delegation_type.title()} chat session {agent_session_id} completed with no messages returned.",)
 
-        return f"No messages returned from agent session {agent_session_id}.  This usually means that you overloaded the agent with too many tasks."
+        return f"No messages returned from assistant session {agent_session_id}.  This usually means that you overloaded the agent with too many tasks."
 
-    @json_schema(
-        'Load an agent agent as a YAML string for you to review',
-        {
-            'agent_id': {
-                'type': 'string',
-                'description': 'The ID of the agent to load.',
-                'required': True
-            },
-        }
-    )
-    async def load_agent(self, **kwargs) -> str:
+
+    @agentc_tool
+    async def load_agent(self, context: 'InteractionContext', agent_id: str) -> str:
+        """
+        Load an agent from the catalog and return its configuration
+        Args:
+            agent_id (str): The ID of the agent to load.
+        """
         try:
-            return yaml.dump(self.agent_loader.catalog[kwargs.get('agent_id')].model_dump(), allow_unicode=True)
+            return self._serialize(context.chat_user.runtime_factory.agent_config_loader.catalog[agent_id])
         except Exception:
-            return f"Error: Agent {kwargs.get('agent_id')} not found in catalog."
-
-# Register the toolset
-Toolset.register(AgentAssistTools, required_tools=['WorkspaceTools'])
+            return f"Error: Agent {agent_id} not found in catalog."

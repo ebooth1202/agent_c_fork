@@ -1,9 +1,7 @@
 from pathlib import Path
 from typing import Any, Dict, Type, TypeVar, Optional, List
-from pydantic import ValidationError
 
-from agent_c.config import locate_config_path
-from agent_c.prompting.prompt_section import PromptSection
+from agent_c.prompt_rendering.prompt_section import PromptSection
 from agent_c.util.string import to_snake_case
 
 

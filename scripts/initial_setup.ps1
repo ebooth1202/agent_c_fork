@@ -381,6 +381,9 @@ if (Test-Path ".env") {
         # Open in default text editor
         Show-Info "Opening .env in editor..."
         notepad.exe .env
+        Write-Host ""
+        Show-Info "Press any key to continue after editing .env"
+        $null = $Host.UI.RawUI.ReadKey("NoEcho,IncludeKeyDown")
     } else {
         Write-Warning "example.env not found, skipping .env creation"
     }
@@ -442,11 +445,16 @@ if (Test-Path $activateScript) {
     } catch {
         Write-Error "Failed to activate virtual environment: $_"
         Write-Warning "You may need to set execution policy: Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser"
+        Write-Host ""
+        Show-Info "Press any key to exit"
+        $null = $Host.UI.RawUI.ReadKey("NoEcho,IncludeKeyDown")
         exit 1
     }
 } else {
     Write-Error "Virtual environment activation script not found at: $activateScript"
-    exit 1
+    Write-Host ""
+    Show-Info "Press any key to exit"
+    $null = $Host.UI.RawUI.ReadKey("NoEcho,IncludeKeyDown")
 }
 
 # 12. Configure npm and install global packages
@@ -465,7 +473,10 @@ try {
     Show-Success "Typescript installed"
 } catch {
     Write-Error "Failed to install Typescript: $_"
-    exit 1
+    Write-Host ""
+    Show-Info "Press any key to exit"
+    $null = $Host.UI.RawUI.ReadKey("NoEcho,IncludeKeyDown")
+    exit 2
 }
 
 Show-Info "Installing pnpm globally..."
@@ -474,7 +485,10 @@ try {
     Show-Success "pnpm installed"
 } catch {
     Write-Error "Failed to install pnpm: $_"
-    exit 1
+    Write-Host ""
+    Show-Info "Press any key to exit"
+    $null = $Host.UI.RawUI.ReadKey("NoEcho,IncludeKeyDown")
+    exit 3
 }
 
 Show-Info "Installing lerna globally..."
@@ -485,7 +499,10 @@ try {
     Show-Success "lerna installed"
 } catch {
     Write-Error "Failed to install lerna: $_"
-    exit 1
+    Write-Host ""
+    Show-Info "Press any key to exit"
+    $null = $Host.UI.RawUI.ReadKey("NoEcho,IncludeKeyDown")
+    exit 4
 }
 
 Write-Header "Generating SSL certs"
@@ -494,7 +511,10 @@ try {
     Show-Success "certs generated."
 } catch {
     Write-Error "Failed to generate certs: $_"
-    exit 1
+    Write-Host ""
+    Show-Info "Press any key to exit"
+    $null = $Host.UI.RawUI.ReadKey("NoEcho,IncludeKeyDown")
+    exit 5
 }
 
 # 13. Install TypeScript Client SDK dependencies
@@ -508,7 +528,10 @@ if (Test-Path $sdkPath) {
         Show-Success "SDK dependencies installed"
     } catch {
         Write-Error "Failed to build TypeScript SDK: $_"
-        exit 1
+        Write-Host ""
+        Show-Info "Press any key to exit"
+        $null = $Host.UI.RawUI.ReadKey("NoEcho,IncludeKeyDown")
+        exit 6
     }
 } else {
     Write-Warning "TypeScript SDK path not found, skipping SDK setup"
@@ -525,10 +548,17 @@ if (Test-Path $installDepsScript) {
         Show-Success "Python dependencies installed"
     } catch {
         Write-Error "Failed to install Python dependencies: $_"
-        exit 1
+        Write-Host ""
+        Show-Info "Press any key to exit"
+        $null = $Host.UI.RawUI.ReadKey("NoEcho,IncludeKeyDown")
+        exit 7
     }
 } else {
     Write-Warning "install_deps.bat not found at: $installDepsScript"
+    Write-Host ""
+    Show-Info "Press any key to exit"
+    $null = $Host.UI.RawUI.ReadKey("NoEcho,IncludeKeyDown")
+    exit 8
 }
 
 # Final Summary

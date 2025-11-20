@@ -1,0 +1,867 @@
+import asyncio
+import copy
+import json
+import time
+import httpcore
+import base64
+from enum import Enum, auto
+from typing import Any, List, Union, Dict, TYPE_CHECKING, Optional
+
+from anthropic import AsyncAnthropic, APITimeoutError, Anthropic, RateLimitError, AsyncAnthropicBedrock
+
+from agent_c.agent_runtimes.runtimes.base import BaseAgentRuntime
+from agent_c.agent_runtimes.models.runtime_events.chat import AnthropicUserMessageEvent
+from agent_c.interfaces.callable_tool import AbstractCallableTool
+from agent_c.util.logging_utils import LoggingManager
+from agent_c.agent_runtimes.util.token_counter import TokenCounter
+from agent_c.interfaces.env_provider import AbstractEnvProvider
+from agent_c.util.os_env_provider import ensure_env_provider
+from anthropic.types import MessageParam
+
+if TYPE_CHECKING:
+    from agent_c.agent_runtimes.models.interaction_context import InteractionContext, InteractionInputs
+
+
+SERVER_TOOL_RESULT_TYPES = ['web_search_tool_result', 'code_execution_tool_result', 'mcp_tool_result', 'web_fetch_tool_result']
+
+DEFAULT_CLAUDE_MODEL = "claude-sonnet-4-5"
+
+class ThinkToolState(Enum):
+    """Enum representing the state of the think tool processing."""
+    INACTIVE = auto()   # Not currently processing a think tool
+    WAITING = auto()    # Waiting for the JSON to start
+    EMITTING = auto()   # Processing and emitting think tool content
+
+
+class ClaudeAgentRuntime(BaseAgentRuntime):
+    """
+    Claude Chat Agent with optimized lazy JSON processing.
+    
+    Key optimization: Tool arguments are kept as accumulated strings during streaming
+    and only parsed to JSON at tool execution time. This reduces memory overhead
+    during streaming while maintaining backward compatibility.
+    
+    CRITICAL: The "think" tool has special handling that streams arguments directly
+    to the client as thought deltas. This functionality is preserved exactly.
+    """
+    CLAUDE_MAX_TOKENS: int = 64000
+    class ClaudeTokenCounter(TokenCounter):
+
+        def __init__(self):
+            self.anthropic: Anthropic = Anthropic()
+
+        def count_tokens(self, text: str) -> int:
+            try:
+                param = MessageParam(role="user", content=text)
+                response = self.anthropic.messages.count_tokens(model="claude-3-7-sonnet-20250219", messages=[param])
+                return response.input_tokens
+            except Exception as e:
+                LoggingManager(__name__).get_logger().exception(f"Failed to count tokens {e}", exc_info=True)
+            return 0
+
+
+    def __init__(self, client,  env_provider: Optional[AbstractEnvProvider] = None, **kwargs) -> None:
+        """
+        Initialize ChatAgent object.
+
+        Non-Base Parameters:
+        client: AsyncAnthropic, default is AsyncAnthropic()
+            The client to use for making requests to the Anthropic API.
+        max_tokens: int, optional
+            The maximum number of tokens to generate in the response.
+        """
+        kwargs['token_counter'] = kwargs.get('token_counter', ClaudeAgentRuntime.ClaudeTokenCounter())
+        super().__init__(env_provider=env_provider, vendor="anthropic", **kwargs)
+        self.client: Union[AsyncAnthropic,AsyncAnthropicBedrock] = client
+        self.supports_multimodal = True
+        self.can_use_tools = True
+        self.allow_betas = bool(self.env_provider.get_env("AGENT_C_CLAUDE_ALLOW_BETAS", "True"))
+
+
+    @property
+    def default_model_name(self) -> str:
+        return self.env_provider.get_env("AGENT_C_DEFAULT_CLAUDE_MODEL", DEFAULT_CLAUDE_MODEL)
+
+    @classmethod
+    def client(cls, env_provider: Optional[AbstractEnvProvider] = None, **kwargs):
+        """Create an AsyncAnthropic client using environment variables."""
+        env_provider = ensure_env_provider(env_provider)
+        kwargs['api_key'] = env_provider.get_env("ANTHROPIC_API_KEY",  env_provider.get_env("CLAUDE_API_KEY"))
+        kwargs['auth_token'] = env_provider.get_env("ANTHROPIC_AUTH_TOKEN", env_provider.get_env("CLAUDE_AUTH_TOKEN"))
+        kwargs['base_url'] = env_provider.get_env("ANTHROPIC_BASE_URL", env_provider.get_env("CLAUDE_BASE_URL"))
+
+        return AsyncAnthropic(**kwargs)
+
+    @property
+    def tool_format(self) -> str:
+        return "claude"
+
+    @staticmethod
+    def _context_opts() -> dict[str, Any]:
+        opts = {
+                "edits": [
+                    {
+                        "type": "clear_tool_uses_20250919",
+                        "trigger": {
+                            "type": "input_tokens",
+                            "value": 80000
+                        },
+                        "keep": {
+                            "type": "tool_uses",
+                            "value": 4
+                        },
+                        "clear_at_least": {
+                            "type": "input_tokens",
+                            "value": 5000
+                        },
+                        "exclude_tools": ["think", "wsp_get_task", "wsp_update_task", "wsp_add_lesson_learned", 'act_chat', 'ateam_chat']
+                    }
+                ]
+            }
+        return opts
+
+    async def __build_completion_opts(self, context: 'InteractionContext') -> dict[str, Any]:
+        model_config = self.model_configs[context.chat_session.agent_config.model_id]
+        model_name: str = model_config['id']
+
+        await self._add_user_input_to_history(context)
+
+        temperature: float = 1
+        max_tokens: int = self.CLAUDE_MAX_TOKENS
+        completion_opts: Dict[str, Any] = {"model": model_name.removeprefix("bedrock_"),
+                                           "messages": context.chat_session.messages,
+                                           "max_tokens": max_tokens,
+                                           'temperature': temperature}
+
+
+        if self.allow_betas:
+            tool_betas = ["code-execution-2025-08-25", "computer-use-2025-01-24",
+                          "web-fetch-2025-09-10", "mcp-client-2025-04-04"]
+
+            if "sonnet" in model_name:
+                if '-4' in model_name:
+                    completion_opts['betas'] = ["context-1m-2025-08-07", "context-management-2025-06-27",  "files-api-2025-04-14", 'interleaved-thinking-2025-05-14']
+                else:
+                    completion_opts['betas'] = ["token-efficient-tools-2025-02-19", "output-128k-2025-02-19", "files-api-2025-04-14"]
+                    max_tokens = 128000
+            elif '-4' in model_name:
+                completion_opts['betas'] =["token-efficient-tools-2025-02-19", "files-api-2025-04-14", "context-management-2025-06-27"]
+
+            if "context-management-2025-06-27" in completion_opts.get('betas', []):
+                completion_opts['context_management'] = self._context_opts()
+
+            completion_opts['betas'].extend(tool_betas)
+
+        budget_tokens: int = context.chat_session.agent_config.agent_params.budget_tokens
+        if budget_tokens > 0:
+            completion_opts['thinking'] = {"budget_tokens": budget_tokens, "type": "enabled"}
+            completion_opts['temperature'] = 1
+
+        completion_opts['max_tokens'] = max_tokens
+        completion_opts["metadata"] = {'user_id': context.chat_user.user_id}
+
+        return completion_opts
+
+
+    @staticmethod
+    def process_escapes(text):
+        return text.replace("\\n", "\n").replace('\\"', '"').replace("\\\\", "\\")
+
+
+    async def chat(self, context: 'InteractionContext') -> List[dict[str, Any]]:
+        """Main method for interacting with Claude API. Split into smaller helper methods for clarity."""
+        completion_opts = await self.__build_completion_opts(context)
+
+        await self._raise_interaction_start(context)
+
+        delay = 3  # Initial delay between retries
+        async with (self.semaphore):
+            while delay <= self.max_delay:
+                completion_opts['system'] = await context.render_system_prompt()
+                completion_opts['tools']  = context.tool_collection.tool_schemas("claude")
+                await self._raise_completion_start(context, completion_opts)
+                await self._raise_system_prompt(context, completion_opts["system"])
+                # Check for cancellation before starting new completion
+                if context.client_wants_cancel.is_set():
+                    self.logger.info(f"Client requested cancellation before completion start for interaction {context.interaction_id}")
+                    await self._raise_completion_end(context, completion_opts, stop_reason="client_cancel" )
+                    await self._raise_interaction_end(context)
+                    return context.chat_session.messages
+                    
+                try:
+                    # Stream handling encapsulated in a helper method
+                    state = await self._handle_claude_stream(context, completion_opts)
+
+                    if state['complete'] and state['stop_reason'] != 'tool_use':
+                        self.logger.info(f"Interaction {context.interaction_id} stopped with reason: {state['stop_reason']}")
+                        return context.chat_session.messages
+                        
+                    # Check for cancellation after tool processing
+                    if state['complete'] and state['stop_reason'] == 'client_cancel':
+                        self.logger.info(f"Interaction {context.interaction_id} cancelled during tool processing")
+                        # Fire necessary events for proper cleanup
+                        await self._raise_interaction_end(context)
+                        return context.chat_session.messages
+
+                    new_system_prompt  = await context.render_system_prompt()
+                    completion_opts["system"] = new_system_prompt
+                    await self._raise_system_prompt(context, new_system_prompt)
+                    completion_opts['tools'] = context.tool_collection.tool_schemas('claude')
+                    delay = 3
+                except RateLimitError:
+                    self.logger.warning(f"Ratelimit. Retrying...Delay is {delay} seconds")
+                    await self._raise_system_event(context, f"Rate limit reach, slowing down... Delay is {delay} seconds \n", severity="warning")
+                    delay = await self._handle_retryable_error(delay)
+                except APITimeoutError:
+                    self.logger.warning(f"API Timeout. Retrying...Delay is {delay} seconds")
+                    await self._raise_system_event(context, f"Claude API is overloaded, retrying... Delay is {delay} seconds \n", severity="warning")
+                    delay = await self._handle_retryable_error(delay)
+                except httpcore.RemoteProtocolError:
+                    self.logger.warning(f"Remote protocol error encountered, retrying...Delay is {delay} seconds")
+                    await self._raise_system_event(context, f"Claude API crashed, retrying... Delay is {delay} seconds \n", severity="warning")
+                    delay = await self._handle_retryable_error(delay)
+                except Exception as e:
+                    if "overloaded" in str(e).lower() or "incomplete chunked read" in str(e):
+                        self.logger.warning(f"Claude API is overloaded, retrying... Delay is {delay} seconds")
+                        await self._raise_system_event(context, f"Claude API is overloaded, retrying... Delay is {delay} seconds \n", severity="warning")
+                        delay = await self._handle_retryable_error(delay)
+                    else:
+                        self.logger.exception(f"Uncoverable error during Claude chat: {e}", exc_info=True)
+                        await self._raise_system_event(context, f"Exception calling `client.messages.stream`.\n\n{e}\n")
+                        await self._raise_completion_end(context, completion_opts, stop_reason="exception")
+                        return []
+
+        self.logger.warning("ABNORMAL TERMINATION OF CLAUDE CHAT")
+        await self._raise_system_event(context, f"ABNORMAL TERMINATION OF CLAUDE CHAT")
+        await self._raise_completion_end(context, completion_opts, stop_reason="ABEND")
+        return context.chat_session.messages
+
+
+    async def _handle_retryable_error(self, delay):
+        """Handle retryable errors with exponential backoff."""
+        await self._exponential_backoff(delay)
+        return delay * 2  # Return the new delay for the next attempt
+
+    async def _handle_claude_stream(self, context: 'InteractionContext', completion_opts: Dict[str, Any]  ) -> Dict[str, Any]:
+        """Handle the Claude API streaming response."""
+        # Initialize state trackers
+        state = self._init_stream_state()
+        state['interaction_id'] = context.interaction_id
+
+        if "betas" in  completion_opts:
+            stream_source = self.client.beta
+        else:
+            stream_source = self.client
+
+        try:
+            completion_opts['messages'] = context.chat_session.messages
+            async with stream_source.messages.stream(**completion_opts) as stream:
+                async for event in stream:
+                    await self._process_stream_event(event, state, context, completion_opts)
+
+                    if context.client_wants_cancel.is_set():
+                        self.logger.info("Client requested cancellation.")
+                        state['complete'] = True
+                        state['stop_reason'] = "client_cancel"
+
+                    # If we've reached the end of a non-tool response, return
+                    if state['complete'] and state['stop_reason'] != 'tool_use':
+                        if state['stop_reason'] == 'refusal':
+                            self.logger.warning("Call resulted in refusal, ending interaction.")
+
+                        await self._raise_interaction_end(context)
+                        return state
+
+                    # If we've reached the end of a tool call response, continue after processing tool calls
+                    elif state['complete'] and state['stop_reason'] == 'tool_use':
+                        if state['collected_tool_calls']:
+                            await self._finalize_tool_calls(state, context)
+
+                        # Check if finalize_tool_calls set cancellation state
+                        if state['stop_reason'] == 'client_cancel':
+                            await self._raise_interaction_end(context)
+                            return state
+
+                        return  state
+
+                    await asyncio.sleep(0)
+        except Exception as e:
+            self.logger.exception(f"Exception during Claude streaming: {e}", exc_info=True)
+            await self._raise_system_event(context, f"Exception during Claude streaming: {e}\n")
+            state['complete'] = True
+            state['stop_reason'] = "exception"
+
+        return state
+
+    @staticmethod
+    def _init_stream_state() -> Dict[str, Any]:
+        """Initialize the state object for stream processing."""
+        return {
+            "collected_messages": [],
+            "collected_tool_calls": [],
+            "server_tool_calls": [],
+            "server_tool_responses": [],
+            "input_tokens": 0,
+            "output_tokens": 0,
+            "model_outputs": [],
+            "current_block_type": None,
+            "current_thought": None,
+            "current_agent_msg": None,
+            "think_tool_state": ThinkToolState.INACTIVE,
+            "think_partial": "",
+            "think_escape_buffer": "",  # Added to track escape buffer
+            "tool_json_buffers": [],  # JSON buffers for each tool call (lazy processing)
+            "stop_reason": None,
+            "complete": False,
+            "interaction_id": None,
+            # Performance optimization: cache concatenated tool calls
+            "cached_all_tool_calls": [],
+            "tool_calls_cache_dirty": False,
+            # Text delta batching for performance (NOT for think tool - preserve streaming)
+            "text_delta_buffer": "",
+            "text_delta_batch_size": 50,  # Batch size for text deltas
+            "last_text_delta_time": 0
+        }
+
+
+    async def _process_stream_event(self, event, state, context: 'InteractionContext', completion_opts) -> None:
+        """Process a single event from the Claude stream."""
+        event_type = event.type
+        await asyncio.sleep(0)
+        if event_type == "message_start":
+            await self._handle_message_start(event, state, context)
+        elif event_type == "content_block_delta":
+            await self._handle_content_block_delta(event, state, context)
+        elif event_type == "message_stop":
+            await self._handle_message_stop(event, state, context, completion_opts)
+        elif event_type == "content_block_start":
+            await self._handle_content_block_start(event, state, context)
+        elif event_type == "content_block_stop":
+            await self._handle_content_block_end(event, state, context)
+        elif event_type == "input_json":
+            await self._handle_input_json(event, state, context)
+        elif event_type == "text":
+            await self._handle_text_event(event, state, context)
+        elif event_type == "message_delta":
+            self._handle_message_delta(event, state)
+
+        await asyncio.sleep(0)
+
+    @staticmethod
+    async def _handle_message_start(event, state, _):
+        """Handle the message_start event."""
+        state["input_tokens"] = event.message.usage.input_tokens
+
+    async def _handle_server_tool_use_block(self, event, state, context):
+        """Handle server tool use block event."""
+        tool_call = event.content_block.model_dump()
+        state['server_tool_calls'].append(tool_call)
+        state['model_outputs'].append(tool_call)  # ADD THIS - part of assistant message
+        state['tool_calls_cache_dirty'] = True
+
+        #if len(state['server_tool_calls']):
+        #    await self._raise_tool_call_delta(context, state['server_tool_calls'])
+        await self._raise_tool_call_start(context, [tool_call], vendor=self.vendor)
+
+    async def _handle_content_block_delta(self, event, state, context):
+        """Handle content_block_delta events."""
+        delta = event.delta
+        if delta.type == "signature_delta":
+            state['current_thought']['signature'] = delta.signature
+        elif delta.type == "thinking_delta":
+            await self._handle_thinking_delta(delta, state, context)
+        elif delta.type == "input_json_delta":
+            # Check if this is a think tool (preserve existing functionality)
+            if (state['collected_tool_calls'] and 
+                state['collected_tool_calls'][-1].get('name') == 'think'):
+                await self._handle_think_tool_json(delta, state, context)
+            else:
+                # Handle regular tool JSON delta accumulation
+                await self._handle_input_json_delta(delta, state, context)
+
+
+    async def _handle_thinking_delta(self, delta, state, context):
+        """Handle thinking delta events."""
+        if state['current_block_type'] == "redacted_thinking":
+            state['current_thought']['data'] = state['current_thought']['data'] + delta.data
+        else:
+            state['current_thought']['thinking'] = state['current_thought']['thinking'] + delta.thinking
+            await self._raise_thought_delta(context, delta.thinking )
+
+
+    async def _handle_think_tool_json(self, delta, state, context):
+        """Handle the special case of processing the think tool JSON."""
+        j = delta.partial_json
+        think_tool_state = state['think_tool_state']
+
+        if think_tool_state == ThinkToolState.WAITING:
+            state['think_partial'] = state['think_partial'] + j
+
+            # Check if we've received the opening part of the thought
+            prefix = '{"thought": "'
+            if prefix in state['think_partial']:
+                await self._start_emitting_thought(state, context)
+
+        elif think_tool_state == ThinkToolState.EMITTING:
+            # Add new content to our escape sequence buffer
+            state['think_escape_buffer'] = state['think_escape_buffer'] + j
+
+            # If we don't end with backslash, we can process
+            if not state['think_escape_buffer'].endswith('\\'):
+                await self._process_thought_buffer(state, context)
+
+
+    async def _start_emitting_thought(self, state, context):
+        """Start emitting thought content after finding the opening JSON."""
+        prefix = '{"thought": "'
+        start_pos = state['think_partial'].find(prefix) + len(prefix)
+        content = state['think_partial'][start_pos:]
+
+        # Start buffering content for escape sequence handling
+        state['think_partial'] = ""
+        state['think_escape_buffer'] = content
+        state['think_tool_state'] = ThinkToolState.EMITTING
+
+        # Process and emit if we don't have a partial escape sequence
+        if not state['think_escape_buffer'].endswith('\\'):
+            await self._process_thought_buffer(state, context)
+
+
+    async def _process_thought_buffer(self, state, context):
+        """Process the thought buffer, handling escape sequences."""
+        processed = self.process_escapes(state['think_escape_buffer'])
+        state['think_escape_buffer'] = ""  # Clear the buffer after processing
+
+        # Check if we've hit the end of the JSON
+        if processed.endswith('"}'):
+            state['think_tool_state'] = ThinkToolState.INACTIVE
+            # Remove closing quote and brace
+            processed = processed[:-2]
+
+        await self._raise_thought_delta(context, processed)
+
+
+    @staticmethod
+    async def _handle_input_json_delta(delta, state, _):
+        """Handle input_json_delta for regular tool calls (not think tool)."""
+        if state['collected_tool_calls']:
+            tool_call_index = len(state['collected_tool_calls']) - 1
+            # Ensure we have a buffer for this tool call
+            while len(state['tool_json_buffers']) <= tool_call_index:
+                state['tool_json_buffers'].append("")
+            
+            # Accumulate the JSON delta to the buffer
+            state['tool_json_buffers'][tool_call_index] += delta.partial_json
+
+
+    async def _handle_message_stop(self, event, state, context: 'InteractionContext', completion_opts):
+        """Handle the message_stop event."""
+        state['output_tokens'] = event.message.usage.output_tokens
+        state['complete'] = True
+
+        # Flush any remaining text deltas before completing
+        await self._flush_text_delta_buffer(state, context)
+
+        # Fire ToolCallEvent with active=true for completed non-think tools
+        # This happens BEFORE completion event to ensure proper UI state transitions
+        if state['collected_tool_calls']:
+            non_think_tool_calls = [tool_call for tool_call in state['collected_tool_calls'] 
+                                  if tool_call.get('name', '') != 'think' 
+                                  and tool_call.get('input') is not None]
+            if non_think_tool_calls:
+                await self._raise_tool_call_start(context, non_think_tool_calls, self.vendor)
+
+        # Completion end event
+        await self._raise_completion_end(context, completion_opts, stop_reason=state['stop_reason'],
+                                         input_tokens=state['input_tokens'], output_tokens=state['output_tokens'])
+
+
+        if len(state['model_outputs']) > 0:
+            msg = {'role': 'assistant', 'content': state['model_outputs']}
+            context.chat_session.messages.append(msg)
+            await self._raise_history_delta(context, [msg])
+
+
+    async def _handle_content_block_end(self, _, state, context):
+        if state['current_block_type'] == "text":
+            # Flush any remaining text deltas at block end
+            await self._flush_text_delta_buffer(state, context)
+
+    async def _handle_content_block_start(self, event, state, context):
+        """Handle the content_block_start event."""
+        state['current_block_type'] = event.content_block.type
+        state['current_agent_msg'] = None
+        state['current_thought'] = None
+        state['think_tool_state'] = ThinkToolState.INACTIVE
+        state['think_partial'] = ""
+
+        if state['current_block_type'] == "text":
+            await self._handle_text_block_start(event, state, context)
+        elif state['current_block_type'] == "tool_use":
+            await self._handle_tool_use_block(event, state, context)
+        elif state['current_block_type'] in ["server_tool_use", "mcp_server_use"]:
+            await self._handle_server_tool_use_block(event, state, context)
+        elif state['current_block_type'] in ["thinking", "redacted_thinking"]:
+            await self._handle_thinking_block(event, state, context)
+        elif state['current_block_type'] in SERVER_TOOL_RESULT_TYPES:
+            result = event.content_block.model_dump()
+            tool_use_id = result.get('tool_use_id')
+            matching_request = None
+            if tool_use_id:
+                for server_tool_call in state['server_tool_calls']:
+                    if server_tool_call.get('id') == tool_use_id:
+                        matching_request = server_tool_call
+                        break
+
+            state['server_tool_responses'].append(result)
+            state['model_outputs'].append(result)
+
+            if matching_request:
+                await self._raise_tool_call_end(context, [matching_request], [result], self.vendor)
+            else:
+                self.logger.warning(f"Could not find matching server tool call for result with tool_use_id: {tool_use_id}")
+                await self._raise_tool_call_end(context, [], [result], self.vendor)
+
+        else:
+            self.logger.warning(f"content_block_start Unknown content type: {state['current_block_type']}")
+
+
+    async def _handle_text_block_start(self, event, state, context):
+        """Handle text block start event."""
+        content = event.content_block.text
+        state['current_agent_msg'] = copy.deepcopy(event.content_block.model_dump())
+        state['model_outputs'].append(state['current_agent_msg'])
+        if len(content) > 0:
+            # Use batching for regular text deltas for performance
+            await self._batch_text_delta(content, state, context)
+
+
+    async def _handle_tool_use_block(self, event, state, context):
+        """Handle tool use block event."""
+        tool_call = event.content_block.model_dump()
+        if event.content_block.name == "think":
+            state['think_tool_state'] = ThinkToolState.WAITING
+
+        state['collected_tool_calls'].append(tool_call)
+        # Initialize JSON buffer for this tool call (empty string for delta accumulation)
+        state['tool_json_buffers'].append("")
+        # Mark cache as dirty and update
+        state['tool_calls_cache_dirty'] = True
+        await self._raise_tool_call_delta(context, self._get_all_tool_calls(state))
+
+
+    async def _handle_thinking_block(self, event, state, context):
+        """Handle thinking block event."""
+        state['current_thought'] = copy.deepcopy(event.content_block.model_dump())
+        state['model_outputs'].append(state['current_thought'])
+
+        if state['current_block_type'] == "redacted_thinking":
+            content = "*redacted*"
+        else:
+            content = state['current_thought']['thinking']
+
+        await self._raise_thought_delta(context, content)
+
+    @staticmethod
+    async def _handle_input_json(event, state, _):
+        """Handle input_json event with lazy JSON processing.
+        
+        For think tools, maintain existing behavior (immediate parsing for streaming).
+        For other tools, store raw JSON string for lazy parsing at execution time.
+        """
+        if state['collected_tool_calls']:
+            tool_call = state['collected_tool_calls'][-1]
+            tool_name = tool_call.get('name', '')
+            
+            # CRITICAL: Preserve think tool streaming behavior exactly
+            if tool_name == 'think':
+                # Think tool needs immediate parsing to support streaming
+                tool_call_index = len(state['collected_tool_calls']) - 1
+                if tool_call_index < len(state['tool_json_buffers']):
+                    json_str = state['tool_json_buffers'][tool_call_index]
+                    if json_str.strip():
+                        try:
+                            tool_call['input'] = json.loads(json_str)
+                        except json.JSONDecodeError:
+                            tool_call['input'] = event.snapshot
+                    else:
+                        tool_call['input'] = event.snapshot
+                else:
+                    tool_call['input'] = event.snapshot
+            else:
+                # For regular tools: store raw JSON string for lazy parsing
+                tool_call_index = len(state['collected_tool_calls']) - 1
+                if tool_call_index < len(state['tool_json_buffers']):
+                    json_str = state['tool_json_buffers'][tool_call_index]
+                    if json_str.strip():
+                        # Store raw JSON string instead of parsing
+                        tool_call['input'] = json_str
+                    else:
+                        # Fallback to snapshot as string if buffer is empty
+                        tool_call['input'] = json.dumps(event.snapshot) if event.snapshot else '{}'
+                else:
+                    # Fallback to snapshot as string if buffer doesn't exist
+                    tool_call['input'] = json.dumps(event.snapshot) if event.snapshot else '{}'
+
+    async def _handle_text_event(self, event, state, context):
+        """Handle text event."""
+        if state['current_block_type'] == "text":
+            state['current_agent_msg']['text'] = state['current_agent_msg']['text'] + event.text
+            # Use batching for regular text deltas for performance
+            await self._batch_text_delta(event.text, state, context)
+        elif state['current_block_type'] in ["thinking", "redacted_thinking"]:
+            if state['current_block_type'] == "redacted_thinking":
+                state['current_thought']['data'] = state['current_thought']['data'] + event.data
+            else:
+                state['current_thought']['thinking'] = state['current_thought']['thinking'] + event.text
+                # CRITICAL: Think tool deltas must stream immediately - do NOT batch
+                await self._raise_thought_delta(context, event.text)
+
+    @staticmethod
+    def _handle_message_delta(event, state):
+        """Handle message_delta event."""
+        state['stop_reason'] = event.delta.stop_reason
+
+    @staticmethod
+    def _get_all_tool_calls(state) -> List[dict[str, Any]]:
+        """Get concatenated tool calls list, using cache for performance.
+        
+        This optimization avoids repeatedly concatenating the same lists on every
+        tool call delta event. The cache is invalidated whenever tool calls are modified.
+        """
+        if state['tool_calls_cache_dirty'] or not state['cached_all_tool_calls']:
+            # Recalculate cached list only when needed
+            state['cached_all_tool_calls'] = state['collected_tool_calls'] + state['server_tool_calls']
+            state['tool_calls_cache_dirty'] = False
+        return state['cached_all_tool_calls']
+
+    async def _batch_text_delta(self, text: str, state, context, force_flush: bool = False):
+        """Batch text deltas for performance, but preserve immediate streaming for think tool.
+        
+        CRITICAL: This is only used for regular text content. Think tool deltas are 
+        streamed immediately via _raise_thought_delta() to preserve exact streaming behavior.
+        """
+        current_time = time.time()
+        state['text_delta_buffer'] += text
+        
+        # Force immediate flush if requested, or if buffer is large enough, or enough time has passed
+        should_flush = (
+            force_flush or 
+            len(state['text_delta_buffer']) >= state['text_delta_batch_size'] or
+            (current_time - state['last_text_delta_time']) > 0.05  # 50ms timeout
+        )
+        
+        if should_flush and state['text_delta_buffer']:
+            await self._raise_text_delta(context, state['text_delta_buffer'])
+            state['text_delta_buffer'] = ""
+            state['last_text_delta_time'] = current_time
+
+    async def _flush_text_delta_buffer(self, state, context):
+        """Flush any remaining text in the buffer."""
+        if state['text_delta_buffer']:
+            await self._raise_text_delta(context, state['text_delta_buffer'])
+            state['text_delta_buffer'] = ""
+            state['last_text_delta_time'] = time.time()
+
+    async def _finalize_tool_calls(self, state, context: 'InteractionContext'):
+        """Finalize tool calls after receiving a complete message."""
+        # Check for cancellation before processing tool calls
+        if context.client_wants_cancel.is_set():
+            self.logger.info("Client requested cancellation during tool call processing.")
+            
+            # Clean up any unfulfilled tool calls from the assistant message
+            await self._cleanup_unfulfilled_tool_calls(state, context)
+            
+            # Set cancellation state
+            state['complete'] = True
+            state['stop_reason'] = "client_cancel"
+            return
+            
+        # ToolCallEvent with active=true is now handled in _handle_message_stop
+        # before the completion event, so no additional activation is needed here
+
+        # Process tool calls and get response messages
+        tool_response_messages = await self.__tool_calls_to_messages(state, context)
+
+        # Add tool response messages to the conversation history
+        context.chat_session.messages.extend(tool_response_messages)
+
+
+        await self._raise_tool_call_end(context, state['collected_tool_calls'],
+                                        tool_response_messages, vendor=self.vendor,)
+
+    async def _cleanup_unfulfilled_tool_calls(self, state, context: 'InteractionContext'):
+        """Clean up unfulfilled tool calls from message history when cancelled."""
+        # If we have model outputs with tool calls, we need to remove the tool call blocks
+        # but keep any text content that was generated before the tool calls
+        if state['model_outputs']:
+            # Filter out tool_use blocks from model_outputs, keeping only text blocks
+            cleaned_outputs = []
+            for output in state['model_outputs']:
+                if output.get('type') != 'tool_use':
+                    cleaned_outputs.append(output)
+            
+            # Update the state with cleaned outputs
+            state['model_outputs'] = cleaned_outputs
+            
+            # If there's any content left, add it to messages
+            if cleaned_outputs:
+                msg = {'role': 'assistant', 'content': cleaned_outputs}
+                context.chat_session.messages.append(msg)
+                await self._raise_history_delta(context, [msg])
+
+
+    async def _generate_multi_modal_user_message(self, inputs: 'InteractionInputs') -> Union[List[dict[str, Any]], None]:
+        """
+        Generates a multimodal message containing text, images, and file content.
+
+        This method formats various input types into a structure that can be sent to
+        the Claude API, adhering to the Anthropic message format.
+
+        Args:
+          inputs
+
+        Returns:
+            Union[List[dict[str, Any]], None]: Formatted message content for Claude
+        """
+        contents = []
+
+        # Add images first
+        for image in inputs.images:
+            if image.content is None and image.url is not None:
+                self.logger.warning(
+                    f"ImageInput has no content and Claude doesn't support image URLs. Skipping image {image.url}")
+                continue
+
+            img_source = {"type": "base64", "media_type": image.content_type, "data": image.content}
+            contents.append({"type": "image", "source": img_source})
+
+        # Process file content
+        file_content_blocks = []
+        if inputs.files:
+            self.logger.info(f"Processing {len(inputs.files)} file inputs in Claude _generate_multi_modal_user_message")
+
+            for idx, file in enumerate(inputs.files):
+                extracted_text: Optional[str] = None
+                if self.allow_betas:
+                    try:
+                        file_upload = await self.client.beta.files.upload(file=(file.file_name, base64.b64decode(file.content), file.content_type))
+                        contents.append({"type": "document", "source": {"type": "file","file_id": file_upload.id}})
+                    except Exception as e:
+                        self.logger.exception(f"Error uploading file {file.file_name}: {e}", exc_info=True)
+                        continue
+                elif "pdf" in file.content_type.lower() or ".pdf" in str(file.file_name).lower():
+                    pdf_source = {"type": "base64", "media_type": file.content_type, "data": file.content}
+                    contents.append({"type": "document", "source": pdf_source,"cache_control": {"type": "ephemeral"}})
+                else:
+                    # Check if get_text_content method exists and call it
+                    extracted_text = file.get_text_content()
+                    self.logger.info(
+                            f"Claude: File {idx} ({file.file_name}): get_text_content() returned {len(extracted_text) if extracted_text else 0} chars")
+
+                    if extracted_text:
+                        file_name = file.file_name or "unknown file"
+                        content_block = f"Content from file {file_name}:\n\n{extracted_text}"
+
+                        file_content_blocks.append(content_block)
+                        self.logger.info(f"Claude: File {idx} ({file.file_name}): Added extracted text to message")
+                    else:
+                        # Fall back to mentioning the file without content
+                        file_name = file.file_name or "unknown file"
+                        file_content_blocks.append(f"[File attached: {file_name} (content could not be extracted)]")
+                        self.logger.warning(
+                            f"Claude: File {idx} ({file.file_name}): No text content available, adding file name only")
+
+        # Prepare the main text content with file content
+        main_text = inputs.text.content or ""
+
+        # If we have file content blocks, add them before the user message
+        if file_content_blocks:
+            all_file_content = "\n\n".join(file_content_blocks)
+            main_text = f"{all_file_content}\n\n{main_text}"
+
+        # Add the combined text as the final content block
+        contents.append({"type": "text", "text": main_text})
+
+        return [{"role": "user", "content": contents}]
+
+    def _validate_and_parse_json(self, json_str: str, tool_name: str = "unknown") -> dict:
+        """Validate JSON completeness and parse safely.
+        
+        Args:
+            json_str: Raw JSON string to parse
+            tool_name: Name of tool for logging purposes
+            
+        Returns:
+            Parsed JSON dict, or empty dict if parsing fails
+        """
+        if not json_str or not json_str.strip():
+            self.logger.warning(f"Empty JSON string for tool {tool_name}")
+            return {}
+            
+        json_str = json_str.strip()
+        
+        # Basic JSON completeness validation
+        if not (json_str.startswith('{') and json_str.endswith('}')):
+            self.logger.warning(f"JSON appears incomplete for tool {tool_name}: {json_str[:50]}...")
+            return {}
+            
+        try:
+            return json.loads(json_str)
+        except json.JSONDecodeError as e:
+            self.logger.warning(f"Failed to parse JSON for tool {tool_name}: {e}. JSON: {json_str[:100]}...")
+            return {}
+
+    def _parse_tool_input(self, tool_call: dict) -> Dict:
+        """Parse the tool input JSON string for a given tool call."""
+        tool_name = tool_call.get('name', 'unknown')
+        tool_input = tool_call.get('input')
+
+        if isinstance(tool_input, str):
+            return self._validate_and_parse_json(tool_input, tool_name)
+        elif isinstance(tool_input, dict):
+            return tool_input
+        else:
+            self.logger.warning(f"Unexpected input type for tool {tool_name}: {type(tool_input)}")
+            return {}
+
+    async def __tool_calls_to_messages(self, state, context: 'InteractionContext'):
+        """Process tool calls with lazy JSON parsing.
+        """
+        tool_tasks: List[asyncio.Task] = []
+        processed_tool_calls: List[dict[str, Any]] = []
+        
+        for tool_call in state['collected_tool_calls']:
+            callable_tool: AbstractCallableTool = context.tool_collection.tools[tool_call.get('name')]
+            if callable_tool:
+                input_args = self._parse_tool_input(tool_call)
+                tool_call['input'] = input_args  # Store parsed args for return
+                tool_tasks.append(callable_tool.call_as_task(context=context,
+                                                             tool_call_id=tool_call['id'],
+                                                             tool_request=tool_call,
+                                                             **input_args))
+
+        results = await asyncio.gather(*tool_tasks)
+        result_contents = []
+        request_contents = []
+        for tool_result in results:
+            result_contents.append(tool_result.as_result_content(vendor='claude'))
+            request_contents.append(tool_result.tool_request)
+
+
+
+        return[ {'role': 'assistant', 'content': request_contents},
+                {'role': 'user', 'content': result_contents}]
+
+class ClaudeBedrockAgentRuntime(ClaudeAgentRuntime):
+
+    @classmethod
+    def client(cls, env_provider: Optional[AbstractEnvProvider] = None, **kwargs) -> AsyncAnthropicBedrock:
+        env_provider = ensure_env_provider(env_provider)
+        kwargs['base_url'] = kwargs.get('base_url', env_provider.get_env("ANTHROPIC_BEDROCK_BASE_URL"))
+        kwargs['aws_secret_key'] = kwargs.get('aws_secret_key', env_provider.get_env("AWS_SECRET_KEY"))
+        kwargs['aws_access_key'] = kwargs.get('aws_access_key', env_provider.get_env("AWS_ACCESS_KEY"))
+        kwargs['aws_region'] = kwargs.get('aws_region', env_provider.get_env("AWS_REGION"))
+        kwargs['aws_profile'] = kwargs.get('aws_profile', env_provider.get_env("AWS_PROFILE"))
+        kwargs['aws_session_token'] = kwargs.get('aws_session_token', env_provider.get_env("AWS_SESSION_TOKEN"))
+        return AsyncAnthropicBedrock(**kwargs)

@@ -1,7 +1,7 @@
 from typing import Any, Dict
 
 from agent_c.util.dict import get_nested, set_nested, delete_nested
-from agent_c.toolsets import json_schema, Toolset
+from agent_c.tools import json_schema, Toolset
 from .prompt import MemorySection
 
 
@@ -11,15 +11,6 @@ class MemoryTools(Toolset):
     Your agent can store preferences, context, and key details that help personalize your interactions
     and maintain continuity between different conversations and tasks.
     """
-
-    def __init__(self, **kwargs: Any):
-        """Initialize MemoryTools with a MemorySection instance.
-
-        Args:
-            **kwargs (Any): Keyword arguments including those for ZepDependentToolset.
-        """
-        super().__init__(**kwargs, name='memory')
-        self.section = kwargs.get('section', MemorySection())
 
     @json_schema(
         (
@@ -70,7 +61,7 @@ class MemoryTools(Toolset):
 
         mem_store = source.get_agent_memory_store()
         set_nested(mem_store, key, value, "/")
-        source.set_agent_memory_store(mem_store)
+        source.touch()
 
         return f"Value for {key} stored in {location} memory"
 
@@ -109,7 +100,7 @@ class MemoryTools(Toolset):
 
         mem_store = source.get_agent_memory_store()
         delete_nested(mem_store, key, "/")
-        source.set_agent_memory_store(mem_store)
+        source.touch()
 
         return f"Value for {key} cleared from {location} metadata"
 

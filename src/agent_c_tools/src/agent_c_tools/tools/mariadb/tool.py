@@ -17,8 +17,8 @@ import sqlparse
 from sqlparse.sql import IdentifierList, Identifier, Function
 from sqlparse.tokens import Keyword, DML
 
-from agent_c.toolsets.tool_set import Toolset
-from agent_c.toolsets.json_schema import json_schema
+from agent_c.tools.tool_set import Toolset
+from agent_c.tools.json_schema import json_schema
 from ...helpers.media_file_html_helper import get_file_html
 from ..workspace import WorkspaceTools
 from ...helpers.dataframe_in_memory import create_excel_in_memory

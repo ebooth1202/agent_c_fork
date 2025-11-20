@@ -92,8 +92,8 @@ async def initialize_realtime_session(websocket: WebSocket,
 
         # Check if this is a reconnection to an existing session
         is_reconnection = ui_session_id is not None and ui_session_id in manager.ui_sessions
-        
-        ui_session: 'RealtimeSession' = await manager.create_realtime_session(user, ui_session_id, chat_session_id, agent_key)
+        chat_user = user.to_chat_user()
+        ui_session: 'RealtimeSession' = await manager.create_realtime_session(chat_user, ui_session_id, chat_session_id, agent_key)
 
         # If reconnecting, use reconnect() method to properly update websocket
         if is_reconnection:

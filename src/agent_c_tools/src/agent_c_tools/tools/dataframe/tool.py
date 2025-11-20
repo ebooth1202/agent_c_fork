@@ -1,25 +1,26 @@
 import io
 import re
-import os
 import json
 import time
 import random
 import string
-import logging
-import numpy as np
-import pandas as pd
 from pathlib import Path
 from datetime import datetime
+from typing import Optional, List, Dict, Any, TYPE_CHECKING
 
-from sklearn.linear_model import LinearRegression
-from scipy.stats import pearsonr, spearmanr, kendalltau
+from agent_c.serializers.yaml import YAMLStringSerializer
 
-from agent_c.toolsets import json_schema, Toolset
+if TYPE_CHECKING:
+    import numpy as np
+    import pandas as pd
+    from agent_c.agent_runtimes.models.interaction_context import InteractionContext
+
+from agent_c.tools import agentc_tool, Toolset
+from agent_c.tools.base_workspace import WorkspacePath
+from agent_c.agent_runtimes.models.dependency_spec import DependencySpec
 from ...helpers.media_file_html_helper import get_file_html
-from ...helpers.path_helper import ensure_file_extension, create_unc_path, os_file_system_path
+from ...helpers.path_helper import ensure_file_extension, create_unc_path
 
-from .prompt import DataframeToolsSection
-from ...helpers.dataframe_in_memory import create_excel_in_memory
 
 class DataframeTools(Toolset):
     """
@@ -29,26 +30,53 @@ class DataframeTools(Toolset):
     """
     DEFAULT_DATA_FOLDER = 'dataframe_data'
     MAX_DATAFRAME_TOKEN_SIZE = 35000
-    def __init__(self, **kwargs):
-        super().__init__(**kwargs, name='dataframe')
-        self.dataframe = None
-        self.temp_dataframe = None
-        self.file_path = None
-        self.section = DataframeToolsSection()
-        self.workspace_tool = self.tool_chest.available_tools.get('WorkspaceTools')
+    name = 'dataframe'
+    
+    dependencies = [
+        DependencySpec(package="pandas", spec=">=2.0,<3"),
+        DependencySpec(package="numpy", spec=">=1.24,<2"),
+        DependencySpec(package="openpyxl", spec=">=3.0"),
+        # Optional dependencies
+        DependencySpec(package="ydata-profiling", import_name="ydata_profiling"),
+        DependencySpec(package="scipy"),
+        DependencySpec(package="scikit-learn", import_name="sklearn"),
+    ]
 
+    def __init__(self):
+        super().__init__()
         self.key_prefix = 'df_'  # for unique dataframe cache keys
 
-        self.logger: logging.Logger = logging.getLogger(__name__)
+    # Helper methods for state management using tool_memcache
+    def _get_dataframe(self, context: 'InteractionContext') -> Optional['pd.DataFrame']:
+        """Get the main dataframe from user's tool cache."""
+        cache = context.chat_user.tool_memcache(self.name)
+        return cache.get('dataframe')
 
-    def _standardized_result(self, additional_json=None, message=None) -> str:
-        if self.dataframe is None:
-            return json.dumps({"error": "No DataFrame is currently loaded."})
+    def _set_dataframe(self, context: 'InteractionContext', df: Optional['pd.DataFrame']):
+        """Set the main dataframe in user's tool cache."""
+        cache = context.chat_user.tool_memcache(self.name)
+        cache['dataframe'] = df
+
+    def _get_temp_dataframe(self, context: 'InteractionContext') -> Optional['pd.DataFrame']:
+        """Get the temporary dataframe from user's tool cache."""
+        cache = context.chat_user.tool_memcache(self.name)
+        return cache.get('temp_dataframe')
+
+    def _set_temp_dataframe(self, context: 'InteractionContext', df: Optional['pd.DataFrame']):
+        """Set the temporary dataframe in user's tool cache."""
+        cache = context.chat_user.tool_memcache(self.name)
+        cache['temp_dataframe'] = df
+
+    def _standardized_result(self, context: 'InteractionContext', additional_json: Optional[Dict] = None, message: Optional[str] = None) -> str:
+        """Generate a standardized result JSON with dataframe info."""
+        dataframe = self._get_dataframe(context)
+        if dataframe is None:
+            return YAMLStringSerializer.serialize({"error": "No DataFrame is currently loaded."})
 
         result = {
-            "shape": self.dataframe.shape,
-            "columns": self.dataframe.columns.tolist(),
-            "dtypes": self.dataframe.dtypes.astype(str).to_dict()
+            "shape": dataframe.shape,
+            "columns": dataframe.columns.tolist(),
+            "dtypes": dataframe.dtypes.astype(str).to_dict()
         }
 
         if message:
@@ -57,20 +85,19 @@ class DataframeTools(Toolset):
         if additional_json:
             result.update(additional_json)
 
-        return json.dumps(result)
+        return YAMLStringSerializer.serialize(result)
 
-    def _is_dataframe_too_big(self, dataframe: str, tool_context: None) -> bool:
-        # dataframe should be passed in as a string for counting tokens - however you plan to pass it back to the LLM
-        if tool_context is None or 'agent_runtime' not in tool_context:
-            return True  # if no tool context, we can't count tokens, so assume it's too big
-        else:
-            _response_count = tool_context['agent_runtime'].count_tokens(dataframe)
-            # self.logger.info(f"DataFrame token count: {_response_count}")
-            return True if _response_count > self.MAX_DATAFRAME_TOKEN_SIZE else False
+    def _is_dataframe_too_big(self, dataframe_str: str, context: 'InteractionContext') -> bool:
+        """Check if dataframe string representation is too large for token budget."""
+        try:
+            token_count = self._count_tokens(dataframe_str, context)
+            return token_count > self.MAX_DATAFRAME_TOKEN_SIZE
+        except Exception:
+            # If we can't count tokens, assume it's too big to be safe
+            return True
 
-
-    def _generate_unique_key(self, base_key: str = None) -> str:
-        """Generate a unique key for storing DataFrames."""
+    def _generate_unique_key(self, context: 'InteractionContext', base_key: Optional[str] = None) -> str:
+        """Generate a unique key for storing DataFrames in cache."""
         timestamp = int(time.time() * 1000)  # millisecond timestamp
         random_string = ''.join(random.choices(string.ascii_lowercase + string.digits, k=6))
 
@@ -78,7 +105,7 @@ class DataframeTools(Toolset):
             # If a base_key is provided, use it and append a number if necessary
             key = f"{self.key_prefix}{base_key}"
             counter = 1
-            while self.tool_cache.get(key) is not None:
+            while context.tool_cache.get(key) is not None:
                 key = f"{self.key_prefix}{base_key}_{counter}"
                 counter += 1
         else:
@@ -87,179 +114,158 @@ class DataframeTools(Toolset):
 
         return key
 
-    def _load_data_from_file(self, file_path: str) -> str:
-        # Check if the file exists
-        if not os.path.exists(file_path):
-            return f'Error: File not found at path: {file_path}'
-
-        # Check if the file is readable
-        if not os.access(file_path, os.R_OK):
-            return f'Error: File is not readable: {file_path}'
-        file_extension = Path(file_path).suffix.lower()
-        # self.logger.info(f'Loading data from file: {file_path}')
-        try:
-            if file_extension == '.csv':
-                self.dataframe = pd.read_csv(file_path, parse_dates=True)
-            elif file_extension in ['.xlsx', '.xls']:
-                self.dataframe = pd.read_excel(file_path, parse_dates=True)
-            elif file_extension == '.pkl':
-                self.dataframe = pd.read_pickle(file_path, parse_dates=True)
-            elif file_extension == '.json':
-                self.dataframe = pd.read_json(file_path)
-            elif file_extension in ['.h5', '.hdf5']:
-                self.dataframe = pd.read_hdf(file_path, parse_dates=True)
-            elif file_extension == '.feather':
-                self.dataframe = pd.read_feather(file_path, parse_dates=True)
-            elif file_extension == '.parquet':
-                self.dataframe = pd.read_parquet(file_path, parse_dates=True)
-            else:
-                return f"Unsupported file type: {file_extension}"
-
-            if self.dataframe is None:
-                return f'Error loading from file: {file_path}'
-
-            self.logger.info(f"Data loaded from file: {file_path}\n")
-
-            return self._standardized_result(message=f"DataFrame loaded successfully from file: {file_path}")
-        except Exception as e:
-            self.logger.error(f'Error loading from file: {e}')
-            return f'Error loading from a file: {e}'
-            
-    def _load_data_from_bytes(self, file_bytes: bytes, file_extension: str, file_path: str=None) -> str:
-        """Load data from bytes instead of a file path.
+    async def _load_data_from_bytes(self, context: 'InteractionContext', file_bytes: bytes, file_extension: str, file_path: Optional[str] = None) -> str:
+        """
+        Load data from bytes instead of a file path.
         
         Args:
+            context: The interaction context
             file_bytes: The file content as bytes
             file_extension: The file extension (e.g., '.csv', '.xlsx') to determine the bytes file type
+            file_path: Optional file path for informational purposes
             
         Returns:
             Result message as string
         """
+        try:
+            import pandas as pd
+        except ImportError:
+            await context.send_tool_error(
+                self.name,
+                ":::warning\nIn order to use the dataframe tool, pandas must be installed on the system"
+            )
+            return YAMLStringSerializer.serialize({"error": "pandas library not available"})
+
         try:
             # Create a BytesIO object from the bytes
             bytes_io = io.BytesIO(file_bytes)
             
             # Use the appropriate pandas read method based on file extension
             if file_extension == '.csv':
-                self.dataframe = pd.read_csv(bytes_io, parse_dates=True)
+                dataframe = pd.read_csv(bytes_io, parse_dates=True)
             elif file_extension in ['.xlsx', '.xls']:
-                self.dataframe = pd.read_excel(bytes_io, parse_dates=True)
+                dataframe = pd.read_excel(bytes_io, parse_dates=True)
             elif file_extension == '.pkl':
-                self.dataframe = pd.read_pickle(bytes_io)
+                dataframe = pd.read_pickle(bytes_io)
             elif file_extension == '.json':
-                self.dataframe = pd.read_json(bytes_io)
+                dataframe = pd.read_json(bytes_io)
             elif file_extension in ['.h5', '.hdf5']:
                 # HDF5 requires a filename, not possible with just bytes
-                return f"HDF5 files must be loaded from a file path, not from bytes"
+                return YAMLStringSerializer.serialize({"error": f"HDF5 files must be loaded from a file path, not from bytes"})
             elif file_extension == '.feather':
-                self.dataframe = pd.read_feather(bytes_io)
+                dataframe = pd.read_feather(bytes_io)
             elif file_extension == '.parquet':
-                self.dataframe = pd.read_parquet(bytes_io)
+                dataframe = pd.read_parquet(bytes_io)
             else:
-                return f"Unsupported file type: {file_extension}"
+                return YAMLStringSerializer.serialize({"error": f"Unsupported file type: {file_extension}"})
 
-            if self.dataframe is None:
-                return f'Error loading from bytes'
+            if dataframe is None:
+                return YAMLStringSerializer.serialize({"error": "Error loading from bytes"})
 
-            return self._standardized_result(message=f"DataFrame loaded successfully from bytes. {f'Loaded from: {file_path}' if file_path else ''}")
+            self._set_dataframe(context, dataframe)
+            message = f"DataFrame loaded successfully from bytes."
+            if file_path:
+                message += f" Loaded from: {file_path}"
+            return self._standardized_result(context, message=message)
         except Exception as e:
             self.logger.error(f'Error loading from bytes: {e}')
-            return f'Error loading from bytes: {e}'
+            return YAMLStringSerializer.serialize({"error": f"Error loading from bytes: {str(e)}"})
 
-    @json_schema(
-        description='Load a data file into a DataFrame from a native path or via a UNC style path for workspaces',
-        params={
-            'path': {
-                'type': 'string',
-                'description': 'The full UNC path to the file to load',
-                'required': True
-            }
-        }
-    )
-    async def load_data(self, **kwargs):
-        file_path: str = kwargs.get('path')
+    @agentc_tool()
+    async def load_data(self, context: 'InteractionContext', path: str) -> str:
+        """
+        Load a data file into a DataFrame from a UNC style workspace path.
+        
+        Supports CSV, Excel (.xlsx, .xls), Pickle, JSON, Feather, and Parquet formats.
+        
+        Args:
+            path: The full UNC path to the file to load (//workspace/path/to/file)
+        """
+        try:
+            import pandas as pd
+        except ImportError:
+            await context.send_tool_error(
+                self.name,
+                ":::warning\nIn order to use the dataframe tool, pandas must be installed on the system"
+            )
+            return YAMLStringSerializer.serialize({"error": "pandas library not available"})
 
-        if file_path is None:
-            return "No file path provided."
-
-        error, workspace, relative_path = self.workspace_tool.validate_and_get_workspace_path(file_path)
-        if error:
-            return f"Invalid path: {error}"
-
-        os_path = os_file_system_path(self.workspace_tool, file_path)
-
-        file_bytes = await workspace.read_bytes_internal(os_path)
+        unc_path = WorkspacePath(path, context)
+        if unc_path.error_message is not None:
+            return YAMLStringSerializer.serialize({"error": unc_path.error_message})
 
         try:
-            # Use read_bytes_internal to get the file content as bytes
-            file_extension = Path(os_path).suffix.lower()
-            # Use our new method to load from bytes
-            return self._load_data_from_bytes(file_bytes, file_extension, file_path)
-        except Exception as e:
-            self.logger.error(f'Error reading file bytes from workspace: {e}')
-            return f'Error reading file from workspace: {e}'
-
-
-    @json_schema(
-        description='Load data directly from bytes into a DataFrame',
-        params={
-            'file_bytes': {
-                'type': 'string',  # We'll interpret this as a base64 string and decode it
-                'description': 'The file content as a base64-encoded string',
-                'required': True
-            },
-            'file_extension': {
-                'type': 'string',
-                'description': 'The file extension (e.g., ".csv", ".xlsx") to determine the file type',
-                'required': True
-            },
-        }
-    )
-    async def load_data_from_bytes(self, **kwargs):
-        import base64
-        
-        file_bytes_b64 = kwargs.get('file_bytes')
-        file_extension = kwargs.get('file_extension')
-        
-        try:
-            # Decode the base64 string to bytes
-            file_bytes = base64.b64decode(file_bytes_b64)
+            # Read file bytes from workspace
+            file_bytes = await unc_path.workspace.read_bytes_internal(unc_path.path)
+            file_extension = Path(unc_path.path).suffix.lower()
             
             # Use our helper method to load from bytes
-            return self._load_data_from_bytes(file_bytes, file_extension)
+            return await self._load_data_from_bytes(context, file_bytes, file_extension, path)
+        except Exception as e:
+            self.logger.error(f'Error reading file from workspace: {e}')
+            return YAMLStringSerializer.serialize({"error": f"Error reading file from workspace: {str(e)}"})
+
+    @agentc_tool()
+    async def load_data_from_bytes(self, context: 'InteractionContext', file_bytes: str, file_extension: str) -> str:
+        """
+        Load data directly from bytes into a DataFrame.
+        
+        Args:
+            file_bytes: The file content as a base64-encoded string
+            file_extension: The file extension (e.g., ".csv", ".xlsx") to determine the file type
+        """
+        try:
+            import pandas as pd
+        except ImportError:
+            await context.send_tool_error(
+                self.name,
+                ":::warning\nIn order to use the dataframe tool, pandas must be installed on the system"
+            )
+            return YAMLStringSerializer.serialize({"error": "pandas library not available"})
+
+        try:
+            import base64
+            # Decode the base64 string to bytes
+            file_bytes_decoded = base64.b64decode(file_bytes)
+            
+            # Use our helper method to load from bytes
+            return await self._load_data_from_bytes(context, file_bytes_decoded, file_extension)
         except Exception as e:
             self.logger.error(f'Error loading data from bytes: {e}')
-            return f'Error loading data from bytes: {e}'
-            
-    @json_schema(
-        description="Store a DataFrame in the tool_cache using parquet format.  This is necessary if the dataframe "
-                    "will be used by the visualization tool",
-        params={
-            'data_key': {
-                'type': 'string',
-                'description': 'The key for storing the DataFrame in the tool_cache',
-                'required': False
-            },
-            'expire': {
-                'type': 'integer',
-                'description': 'Time in seconds until the cached data expires',
-                'required': False,
-                'default': 3600  # 1 hour default
-            }
-        }
-    )
-    async def store_dataframe_to_cache(self, **kwargs):
-        # Hidden in kwargs is an optional dataframe parameter.
-        # If set, we'll save that dataframe to cache, if not set, we'll default to the class's self.dataframe
-        # This allows us to save either a temporary dataframe or the main dataframe to cache
-        try:
-            data_key = kwargs.get('data_key', self._generate_unique_key())
-            expire = kwargs.get('expire', 3600)
-            dataframe = kwargs.get('dataframe', self.dataframe)# Default to 1 hour if not specified
-            if dataframe is None or dataframe.empty:
-                return 'No DataFrame is in memory. Unable to save to cache. Please load data first'
+            return YAMLStringSerializer.serialize({"error": f"Error loading data from bytes: {str(e)}"})
 
-            # self.logger.debug(f"dataframe shape: {dataframe.shape}")
+    @agentc_tool()
+    async def store_dataframe_to_cache(
+        self,
+        context: 'InteractionContext',
+        data_key: Optional[str] = None,
+        expire: int = 3600
+    ) -> str:
+        """
+        Store a DataFrame in the tool_cache using parquet format.
+        
+        This is necessary if the dataframe will be used by the visualization tool.
+        
+        Args:
+            data_key: The key for storing the DataFrame in the tool_cache (auto-generated if not provided)
+            expire: Time in seconds until the cached data expires (default: 3600)
+        """
+        try:
+            import pandas as pd
+        except ImportError:
+            await context.send_tool_error(
+                self.name,
+                ":::warning\nIn order to use the dataframe tool, pandas must be installed on the system"
+            )
+            return "error: pandas library not available"
+
+        try:
+            if data_key is None:
+                data_key = self._generate_unique_key(context)
+            
+            dataframe = self._get_dataframe(context)
+            if dataframe is None or dataframe.empty:
+                return "error No DataFrame is in memory. Unable to save to cache. Please load data first"
 
             # Convert DataFrame to parquet format
             parquet_buffer = io.BytesIO()
@@ -267,108 +273,119 @@ class DataframeTools(Toolset):
             parquet_data = parquet_buffer.getvalue()
 
             # Store the parquet data in the tool_cache
-            self.tool_cache.set(data_key, parquet_data, expire=expire)
+            context.tool_cache.set(data_key, parquet_data, expire=expire)
             self.logger.info(f"DataFrame stored in tool_cache with key: {data_key}")
-            return f"DataFrame stored in tool_cache with key: {data_key}"
+            return YAMLStringSerializer.serialize({"message": f"DataFrame stored in tool_cache with key: {data_key}", "cache_key": data_key})
         except Exception as e:
             self.logger.error(f"Error storing DataFrame in cache: {str(e)}")
-            return json.dumps({"error": f"Error storing DataFrame: {str(e)}"})
+            return YAMLStringSerializer.serialize({"error": f"Error storing DataFrame: {str(e)}"})
 
-    @json_schema(
-        description="Load a parquet formatted DataFrame from the tool_cache",
-        params={
-            'data_key': {
-                'type': 'string',
-                'description': 'The key for storing the DataFrame in the tool_cache',
-                'required': True
-            },
-        }
-    )
-    async def load_cached_dataframe(self, **kwargs)->str:
+    @agentc_tool()
+    async def load_cached_dataframe(self, context: 'InteractionContext', data_key: str) -> str:
+        """
+        Load a parquet formatted DataFrame from the tool_cache.
+        
+        Args:
+            data_key: The key for retrieving the DataFrame from the tool_cache
+        """
         try:
-            data_key = kwargs.get('data_key', None)
-            if data_key is None:
-                return json.dumps({"error": "No data_key provided."})
+            import pandas as pd
+        except ImportError:
+            await context.send_tool_error(
+                self.name,
+                ":::warning\nIn order to use the dataframe tool, pandas must be installed on the system"
+            )
+            return YAMLStringSerializer.serialize({"error": "pandas library not available"})
 
-            parquet_data = self.tool_cache.get(data_key)
+        try:
+            parquet_data = context.tool_cache.get(data_key)
             if parquet_data is None:
-                return json.dumps({"error": f"DataFrame not found with key: {data_key}"})
+                return YAMLStringSerializer.serialize({"error": f"DataFrame not found with key: {data_key}"})
 
             # Read the parquet data back into a DataFrame
-            self.dataframe = pd.read_parquet(io.BytesIO(parquet_data))
+            dataframe = pd.read_parquet(io.BytesIO(parquet_data))
+            self._set_dataframe(context, dataframe)
 
             # Return basic info about the DataFrame
-            return self._standardized_result(message=f"DataFrame retrieved successfully with key: {data_key}")
+            return self._standardized_result(context, message=f"DataFrame retrieved successfully with key: {data_key}")
         except Exception as e:
             self.logger.error(f"Error loading DataFrame from cache: {str(e)}")
-            return json.dumps({"error": f"Error retrieving DataFrame: {str(e)}"})
+            return YAMLStringSerializer.serialize({"error": f"Error retrieving DataFrame: {str(e)}"})
 
+    @agentc_tool()
+    async def json_to_dataframe(self, context: 'InteractionContext', json_data: str) -> str:
+        """
+        Load a JSON string into a pandas DataFrame.
+        
+        Args:
+            json_data: JSON string to convert into a DataFrame
+        """
+        try:
+            import pandas as pd
+        except ImportError:
+            await context.send_tool_error(
+                self.name,
+                ":::warning\nIn order to use the dataframe tool, pandas must be installed on the system"
+            )
+            return YAMLStringSerializer.serialize({"error": "pandas library not available"})
 
-    @json_schema(
-        description="Loads a JSON string into a pandas DataFrame",
-        params={
-            'json_data': {
-                'type': 'string',
-                'description': 'Convert JSON string into a DataFrame',
-                'required': True
-            },
-        }
-    )
-    async def json_to_dataframe(self, **kwargs)->str:
-        json_data = kwargs.get('json_data', '')
-
-        if json_data == '':
-            return "No JSON data provided."
+        if not json_data:
+            return YAMLStringSerializer.serialize({"error": "No JSON data provided."})
 
         try:
             # Parse the JSON data
             data = json.loads(json_data)
 
             # Convert to DataFrame
-            self.dataframe = pd.DataFrame(data)
+            dataframe = pd.DataFrame(data)
+            self._set_dataframe(context, dataframe)
 
-            return self._standardized_result(message="DataFrame successfully created from JSON data")
+            return self._standardized_result(context, message="DataFrame successfully created from JSON data")
 
         except json.JSONDecodeError:
-            return json.dumps({"error": "Invalid JSON data"})
+            return YAMLStringSerializer.serialize({"error": "Invalid JSON data"})
         except Exception as e:
-            return json.dumps({"error": f"Error: {str(e)}"})
+            return YAMLStringSerializer.serialize({"error": f"Error: {str(e)}"})
 
-    @json_schema(
-        description="Add a new column to the existing DataFrame. The column added can be a direct value or an expression to be evaluated. "
-                    "For date math, use only valid pandas expressions. For example, "
-                    "to add 5 days to a date column, use 'df['date_column'] + pd.Timedelta(days=5)' or  'df['date_column'] + pd.DateOffset(days=5)'."
-                    "to subtract two dates from each other use '(pd.to_datetime(df['actualclosedate']) - pd.to_datetime(df['createdon'])).dt.days' "
-                    "for extracting a date part, use 'df['new_column'].dt.year', 'df['new_column'].dt.month', 'df['new_column'].dt.day', etc.",
-        params={
-            'column_name': {
-                'type': 'string',
-                'description': 'The name of the new column to add',
-                'required': True
-            },
-            'column_value_or_expression': {
-                'type': 'string',
-                'description': 'The value or expression for the new column',
-                'required': False
-            },
-            'is_expression': {
-                'type': 'boolean',
-                'description': 'Indicates if the column_value_or_expression is an expression to be evaluated',
-                'required': False,
-                'default': False
-            }
-        }
-    )
-    async def add_column(self, **kwargs):
-        # this always modifies the class's dataframe because adding a column doesn't really affect anything else you would do with a dataframe
-        column_name = kwargs.get('column_name')
-        column_value_or_expression = kwargs.get('column_value_or_expression')
-        is_expression = kwargs.get('is_expression', False)
+    @agentc_tool()
+    async def add_column(
+        self,
+        context: 'InteractionContext',
+        column_name: str,
+        column_value_or_expression: Optional[str] = None,
+        is_expression: bool = False
+    ) -> str:
+        """
+        Add a new column to the existing DataFrame.
+        
+        The column added can be a direct value or an expression to be evaluated.
+        For date math, use only valid pandas expressions. For example:
+        - Add 5 days: 'df["date_column"] + pd.Timedelta(days=5)'
+        - Subtract dates: '(pd.to_datetime(df["actualclosedate"]) - pd.to_datetime(df["createdon"])).dt.days'
+        - Extract date part: 'df["new_column"].dt.year'
+        
+        Args:
+            column_name: The name of the new column to add
+            column_value_or_expression: The value or expression for the new column
+            is_expression: Indicates if the column_value_or_expression is an expression to be evaluated
+        """
+        try:
+            import pandas as pd
+            import numpy as np
+        except ImportError:
+            await context.send_tool_error(
+                self.name,
+                ":::warning\nIn order to use the dataframe tool, pandas and numpy must be installed on the system"
+            )
+            return YAMLStringSerializer.serialize({"error": "pandas/numpy library not available"})
 
-        if self.dataframe is None:
-            return 'No DataFrame is loaded. Please load a file first.'
+        dataframe = self._get_dataframe(context)
+        if dataframe is None:
+            return YAMLStringSerializer.serialize({"error": "No DataFrame is loaded. Please load a file first."})
+        
         self.logger.info(
             f'Adding column {column_name} with value {column_value_or_expression}. Expression flag is: {is_expression}')
+        
         try:
             if is_expression:
                 try:
@@ -376,18 +393,18 @@ class DataframeTools(Toolset):
                         'pd': pd,
                         'np': np,
                         'datetime': datetime,
-                        'dataframe': self.dataframe,
-                        'df': self.dataframe
+                        'dataframe': dataframe,
+                        'df': dataframe
                     }
 
                     # Add all column names to the context
-                    for col in self.dataframe.columns:
-                        eval_context[col] = self.dataframe[col]
+                    for col in dataframe.columns:
+                        eval_context[col] = dataframe[col]
 
                     def replace_column_names(match):
-                        column_name = match.group(1)
-                        if column_name in self.dataframe.columns:
-                            return f"dataframe['{column_name}']"
+                        column_name_match = match.group(1)
+                        if column_name_match in dataframe.columns:
+                            return f"dataframe['{column_name_match}']"
                         return match.group(0)
 
                     # Preprocess the expression
@@ -403,310 +420,291 @@ class DataframeTools(Toolset):
                     result = eval(modified_value, eval_context)
 
                     if isinstance(result, pd.Series):
-                        self.dataframe[column_name] = result
+                        dataframe[column_name] = result
                     elif isinstance(result, pd.Timedelta):
-                        self.dataframe[column_name] = result.total_seconds() / (24 * 60 * 60)  # Convert to days
+                        dataframe[column_name] = result.total_seconds() / (24 * 60 * 60)  # Convert to days
                     else:
-                        self.dataframe[column_name] = pd.Series(result, index=self.dataframe.index)
+                        dataframe[column_name] = pd.Series(result, index=dataframe.index)
 
-                    return f'Column {column_name} added successfully using expression?: {is_expression}, and column value or expression: {column_value_or_expression}.'
+                    self._set_dataframe(context, dataframe)
+                    return self._standardized_result(
+                        context,
+                        message=f"Column {column_name} added successfully using expression"
+                    )
                 except Exception as e:
-                    return f'Error adding column: Custom eval failed. Error: "{str(e)}"'
+                    return YAMLStringSerializer.serialize({"error": f"Error adding column: Custom eval failed. Error: {str(e)}"})
             else:
                 # If not an expression, just assign the value directly
-                self.dataframe[column_name] = column_value_or_expression
-                # self.logger.info(f"Column {column_name} added successfully with direct value assignment")
-                return self._standardized_result(message=f"Dataframe has a new column.  See new list of columns and dataframe shape.")
+                dataframe[column_name] = column_value_or_expression
+                self._set_dataframe(context, dataframe)
+                return self._standardized_result(
+                    context,
+                    message=f"Dataframe has a new column. See new list of columns and dataframe shape."
+                )
         except Exception as e:
             self.logger.error(f'Error adding column: {str(e)}')
-            return f'Error adding column: {str(e)}'
+            return YAMLStringSerializer.serialize({"error": f"Error adding column: {str(e)}"})
 
-    @json_schema(
-        description='Drop a column from the DataFrame',
-        params={
-            'column_name': {
-                'type': 'string',
-                'description': 'The name of the column to drop',
-                'required': True
-            }
-        }
-    )
-    async def drop_column(self, **kwargs):
-        # this always modifies the class's dataframe because dropping a column doesn't normally impact the size of the dataframe
-        column_name = kwargs.get('column_name')
-        if self.dataframe is None or self.dataframe.empty:
-            return 'No DataFrame is loaded or it is empty. Please load data file first before dropping columns.'
+    @agentc_tool()
+    async def drop_column(self, context: 'InteractionContext', column_name: str) -> str:
+        """
+        Drop a column from the DataFrame.
+        
+        Args:
+            column_name: The name of the column to drop
+        """
+        try:
+            import pandas as pd
+        except ImportError:
+            await context.send_tool_error(
+                self.name,
+                ":::warning\nIn order to use the dataframe tool, pandas must be installed on the system"
+            )
+            return YAMLStringSerializer.serialize({"error": "pandas library not available"})
+
+        dataframe = self._get_dataframe(context)
+        if dataframe is None or dataframe.empty:
+            return YAMLStringSerializer.serialize({"error": "No DataFrame is loaded or it is empty. Please load data file first before dropping columns."})
+        
         self.logger.info(f'Dropping column: {column_name}')
-        if column_name not in self.dataframe.columns:
-            return f'Column {column_name} does not exist in the DataFrame.'
+        if column_name not in dataframe.columns:
+            return YAMLStringSerializer.serialize({"error": f"Column {column_name} does not exist in the DataFrame."})
 
         try:
-            self.dataframe.drop(columns=[column_name], inplace=True)
-            # self.logger.info(f'Column {column_name} dropped successfully.\n')
-            return f'Column {column_name} dropped successfully.'
+            dataframe.drop(columns=[column_name], inplace=True)
+            self._set_dataframe(context, dataframe)
+            return self._standardized_result(context, message=f"Column {column_name} dropped successfully.")
         except Exception as e:
             self.logger.error(f'Error dropping column: {e}')
-            return f'Error dropping column: {e}'
+            return YAMLStringSerializer.serialize({"error": f"Error dropping column: {str(e)}"})
 
-    @json_schema(
-        description='Rename columns in the DataFrame',
-        params={
-            'renaming_map': {
-                'type': 'object',
-                'description': 'A dictionary mapping old column names to new names',
-                'required': True
-            }
-        }
-    )
-    async def rename_columns(self, **kwargs):
-        # this always modifies the class's dataframe because renaming a column doesn't really affect anything else you would do with a dataframe or its size
-        renaming_map = kwargs.get('renaming_map')
-        if self.dataframe is None or self.dataframe.empty:
-            return 'No DataFrame is loaded or it is empty. Please load data file first before renaming columns.'
+    @agentc_tool()
+    async def rename_columns(self, context: 'InteractionContext', renaming_map: Dict[str, str]) -> str:
+        """
+        Rename columns in the DataFrame.
+        
+        Args:
+            renaming_map: A dictionary mapping old column names to new names
+        """
+        try:
+            import pandas as pd
+        except ImportError:
+            await context.send_tool_error(
+                self.name,
+                ":::warning\nIn order to use the dataframe tool, pandas must be installed on the system"
+            )
+            return YAMLStringSerializer.serialize({"error": "pandas library not available"})
+
+        dataframe = self._get_dataframe(context)
+        if dataframe is None or dataframe.empty:
+            return YAMLStringSerializer.serialize({"error": "No DataFrame is loaded or it is empty. Please load data file first before renaming columns."})
+        
         self.logger.info(f'Renaming columns: {renaming_map}')
         try:
-            self.dataframe.rename(columns=renaming_map, inplace=True)
-            return f'Columns renamed successfully to {list(renaming_map.values())}.'
+            dataframe.rename(columns=renaming_map, inplace=True)
+            self._set_dataframe(context, dataframe)
+            return self._standardized_result(
+                context,
+                message=f"Columns renamed successfully to {list(renaming_map.values())}."
+            )
         except Exception as e:
             self.logger.error(f'Error renaming columns: {e}')
-            return f'Error renaming columns: {e}'
+            return YAMLStringSerializer.serialize({"error": f"Error renaming columns: {str(e)}"})
 
-    @json_schema(
-        description='Sort the DataFrame',
-        params={
-            'by': {
-                'type': 'array',
-                "items": {"type": "string"},
-                'description': 'List of column names to sort by',
-                'required': True
-            },
-            'ascending': {
-                'type': 'boolean',
-                'description': 'Sort in ascending order',
-                'required': False,
-                'default': True
-            }
-        }
-    )
-    async def sort_dataframe(self, **kwargs):
-        # this always modifies the class's dataframe because sorting doesn't really affect anything else you would do with a dataframe or its size
-        by = kwargs.get('by')
-        ascending = kwargs.get('ascending', True)
-        if self.dataframe is None or self.dataframe.empty:
-            return 'No DataFrame is loaded or it is empty. Please load data file first before sorting'
+    @agentc_tool()
+    async def sort_dataframe(
+        self,
+        context: 'InteractionContext',
+        by: List[str],
+        ascending: bool = True
+    ) -> str:
+        """
+        Sort the DataFrame.
+        
+        Args:
+            by: List of column names to sort by
+            ascending: Sort in ascending order (default: True)
+        """
+        try:
+            import pandas as pd
+        except ImportError:
+            await context.send_tool_error(
+                self.name,
+                ":::warning\nIn order to use the dataframe tool, pandas must be installed on the system"
+            )
+            return YAMLStringSerializer.serialize({"error": "pandas library not available"})
+
+        dataframe = self._get_dataframe(context)
+        if dataframe is None or dataframe.empty:
+            return YAMLStringSerializer.serialize({"error": "No DataFrame is loaded or it is empty. Please load data file first before sorting"})
+        
         self.logger.info(f'Sorting DataFrame by {by} in {"ascending" if ascending else "descending"} order.')
         try:
-            self.dataframe.sort_values(by=by, ascending=ascending, inplace=True)
-            return f'DataFrame sorted by {by} in {"ascending" if ascending else "descending"} order.'
+            dataframe.sort_values(by=by, ascending=ascending, inplace=True)
+            self._set_dataframe(context, dataframe)
+            return self._standardized_result(
+                context,
+                message=f'DataFrame sorted by {by} in {"ascending" if ascending else "descending"} order.'
+            )
         except Exception as e:
             self.logger.error(f'Error sorting DataFrame: {e}')
-            return f'Error sorting DataFrame: {e}'
+            return YAMLStringSerializer.serialize({"error": f"Error sorting DataFrame: {str(e)}"})
 
-    @json_schema(
-        description="Returns rows in the DataFrame based on the provided pandas query condition. Use column names and "
-                    "comparison operators to define conditions. Examples of valid conditions will be like 'age > 30', "
-                    "\"status == 'active'\", 'income <= 50000'. Do not pass in functions such as mean, std, etc... as "
-                    "filter criteria. This process uses the pandas query method. This creates a copy of the dataframe and does not modify the original dataframe. "
-                    "The result will be saved in tool_cache.",
-        params={
-            'condition': {
-                'type': 'string',
-                'description': """The condition to filter rows by, using column names and comparison operators. Examples: 
-                                'age > 30'"' for rows where the age column is greater than 30.""",
-                'required': True
-            },
-        }
-    )
-    async def filter_dataframe(self, **kwargs):
-        # this will copy the main dataframe and filter it.  If it can return the filtered dataframe, it will, otherwise it will store it in cache
-        # this leaves teh original class dataframe untouched
-        condition = kwargs.get('condition')
-        tool_context = kwargs.get('tool_context', None)
+    @agentc_tool()
+    async def filter_dataframe(self, context: 'InteractionContext', condition: str) -> str:
+        """
+        Filter rows in the DataFrame based on the provided pandas query condition.
+        
+        Use column names and comparison operators to define conditions.
+        Examples: 'age > 30', "status == 'active'", 'income <= 50000'.
+        This uses the pandas query method and creates a copy without modifying the original.
+        
+        Args:
+            condition: The condition to filter rows by, using column names and comparison operators
+        """
+        try:
+            import pandas as pd
+        except ImportError:
+            await context.send_tool_error(
+                self.name,
+                ":::warning\nIn order to use the dataframe tool, pandas must be installed on the system"
+            )
+            return YAMLStringSerializer.serialize({"error": "pandas library not available"})
 
-        if self.dataframe is None:
-            return 'No DataFrame is loaded. Please load data file first.'
+        dataframe = self._get_dataframe(context)
+        if dataframe is None:
+            return YAMLStringSerializer.serialize({"error": "No DataFrame is loaded. Please load data file first."})
 
         self.logger.info(f'Using pandas query function to filter based on condition: {condition}')
 
         try:
-            self.temp_dataframe = self.dataframe.copy(deep=True)
-            self.temp_dataframe.query(condition, inplace=True)
-            # self.logger.info(f'Rows filtered by the condition: {condition}')
+            temp_dataframe = dataframe.copy(deep=True)
+            temp_dataframe.query(condition, inplace=True)
+            self._set_temp_dataframe(context, temp_dataframe)
 
-            # check size and return dataframe or store to cache
-            result = await self.store_dataframe_to_cache(dataframe=self.temp_dataframe)
-            if self._is_dataframe_too_big(self.temp_dataframe.to_json(orient='records'), tool_context):
-                return f"The resulting filtered dataframe is too big and was stored to cache. Load from cache if performing sequential dependent actions on a dataframe. {result}"
+            # Store to cache and check size
+            data_key = self._generate_unique_key(context)
+            from pandas._typing import WriteBuffer
+            parquet_buffer = io.BytesIO()
+            temp_dataframe.to_parquet(parquet_buffer, engine='auto', compression='snappy')
+            parquet_data = parquet_buffer.getvalue()
+            context.tool_cache.set(data_key, parquet_data, expire=3600)
+
+            result_json = temp_dataframe.to_json(orient='records')
+            if self._is_dataframe_too_big(result_json, context):
+                return  YAMLStringSerializer.serialize({
+                    "message": "The resulting filtered dataframe is too big and was stored to cache. Load from cache if performing sequential dependent actions on a dataframe.",
+                    "cache_key": data_key,
+                    "shape": temp_dataframe.shape,
+                    "columns": temp_dataframe.columns.tolist()
+                })
             else:
-                return f"{result}. Here is the data for the user: {self.temp_dataframe.to_json(orient='records')}"
+                return YAMLStringSerializer.serialize({
+                    "message": "DataFrame filtered successfully",
+                    "cache_key": data_key,
+                    "data": json.loads(result_json)
+                })
 
         except Exception as e:
             self.logger.error(f'Error filtering rows by condition: {condition}. Error: {e}')
-            return f'Error filtering rows: {str(e)}'
+            return f"Error filtering rows: {str(e)}"
 
-    @json_schema(
-        description='Call dataframe.groupby(by).agg(aggregations) function. This creates a copy of the dataframe and does not modify the original dataframe.'
-                    'The result will be saved in tool_cache.',
-        params={
-            'group_by': {
-                "items": {"type": "string"},
-                'type': 'array',
-                'description': 'List of column names to group by',
-                'required': True
-            },
-            'aggregations': {
-                'type': 'object',
-                'description': 'A dictionary of aggregations for pandas DataFrame.groupby().agg() method',
-                'required': True,
-                "patternProperties": {
-                    "^[a-zA-Z0-9_]+$": {
-                        "oneOf": [
-                            {
-                                "type": "string",
-                                "enum": ["sum", "mean", "max", "min", "count", "prod", "std", "var"]
-                            },
-                            {
-                                "type": "array",
-                                "items": {
-                                    "type": "string",
-                                    "enum": ["sum", "mean", "max", "min", "count", "prod", "std", "var"]
-                                },
-                                "minItems": 1
-                            },
-                            {
-                                "type": "array",
-                                "items": {
-                                    "type": "object",
-                                    "required": ["function"],
-                                    "properties": {
-                                        "function": {
-                                            "type": "string",
-                                            "enum": ["sum", "mean", "max", "min", "count", "prod", "std", "var"]
-                                        },
-                                        "args": {
-                                            "type": "array",
-                                            "items": {}
-                                        },
-                                        "kwargs": {
-                                            "type": "object",
-                                            "additionalProperties": True
-                                        }
-                                    }
-                                },
-                                "minItems": 1
-                            }
-                        ]
-                    }
-                },
-            }
-        }
-    )
-    async def group_by_and_agg(self, **kwargs):
-        # this will copy the main dataframe to perform group by and aggregate functions on it.
-        # If it can return the modified dataframe, it will, otherwise it will store it in cache
-        # this leaves teh original class dataframe untouched
-        by = kwargs.get('group_by')
-        aggregations = kwargs.get('aggregations', None)
-        tool_context = kwargs.get('tool_context', None)
-
-        if aggregations is None:
-            return "You must supply aggregations"
-
-        if self.dataframe is None or self.dataframe.empty:
-            return 'No DataFrame is loaded or it is empty. Please load data file first before grouping and aggregating.'
-
-        self.logger.info(f'Grouping by {by} and aggregating by {aggregations}')
+    @agentc_tool()
+    async def group_by_and_agg(
+        self,
+        context: 'InteractionContext',
+        group_by: List[str],
+        aggregations: Dict[str, Any]
+    ) -> str:
+        """
+        Call dataframe.groupby(by).agg(aggregations) function.
+        
+        This creates a copy of the dataframe and does not modify the original.
+        The result will be saved in tool_cache.
+        
+        Args:
+            group_by: List of column names to group by
+            aggregations: A dictionary of aggregations for pandas DataFrame.groupby().agg() method
+        """
         try:
-            self.temp_dataframe = self.dataframe.copy(deep=True)
-            grouped_df = self.temp_dataframe.groupby(by).agg(aggregations)
+            import pandas as pd
+        except ImportError:
+            await context.send_tool_error(
+                self.name,
+                ":::warning\nIn order to use the dataframe tool, pandas must be installed on the system"
+            )
+            return "error: pandas library not available"
+
+        dataframe = self._get_dataframe(context)
+        if dataframe is None or dataframe.empty:
+            return "error No DataFrame is loaded or it is empty. Please load data file first before grouping and aggregating."
+
+        self.logger.info(f'Grouping by {group_by} and aggregating by {aggregations}')
+        try:
+            temp_dataframe = dataframe.copy(deep=True)
+            grouped_df = temp_dataframe.groupby(group_by).agg(aggregations)
             # Reset the index to make the groupby column(s) regular column(s)
             grouped_df = grouped_df.reset_index()
 
             # Flatten multi-level column names if they exist
             grouped_df.columns = [f'{col[0]}_{col[1]}' if isinstance(col, tuple) else col for col in grouped_df.columns]
 
-            self.temp_dataframe = grouped_df
-            # self.logger.info(f'DataFrame grouped by {by} and aggregated by {aggregations}')
+            self._set_temp_dataframe(context, grouped_df)
 
-            # check size and return dataframe or store to cache
-            result = await self.store_dataframe_to_cache(dataframe=self.temp_dataframe)
-            if self._is_dataframe_too_big(self.temp_dataframe.to_json(orient='records'), tool_context):
-                return f"The resulting grouped and aggregated dataframe is too big and was stored to cache. Load from cache if performing sequential dependent actions on a dataframe. {result}"
+            # Store to cache and check size
+            data_key = self._generate_unique_key(context)
+            parquet_buffer = io.BytesIO()
+            grouped_df.to_parquet(parquet_buffer, engine='auto', compression='snappy')
+            parquet_data = parquet_buffer.getvalue()
+            context.tool_cache.set(data_key, parquet_data, expire=3600)
+
+            result_json = grouped_df.to_json(orient='records')
+            if self._is_dataframe_too_big(result_json, context):
+                return YAMLStringSerializer.serialize({
+                    "message": "The resulting grouped and aggregated dataframe is too big and was stored to cache.",
+                    "cache_key": data_key,
+                    "shape": grouped_df.shape,
+                    "columns": grouped_df.columns.tolist()
+                })
             else:
-                return f"{result}. Here is the data for the user: {self.temp_dataframe.to_json(orient='records')}"
+                return YAMLStringSerializer.serialize({
+                    "message": "DataFrame grouped and aggregated successfully",
+                    "cache_key": data_key,
+                    "data": json.loads(result_json)
+                })
 
         except Exception as e:
-            self.logger.error(f'Error grouping by {by} and aggregating by {aggregations}')
-            return f'Error grouping by {by} and aggregating by {aggregations}'
+            self.logger.error(f'Error grouping by {group_by} and aggregating by {aggregations}')
+            return f"Error grouping and aggregating: {str(e)}"
 
-    @json_schema(
-        description='Call as though this was a pandas dataframe.agg call. This creates a copy of the dataframe and does not modify the original dataframe.'
-                    'The result will be saved in tool_cache.',
-        params={
-            'aggregations': {
-                'type': 'object',
-                'description': 'A dictionary of aggregations for pandas DataFrame.groupby().agg() method',
-                'required': True,
-                "patternProperties": {
-                    "^[a-zA-Z0-9_]+$": {
-                        "oneOf": [
-                            {
-                                "type": "string",
-                                "enum": ["sum", "mean", "max", "min", "count", "prod", "std", "var"]
-                            },
-                            {
-                                "type": "array",
-                                "items": {
-                                    "type": "string",
-                                    "enum": ["sum", "mean", "max", "min", "count", "prod", "std", "var"]
-                                },
-                                "minItems": 1
-                            },
-                            {
-                                "type": "array",
-                                "items": {
-                                    "type": "object",
-                                    "required": ["function"],
-                                    "properties": {
-                                        "function": {
-                                            "type": "string",
-                                            "enum": ["sum", "mean", "max", "min", "count", "prod", "std", "var"]
-                                        },
-                                        "args": {
-                                            "type": "array",
-                                            "items": {}
-                                        },
-                                        "kwargs": {
-                                            "type": "object",
-                                            "additionalProperties": True
-                                        }
-                                    }
-                                },
-                                "minItems": 1
-                            }
-                        ]
-                    }
-                },
-            }
-        }
-    )
-    async def agg(self, **kwargs):
-        # this will copy the main dataframe to perform aggregate functions on it.
-        # If it can return the modified dataframe, it will, otherwise it will store it in cache
-        # this leaves teh original class dataframe untouched
-        aggregations = kwargs.get('aggregations', None)
-        tool_context = kwargs.get('tool_context', None)
-
-        if aggregations is None:
-            return "You must supply aggregations"
-
-        if self.dataframe is None or self.dataframe.empty:
-            return 'No DataFrame is loaded or it is empty. Please load data file first before aggregating'
-
-        self.logger.info(f'Aggregating by {aggregations}.\n')
+    @agentc_tool()
+    async def agg(self, context: 'InteractionContext', aggregations: Dict[str, Any]) -> str:
+        """
+        Call as though this was a pandas dataframe.agg call.
+        
+        This creates a copy of the dataframe and does not modify the original.
+        The result will be saved in tool_cache.
+        
+        Args:
+            aggregations: A dictionary of aggregations for pandas DataFrame.agg() method
+        """
         try:
-            self.temp_dataframe = self.dataframe.copy(deep=True)
-            grouped_df = self.temp_dataframe.agg(aggregations)
+            import pandas as pd
+        except ImportError:
+            await context.send_tool_error(
+                self.name,
+                ":::warning\nIn order to use the dataframe tool, pandas must be installed on the system"
+            )
+            return "error: pandas library not available"
+
+        dataframe = self._get_dataframe(context)
+        if dataframe is None or dataframe.empty:
+            return "error No DataFrame is loaded or it is empty. Please load data file first before aggregating"
+
+        self.logger.info(f'Aggregating by {aggregations}.')
+        try:
+            temp_dataframe = dataframe.copy(deep=True)
+            grouped_df = temp_dataframe.agg(aggregations)
 
             # If the result is a Series (single aggregation), convert it to a DataFrame
             if isinstance(grouped_df, pd.Series):
@@ -719,76 +717,109 @@ class DataframeTools(Toolset):
             # Flatten multi-level column names if they exist
             grouped_df.columns = [f'{col[0]}_{col[1]}' if isinstance(col, tuple) else col for col in grouped_df.columns]
 
-            self.temp_dataframe = grouped_df
-            # self.logger.info(f'DataFrame aggregated by {aggregations}')
+            self._set_temp_dataframe(context, grouped_df)
 
-            # check size and return dataframe or store to cache
-            result = await self.store_dataframe_to_cache(dataframe=self.temp_dataframe)
-            if self._is_dataframe_too_big(self.temp_dataframe.to_json(orient='records'), tool_context):
-                return f"The resulting aggregated dataframe is too big and was stored to cache. Load from cache if performing sequential dependent actions on a dataframe. {result}"
+            # Store to cache and check size
+            data_key = self._generate_unique_key(context)
+            parquet_buffer = io.BytesIO()
+            grouped_df.to_parquet(parquet_buffer, engine='auto', compression='snappy')
+            parquet_data = parquet_buffer.getvalue()
+            context.tool_cache.set(data_key, parquet_data, expire=3600)
+
+            result_json = grouped_df.to_json(orient='records')
+            if self._is_dataframe_too_big(result_json, context):
+                return YAMLStringSerializer.serialize({
+                    "message": "The resulting aggregated dataframe is too big and was stored to cache.",
+                    "cache_key": data_key,
+                    "shape": grouped_df.shape,
+                    "columns": grouped_df.columns.tolist()
+                })
             else:
-                return f"{result}. Here is the data for the user: {self.temp_dataframe.to_json(orient='records')}"
+                return YAMLStringSerializer.serialize({
+                    "message": "DataFrame aggregated successfully",
+                    "cache_key": data_key,
+                    "data": json.loads(result_json)
+                })
 
         except Exception as e:
             self.logger.error(f'Error Aggregating by {aggregations} on DataFrame: {e}')
-            return f'Error grouping and aggregating DataFrame: {e}'
+            return YAMLStringSerializer.serialize({"error": f"Error aggregating DataFrame: {str(e)}"})
 
-    @json_schema(
-        description='Get summary statistics for the DataFrame.',
-        params={}
-    )
-    async def summarize_dataframe(self, **kwargs):
+    @agentc_tool()
+    async def summarize_dataframe(self, context: 'InteractionContext') -> str:
+        """
+        Get summary statistics for the DataFrame.
+        
+        Returns descriptive statistics that summarize the central tendency,
+        dispersion and shape of a dataset's distribution.
+        """
         try:
-            summary = self.dataframe.describe().to_json()
+            import pandas as pd
+        except ImportError:
+            await context.send_tool_error(
+                self.name,
+                ":::warning\nIn order to use the dataframe tool, pandas must be installed on the system"
+            )
+            return "error pandas library not available"
+
+        dataframe = self._get_dataframe(context)
+        if dataframe is None or dataframe.empty:
+            return "error No DataFrame is loaded or it is empty."
+
+        try:
+            summary = dataframe.describe().to_json()
             return summary
         except Exception as e:
             self.logger.error(f'Error summarizing DataFrame: {str(e)}')
-            return str(e)
+            return f"Error summarizing DataFrame: {str(e)}"
 
-    @json_schema(
-        description='Calculate simple correlations between specified columns in the DataFrame.',
-        params={
-            'columns': {
-                'type': 'array',
-                'items': {'type': 'string'},
-                'description': 'List of column names to calculate correlations for. If not provided, all numeric '
-                               'columns will be used.',
-                'required': False
-            },
-            'method': {
-                'type': 'string',
-                'description': 'The correlation method to use: "pearson", "kendall", or "spearman".',
-                'enum': ['pearson', 'kendall', 'spearman'],
-                'required': False,
-                'default': 'pearson'
-            }
-        }
-    )
-    async def calculate_correlations(self, **kwargs):
-        if self.dataframe is None or self.dataframe.empty:
-            return 'No DataFrame is loaded or it is empty. Please load data file first before calculating correlations.'
+    @agentc_tool()
+    async def calculate_correlations(
+        self,
+        context: 'InteractionContext',
+        columns: Optional[List[str]] = None,
+        method: str = 'pearson'
+    ) -> str:
+        """
+        Calculate simple correlations between specified columns in the DataFrame.
+        
+        Args:
+            columns: List of column names to calculate correlations for. If not provided, all numeric columns will be used
+            method: The correlation method to use: "pearson", "kendall", or "spearman" (default: "pearson")
+        """
+        try:
+            import pandas as pd
+            import numpy as np
+        except ImportError:
+            await context.send_tool_error(
+                self.name,
+                ":::warning\nIn order to use the dataframe tool, pandas and numpy must be installed on the system"
+            )
+            return YAMLStringSerializer.serialize({"error": "pandas/numpy library not available"})
 
-        columns = kwargs.get('columns')
-        method = kwargs.get('method', 'pearson')
+        dataframe = self._get_dataframe(context)
+        if dataframe is None or dataframe.empty:
+            return"error No DataFrame is loaded or it is empty. Please load data file first before calculating correlations."
+
         self.logger.info(f'Calculating correlations for columns: {columns} using method: {method}')
         try:
             # Check for valid column names
             if columns:
-                invalid_columns = set(columns) - set(self.dataframe.columns)
+                invalid_columns = set(columns) - set(dataframe.columns)
                 if invalid_columns:
-                    return f'Error: Invalid column names: {", ".join(invalid_columns)}'
-                df_subset = self.dataframe[columns]
+                    return f"error: Invalid column names: {", ".join(invalid_columns)}'"
+                df_subset = dataframe[columns]
             else:
-                df_subset = self.dataframe.select_dtypes(include=[np.number])
+                df_subset = dataframe.select_dtypes(include=[np.number])
 
             # Check if we have any numeric columns
             if df_subset.empty:
-                return 'Error: No numeric columns available for correlation calculation.'
+                return "error: No numeric columns available for correlation calculation."
 
             # Handle missing values
             df_subset = df_subset.dropna()
             if df_subset.empty:
-                return 'Error: All data is missing after dropping NA values.'
+                return "error All data is missing after dropping NA values."
 
             # Calculate correlation
             corr_matrix = df_subset.corr(method=method)
@@ -796,82 +827,84 @@ class DataframeTools(Toolset):
             return corr_matrix.to_json(orient='split')
         except Exception as e:
             self.logger.error(f'Error calculating correlations: {str(e)}')
-            return f'Error calculating correlations: {str(e)}'
+            return f"Error calculating correlations: {str(e)}"
 
-    @json_schema(
-        description='Calculate complex correlations with options for lagged correlations and partial correlations.',
-        params={
-            'x': {
-                'type': 'string',
-                'description': 'The name of the first column for correlation.',
-                'required': True
-            },
-            'y': {
-                'type': 'string',
-                'description': 'The name of the second column for correlation.',
-                'required': True
-            },
-            'method': {
-                'type': 'string',
-                'description': 'The correlation method to use: "pearson", "kendall", or "spearman".',
-                'enum': ['pearson', 'kendall', 'spearman'],
-                'required': False,
-                'default': 'pearson'
-            },
-            'lag': {
-                'type': 'integer',
-                'description': 'The number of periods to lag one of the columns. Use positive for forward lag, negative for backward lag.',
-                'required': False,
-                'default': 0
-            },
-            'partial': {
-                'type': 'array',
-                'items': {'type': 'string'},
-                'description': 'List of column names to partial out for partial correlation.',
-                'required': False
-            }
-        }
-    )
-    async def calculate_complex_correlation(self, **kwargs):
-        if self.dataframe is None or self.dataframe.empty:
-            return 'No DataFrame is loaded or it is empty. Please load data file first before calculating correlations.'
+    @agentc_tool()
+    async def calculate_complex_correlation(
+        self,
+        context: 'InteractionContext',
+        x: str,
+        y: str,
+        method: str = 'pearson',
+        lag: int = 0,
+        partial: Optional[List[str]] = None
+    ) -> str:
+        """
+        Calculate complex correlations with options for lagged correlations and partial correlations.
+        
+        Args:
+            x: The name of the first column for correlation
+            y: The name of the second column for correlation
+            method: The correlation method to use: "pearson", "kendall", or "spearman" (default: "pearson")
+            lag: The number of periods to lag one of the columns. Use positive for forward lag, negative for backward lag (default: 0)
+            partial: List of column names to partial out for partial correlation
+        """
+        try:
+            import pandas as pd
+            import numpy as np
+        except ImportError:
+            await context.send_tool_error(
+                self.name,
+                ":::warning\nIn order to use the dataframe tool, pandas and numpy must be installed on the system"
+            )
+            return YAMLStringSerializer.serialize({"error": "pandas/numpy library not available"})
 
-        x = kwargs.get('x')
-        y = kwargs.get('y')
-        method = kwargs.get('method', 'pearson')
-        lag = kwargs.get('lag', 0)
-        partial = kwargs.get('partial', [])
+        dataframe = self._get_dataframe(context)
+        if dataframe is None or dataframe.empty:
+            return YAMLStringSerializer.serialize({"error": "No DataFrame is loaded or it is empty. Please load data file first before calculating correlations."})
+
+        if partial is None:
+            partial = []
+
         self.logger.info(
             f'Calculating complex correlation for columns: {x}, {y} with method: {method}, lag: {lag}, partial: {partial}')
+        
         try:
             # Check for valid column names
             all_columns = [x, y] + partial
-            invalid_columns = set(all_columns) - set(self.dataframe.columns)
+            invalid_columns = set(all_columns) - set(dataframe.columns)
             if invalid_columns:
-                return f'Error: Invalid column names: {", ".join(invalid_columns)}'
+                return YAMLStringSerializer.serialize({"error": f'Invalid column names: {", ".join(invalid_columns)}'})
 
-            df = self.dataframe[all_columns].copy()
+            df = dataframe[all_columns].copy()
 
             # Check for non-numeric data
             non_numeric_columns = df.select_dtypes(exclude=[np.number]).columns
             if not non_numeric_columns.empty:
-                return f'Error: Non-numeric data in columns: {", ".join(non_numeric_columns)}'
+                return YAMLStringSerializer.serialize({"error": f'Non-numeric data in columns: {", ".join(non_numeric_columns)}'})
 
             # Handle missing values
             df = df.dropna()
             if df.empty:
-                return 'Error: All data is missing after dropping NA values.'
+                return YAMLStringSerializer.serialize({"error": "All data is missing after dropping NA values."})
 
             if lag != 0:
                 df[f'{x}_lagged'] = df[x].shift(lag)
                 x = f'{x}_lagged'
                 df = df.dropna()  # Drop NA values again after lagging
                 if df.empty:
-                    return 'Error: All data is missing after applying lag.'
+                    return YAMLStringSerializer.serialize({"error": "All data is missing after applying lag."})
 
             if partial:
-                from scipy.stats import pearsonr
-                from sklearn.linear_model import LinearRegression
+                try:
+                    from scipy.stats import pearsonr
+                    from sklearn.linear_model import LinearRegression
+                except ImportError:
+                    await context.send_tool_error(
+                        self.name,
+                        ":::warning\nPartial correlation requires scipy and scikit-learn to be installed"
+                    )
+                    return YAMLStringSerializer.serialize({"error": "scipy and sklearn required for partial correlation"})
 
                 # Residualize x and y
                 x_model = LinearRegression().fit(df[partial], df[x])
@@ -881,17 +914,27 @@ class DataframeTools(Toolset):
 
                 corr, p_value = pearsonr(x_resid, y_resid)
             else:
+                try:
+                    from scipy.stats import pearsonr, spearmanr, kendalltau
+                except ImportError:
+                    await context.send_tool_error(
+                        self.name,
+                        ":::warning\nCorrelation p-values require scipy to be installed"
+                    )
+                    return YAMLStringSerializer.serialize({"error": "scipy required for p-values"})
+
                 corr = df[x].corr(df[y], method=method)
                 # Calculate p-value
-                from scipy.stats import pearsonr, spearmanr, kendalltau
                 if method == 'pearson':
                     _, p_value = pearsonr(df[x], df[y])
                 elif method == 'spearman':
                     _, p_value = spearmanr(df[x], df[y])
                 elif method == 'kendall':
                     _, p_value = kendalltau(df[x], df[y])
+                else:
+                    p_value = None
 
-            return json.dumps({
+            return YAMLStringSerializer.serialize({
                 'correlation': corr,
                 'p_value': p_value,
                 'method': method,
@@ -901,179 +944,222 @@ class DataframeTools(Toolset):
             })
         except Exception as e:
             self.logger.error(f'Error calculating complex correlation: {str(e)}')
-            return f'Error calculating complex correlation: {str(e)}'
+            return YAMLStringSerializer.serialize({"error": f"Error calculating complex correlation: {str(e)}"})
 
-    @json_schema(
-        description='Pretty prints the DataFrame FOR THE USER to the UI. Do not truncate this response.',
-        params={
-            'limit': {
-                'type': 'integer',
-                'description': 'user specified limit on the number of records to display',
-                'default': None,
-                'required': False
-            }
-        },
-    )
-    async def display_records(self, **kwargs):
-        # this allows a user to return records for either the main dataframe or a temp dataframe via a hidden kwarg
-        limit = kwargs.get('limit', None)
-        dataframe = kwargs.get('dataframe', self.dataframe)
-        tool_context = kwargs.get('tool_context', None)
+    @agentc_tool()
+    async def display_records(self, context: 'InteractionContext', limit: Optional[int] = None) -> str:
+        """
+        Pretty prints the DataFrame FOR THE USER to the UI.
+        
+        Args:
+            limit: User specified limit on the number of records to display (optional)
+        """
+        try:
+            import pandas as pd
+        except ImportError:
+            await context.send_tool_error(
+                self.name,
+                ":::warning\nIn order to use the dataframe tool, pandas must be installed on the system"
+            )
+            return YAMLStringSerializer.serialize({"error": "pandas library not available"})
 
-        if self.dataframe is None:
-            return 'No DataFrame is loaded. Please load data file first.'
+        dataframe = self._get_dataframe(context)
+        if dataframe is None:
+            return YAMLStringSerializer.serialize({"error": "No DataFrame is loaded. Please load data file first."})
 
-        # Okay, first figure out size of requested display.  This means # of rows is important, get that right first
+        # Determine which subset to display
         df_to_display = dataframe
         if limit:
             df_to_display = dataframe.head(limit)
 
-        result = await self.store_dataframe_to_cache(dataframe=df_to_display)
-        if self._is_dataframe_too_big(df_to_display.to_json(orient='records'), tool_context):
-            # okay, so the request is too big to display
-            return f"The requested display records dataframe is too big and was stored to cache. Load from cache if performing sequential dependent actions on a dataframe. {result}"
+        # Store to cache
+        data_key = self._generate_unique_key(context)
+        parquet_buffer = io.BytesIO()
+        df_to_display.to_parquet(parquet_buffer, engine='auto', compression='snappy')
+        parquet_data = parquet_buffer.getvalue()
+        context.tool_cache.set(data_key, parquet_data, expire=3600)
+
+        result_json = df_to_display.to_json(orient='records')
+        if self._is_dataframe_too_big(result_json, context):
+            return YAMLStringSerializer.serialize({
+                "message": "The requested display records dataframe is too big and was stored to cache.",
+                "cache_key": data_key,
+                "shape": df_to_display.shape,
+                "columns": df_to_display.columns.tolist()
+            })
         else:
-            # Since it's small enough, just return it.
-            return f"{result}. Here is the data for the user: {df_to_display.to_json(orient='records')}"
+            return YAMLStringSerializer.serialize({
+                "message": "Here is the data for the user",
+                "cache_key": data_key,
+                "data": json.loads(result_json)
+            })
 
-    @json_schema(
-        description='Save the current DataFrame to an excel file in the specified workspace.',
-        params={
-            'workspace_name': {
-                'type': 'string',
-                'description': 'The name of the workspace to save the DataFrame to',
-                'required': False,
-                'default': 'project'
-            },
-            'file_path': {
-                'type': 'string',
-                'description': "Relative file path and filename to save the DataFrame to. If not provided, will store timestamped file in workspace root.",
-                'required': False,
-            },
-        }
-    )
-    async def save_dataframe_to_excel(self, **kwargs) -> str:
-        tool_context = kwargs.get('tool_context', {})
-        workspace_name = kwargs.get('workspace_name', 'project')
-        file_path = kwargs.get('file_path', f"{self.DEFAULT_DATA_FOLDER}/dataframe_data{datetime.now().strftime("%Y%m%d_%H%M%S")}.xlsx")
+    @agentc_tool()
+    async def save_dataframe_to_excel(
+        self,
+        context: 'InteractionContext',
+        workspace_name: str = 'project',
+        file_path: Optional[str] = None
+    ) -> str:
+        """
+        Save the current DataFrame to an excel file in the specified workspace.
+        
+        Args:
+            workspace_name: The name of the workspace to save the DataFrame to (default: "project")
+            file_path: Relative file path and filename to save the DataFrame to. If not provided, will store timestamped file in workspace root
+        """
+        try:
+            import pandas as pd
+        except ImportError:
+            await context.send_tool_error(
+                self.name,
+                ":::warning\nIn order to use the dataframe tool, pandas must be installed on the system"
+            )
+            return YAMLStringSerializer.serialize({"error": "pandas library not available"})
 
-        if self.dataframe is None or self.dataframe.empty:
-            return 'No DataFrame is loaded or it is empty. Please load data first before attempting to save.'
+        dataframe = self._get_dataframe(context)
+        if dataframe is None or dataframe.empty:
+            return YAMLStringSerializer.serialize({"error": "No DataFrame is loaded or it is empty. Please load data first before attempting to save."})
+
+        if file_path is None:
+            file_path = f"{self.DEFAULT_DATA_FOLDER}/dataframe_data{datetime.now().strftime('%Y%m%d_%H%M%S')}.xlsx"
 
         # Create file name, location
         file_name = ensure_file_extension(file_path, 'xlsx')
         unc_path = create_unc_path(workspace_name, file_path)
 
-        excel_buffer = create_excel_in_memory(self.dataframe)
+        try:
+            from ...helpers.dataframe_in_memory import create_excel_in_memory
+            excel_buffer = create_excel_in_memory(dataframe)
+        except ImportError:
+            await context.send_tool_error(
+                self.name,
+                ":::warning\nExcel export requires openpyxl to be installed"
+            )
+            return YAMLStringSerializer.serialize({"error": "openpyxl required for Excel export"})
 
-        await self.workspace_tool.internal_write_bytes(path=unc_path, mode='write', data=excel_buffer.getvalue())
-        os_path = os_file_system_path(self.workspace_tool, unc_path)
-        self.logger.info(f'Saved data to workspace: {unc_path}')
-        await self._raise_render_media(
-            sent_by_class=self.__class__.__name__,
-            sent_by_function='save_transcript',
-            content_type="text/html",
-            content=get_file_html(os_path=os_path, unc_path=unc_path,
-                                  additional_html=f"Dataframe saved to excel."),
-            tool_context=tool_context)
+        try:
+            w_path = WorkspacePath(unc_path, context)
+            if w_path.error_message is not None:
+                return YAMLStringSerializer.serialize({"error": w_path.error_message})
 
-        return json.dumps({
-            'file_name': file_name,
-            'workspace_name': workspace_name,
-            'user_message': f'Saved data to workspace.'
-        })
+            await w_path.workspace.write_bytes(w_path.path, 'write', excel_buffer.getvalue())
+            
+            os_path = w_path.os_path(False)
+            self.logger.info(f'Saved data to workspace: {unc_path}')
+            
+            await context.render_media(
+                content_type="text/html",
+                content=get_file_html(
+                    os_path=os_path,
+                    unc_path=unc_path,
+                    additional_html="Dataframe saved to excel."
+                ),
+                sent_by_class=self.__class__.__name__,
+                sent_by_function='save_dataframe_to_excel'
+            )
 
-    @json_schema(
-        description='Perform ydata profiling analysis on the current DataFrame and return the results as a JSON string.',
-        params={
-            'minimal': {
-                'type': 'boolean',
-                'description': 'If True, generate a minimal report. If False, generate a full report.',
-                'required': False,
-                'default': False
-            },
-            'explorative': {
-                'type': 'boolean',
-                'description': 'If True, generate an explorative report. If False, generate a default report.',
-                'required': False,
-                'default': False
-            },
-            'save_json': {
-                'type': 'boolean',
-                'description': 'If True, save a JSON file in addition to an HTML report.',
-                'required': False,
-                'default': False
-            },
-            'workspace_name': {
-                'type': 'string',
-                'description': 'The name of the workspace to save the HTML report to.',
-                'required': False,
-                'default': 'project'
-            },
-            'file_path': {
-                'type': 'string',
-                'description': "Relative folder path and file name to save report results. If not provided, timestamped file will be saved in workspace root.",
-                'required': False
-            },
-        }
-    )
-    async def ydata_profile_analysis(self, **kwargs):
-        tool_context = kwargs.get('tool_context', {})
-        if self.dataframe is None or self.dataframe.empty:
-            return "'error': 'No DataFrame is loaded or it is empty. Please load data first before performing ydata profiling.'"
-        workspace_name = kwargs.get('workspace_name', 'project')
+            return YAMLStringSerializer.serialize({
+                'file_name': file_name,
+                'workspace_name': workspace_name,
+                'user_message': 'Saved data to workspace.'
+            })
+        except Exception as e:
+            self.logger.error(f'Error saving to Excel: {e}')
+            return YAMLStringSerializer.serialize({"error": f"Error saving to Excel: {str(e)}"})
 
-        save_json = kwargs.get('save_json', False)
-        file_path = kwargs.get('file_path', f"{self.DEFAULT_DATA_FOLDER}/ydata_profile_{datetime.now().strftime("%Y%m%d_%H%M%S")}.html")
+    @agentc_tool()
+    async def ydata_profile_analysis(
+        self,
+        context: 'InteractionContext',
+        minimal: bool = False,
+        explorative: bool = False,
+        save_json: bool = False,
+        workspace_name: str = 'project',
+        file_path: Optional[str] = None
+    ) -> str:
+        """
+        Perform ydata profiling analysis on the current DataFrame and save results as HTML/JSON.
+        
+        Args:
+            minimal: If True, generate a minimal report. If False, generate a full report (default: False)
+            explorative: If True, generate an explorative report (default: False)
+            save_json: If True, save a JSON file in addition to an HTML report (default: False)
+            workspace_name: The name of the workspace to save the HTML report to (default: "project")
+            file_path: Relative folder path and file name to save report results. If not provided, timestamped file will be saved
+        """
+        try:
+            import pandas as pd
+        except ImportError:
+            await context.send_tool_error(
+                self.name,
+                ":::warning\nIn order to use the dataframe tool, pandas must be installed on the system"
+            )
+            return YAMLStringSerializer.serialize({"error": "pandas library not available"})
 
-        minimal = kwargs.get('minimal', False)
-        explorative = kwargs.get('explorative', False)
+        dataframe = self._get_dataframe(context)
+        if dataframe is None or dataframe.empty:
+            return YAMLStringSerializer.serialize({"error": "No DataFrame is loaded or it is empty. Please load data first before performing ydata profiling."})
+
+        if file_path is None:
+            file_path = f"{self.DEFAULT_DATA_FOLDER}/ydata_profile_{datetime.now().strftime('%Y%m%d_%H%M%S')}.html"
 
         try:
             from ydata_profiling import ProfileReport
-            profile = ProfileReport(self.dataframe, minimal=minimal, explorative=explorative)
-            result ={
-                "message": "ydata profiling analysis completed.",
-            }
+        except ImportError:
+            await context.send_tool_error(
+                self.name,
+                ":::warning\nydata profiling requires ydata-profiling to be installed"
+            )
+            return YAMLStringSerializer.serialize({"error": "ydata-profiling not available"})
 
+        try:
+            profile = ProfileReport(dataframe, minimal=minimal, explorative=explorative)
+            
             html_content = profile.to_html()
 
             # Create file name, location
             file_path = ensure_file_extension(file_path, 'html')
             unc_path = create_unc_path(workspace_name, file_path)
-            result = await self.workspace_tool.write(path=unc_path, mode='write', data=html_content)
-            result_data = json.loads(result)
-            if 'error' in result_data:
-                return f"Error writing file: {result_data['error']}"
+            
+            w_path = WorkspacePath(unc_path, context)
+            if w_path.error_message is not None:
+                return YAMLStringSerializer.serialize({"error": w_path.error_message})
 
-            os_path = os_file_system_path(self.workspace_tool, unc_path)
+            await w_path.workspace.write(w_path.path, 'write', html_content)
+            os_path = w_path.os_path(False)
 
-            await self._raise_render_media(
-                sent_by_class=self.__class__.__name__,
-                sent_by_function='ydata_profile_analysis',
+            await context.render_media(
                 content_type="text/html",
-                content=get_file_html(os_path=os_path, unc_path=unc_path,
-                                      additional_html=f"YData Profile Analysis Saved"),
-                tool_context=tool_context
+                content=get_file_html(
+                    os_path=os_path,
+                    unc_path=unc_path,
+                    additional_html="YData Profile Analysis Saved"
+                ),
+                sent_by_class=self.__class__.__name__,
+                sent_by_function='ydata_profile_analysis'
             )
+
+            result = {
+                "message": "ydata profiling analysis completed.",
+                "html_file": unc_path
+            }
 
             if save_json:
                 json_content = profile.to_json()
-                file_path = file_path.replace('html','json')
+                json_file_path = file_path.replace('.html', '.json')
+                json_unc_path = create_unc_path(workspace_name, json_file_path)
+                
+                json_w_path = WorkspacePath(json_unc_path, context)
+                if json_w_path.error_message is not None:
+                    return YAMLStringSerializer.serialize({"error": json_w_path.error_message})
 
-                unc_path = create_unc_path(workspace_name, file_path)
-                result = await self.workspace_tool.write(path=unc_path, mode='write', data=json_content)
-                result_data = json.loads(result)
-                if 'error' in result_data:
-                    return f"Error writing file: {result_data['error']}"
+                await json_w_path.workspace.write(json_w_path.path, 'write', json_content)
+                result["json_file"] = json_unc_path
 
-                return f"ydata Profile JSON report saved: {unc_path} in the {workspace_name} workspace."
-            # TODO: Save to tool cache in future for RAG question on JSON
-            return json.dumps(result)
+            return YAMLStringSerializer.serialize(result)
 
         except Exception as e:
             self.logger.error(f'Error performing ydata profiling analysis: {str(e)}')
-            return f"'error': 'Error performing ydata profiling analysis: {str(e)}'"
+            return YAMLStringSerializer.serialize({"error": f"Error performing ydata profiling analysis: {str(e)}"})
 
-
-Toolset.register(DataframeTools, required_tools=['WorkspaceTools'])

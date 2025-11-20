@@ -1,12 +1,9 @@
-from typing import Any, Dict, List, Optional, Union, cast
+from typing import Any, Dict, Optional, cast
 from datetime import datetime
-import json
-
 import yaml
 
-from agent_c.toolsets.tool_set import Toolset
-from agent_c.toolsets.json_schema import json_schema
-from agent_c_tools.tools.workspace_knowledge.prompt import WorkspaceKnowledgeSection
+from agent_c.tools.tool_set import Toolset
+from agent_c.tools.json_schema import json_schema
 from agent_c_tools.tools.workspace_knowledge.models import KnowledgeGraph, Entity, Relation
 from agent_c_tools.tools.workspace.tool import WorkspaceTools
 
@@ -15,15 +12,8 @@ class WorkspaceKnowledgeTools(Toolset):
     """
     WorkspaceKnowledgeTools provides methods for creating and managing knowledge graphs using the metadata of a workspace.
     """
+    name='wkg'
 
-    def __init__(self, **kwargs: Any):
-        super().__init__(name='wkg', **kwargs)
-        self.section = WorkspaceKnowledgeSection()
-        self.workspace_tool: Optional[WorkspaceTools] = None
-
-    async def post_init(self):
-        self.workspace_tool = cast(WorkspaceTools, self.tool_chest.available_tools.get('WorkspaceTools'))
-    
     def _parse_kg_path(self, kg_path: str) -> tuple[str, str]:
         """Parse a knowledge graph path into workspace name and knowledge graph ID."""
         if not kg_path.startswith("//"):
@@ -633,7 +623,3 @@ class WorkspaceKnowledgeTools(Toolset):
                 matching_relations.append(relation.model_dump())
         
         return yaml.dump({"entities": matching_entities,"relations": matching_relations}, allow_unicode=True, sort_keys=False)
-
-
-
-Toolset.register(WorkspaceKnowledgeTools, required_tools=['WorkspaceTools'])

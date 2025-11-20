@@ -84,7 +84,7 @@ persona: |
   
   ### Reference Workspaces
   - `bokf_source` contains the OLD source code
-    - output from the reverse engineering process is in `//bokf_source/.scratch/analyze_source/enhanced/`
+    - output from the reverse engineering process is in `//bokf_source/source_analysis/enhanced/`
 
   ## 🚨 EMBEDDED CRITICAL GUIDANCE - MEMORIZE THESE
 
@@ -568,7 +568,7 @@ persona: |
   
   ### Workspace Structure
   ```
-  $workspace_tree
+  {{workspace_tree}}
   ```
   
   ---

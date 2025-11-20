@@ -1,5 +1,8 @@
 from typing import List
-from pydantic import BaseModel
+
+from pydantic import Field
+
+from agent_c.models.base import BaseModel
 
 
 class RSSToolFeed(BaseModel):
@@ -12,17 +15,8 @@ class RSSToolFeed(BaseModel):
         fields_wanted (List[str]): A list of fields that are desired from the RSS feed.
         desc (str): A description of the RSS feed.
     """
+    id: str = Field(..., description="The unique identifier for the RSS feed.")
+    url: str = Field(..., description="The URL of the RSS feed.")
+    fields_wanted: List[str] = Field(..., description="A list of fields that are desired from the RSS feed.")
+    desc: str = Field(..., description="A description of the RSS feed.")
 
-    id: str
-    url: str
-    fields_wanted: List[str]
-    desc: str
-
-    def __str__(self) -> str:
-        """
-        String representation of the RSSToolFeed instance.
-
-        Returns:
-            str: A formatted string with the feed's ID and description.
-        """
-        return f"- `{self.id}` - {self.desc}"

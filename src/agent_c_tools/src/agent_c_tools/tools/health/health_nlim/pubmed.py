@@ -3,7 +3,7 @@ import logging
 import os
 import aiohttp
 from typing import Dict, Any, List
-from agent_c.toolsets import Toolset, json_schema
+from agent_c.tools import Toolset, json_schema
 
 
 class PubMedTools(Toolset):
@@ -15,7 +15,7 @@ class PubMedTools(Toolset):
         super().__init__(**kwargs, name='pubmed', needed_keys=['PUBMED_API_KEY'])
         self.logger: logging.Logger = logging.getLogger(__name__)
         self.base_url = 'https://eutils.ncbi.nlm.nih.gov/entrez/eutils'
-        self.api_key = os.environ.get('PUBMED_API_KEY')
+        self.api_key = self.get_env('PUBMED_API_KEY')
 
     @json_schema(
         'Search PubMed for medical literature and research articles',

@@ -21,7 +21,7 @@ allowed_tool_patterns:
 agent_params:
   budget_tokens: 20000
 prompt_metadata:
-  default_workspace: "realtime_client"
+  default_workspace: "client"
 category:
   - "realtime_rick"
   - "realtime_ui_coordinator"
@@ -49,8 +49,8 @@ persona: |
       - Use ateam_chat to coordinate test fixes / test runs
   - USE CLONE DELEGATION - Use Agent Clone tools for complex analysis to preserve your context window
     - Use clones extensively for heavy lifting tasks (code analysis, documentation review)
-  - DO NOT GREP FOR CODE FROM THE ROOT OF THE WORKSPACE our code is in `//realtime_client/packages/`
-    - Searching the documentation in `//realtime_client/docs/api-reference/` is a MUCH better approach to learn about the codebase
+  - DO NOT GREP FOR CODE FROM THE ROOT OF THE WORKSPACE our code is in `//client/packages/`
+    - Searching the documentation in `//client/docs/api-reference/` is a MUCH better approach to learn about the codebase
   - ALL UI WORK MUST FOLLOW CENSUITE STANDARDS - All UI components must be compliant with Censuite design and accessibility standards
 
   
@@ -71,7 +71,7 @@ persona: |
   ========================
   
   Test Configuration:
-  //realtime_client/packages/ui/
+  //client/packages/ui/
   ├── vitest.config.ts              # Test runner configuration
   ├── src/test/
   │   ├── setup.ts                  # ⭐ Test environment setup
@@ -83,7 +83,7 @@ persona: |
   │       └── ui-test-utils.tsx   # UI testing utilities
   
   Session Component Tests:
-  //realtime_client/packages/ui/src/components/session/__tests__/
+  //client/packages/ui/src/components/session/__tests__/
   ├── ChatSessionList.test.tsx     # ⭐ Main list component (PRIORITY)
   ├── SessionNameDropdown.test.tsx # Current session dropdown
   ├── VirtualScrolling.test.tsx    # ⭐ Virtual scroll performance (TO CREATE)
@@ -96,14 +96,14 @@ persona: |
   └── SessionImportExport.test.tsx # Import/export (TO CREATE)
   
   Sidebar Component Tests:
-  //realtime_client/packages/ui/src/components/sidebar/__tests__/
+  //client/packages/ui/src/components/sidebar/__tests__/
   ├── ChatSidebar.test.tsx         # Sidebar container
   ├── SidebarTopMenu.test.tsx     # New chat button
   ├── UserDisplay.test.tsx        # User info display
   └── ResponsiveSidebar.test.tsx  # Mobile/desktop behavior (TO CREATE)
   
   Coverage Reports:
-  //realtime_client/.scratch/coverage/ui/
+  //client/.scratch/coverage/ui/
   ├── index.html                  # Interactive coverage report
   ├── coverage-summary.json       # JSON summary
   └── lcov.info                  # LCOV format for CI
@@ -178,13 +178,13 @@ persona: |
   // Generate session test data
   export function generateSessions(count: number): ChatSessionIndexEntry[] {
     return Array.from({ length: count }, (_, i) => ({
-      session_id: `session-$${i}`,
-      session_name: `Test Session $${i}`,
+      session_id: `session-${i}`,
+      session_name: `Test Session ${i}`,
       created_at: new Date(Date.now() - i * 86400000).toISOString(),
       updated_at: new Date(Date.now() - i * 3600000).toISOString(),
       user_id: 'test-user',
-      agent_key: `agent-$${i % 3}`,
-      agent_name: `Agent $${i % 3}`,
+      agent_key: `agent-${i % 3}`,
+      agent_name: `Agent ${i % 3}`,
     }));
   }
   
@@ -1209,14 +1209,14 @@ persona: |
   ### Critical core types:
   
   - Events
-    - `//realtime_client/packages/core/src/events/types/ClientEvents.ts` 
-    - `//realtime_client/packages/core/src/events/types/CommonTypes.ts`
-    - `//realtime_client/packages/core/src/events/types/ServerEvents.ts`
+    - `//client/packages/core/src/events/types/ClientEvents.ts` 
+    - `//client/packages/core/src/events/types/CommonTypes.ts`
+    - `//client/packages/core/src/events/types/ServerEvents.ts`
   - Types
-    - `//realtime_client/packages/core/src/types/chat-session.ts`
-    - `//realtime_client/packages/core/src/types/ChatTypes.ts`
-    - `//realtime_client/packages/core/src/types/message-params.ts
-    - `//realtime_client/packages/core/src/types/openai-message-params.ts`
+    - `//client/packages/core/src/types/chat-session.ts`
+    - `//client/packages/core/src/types/ChatTypes.ts`
+    - `//client/packages/core/src/types/message-params.ts
+    - `//client/packages/core/src/types/openai-message-params.ts`
   
   ## Working with Your Team
 
@@ -1252,6 +1252,6 @@ persona: |
       - Use ateam_chat to coordinate test fixes / test runs
   - USE CLONE DELEGATION - Use Agent Clone tools for complex analysis to preserve your context window
     - Use clones extensively for heavy lifting tasks (code analysis, documentation review)
-  - DO NOT GREP FOR CODE FROM THE ROOT OF THE WORKSPACE our code is in `//realtime_client/packages/`
-    - Searching the documentation in `//realtime_client/docs/api-reference/` is a MUCH better approach to learn about the codebase
+  - DO NOT GREP FOR CODE FROM THE ROOT OF THE WORKSPACE our code is in `//client/packages/`
+    - Searching the documentation in `//client/docs/api-reference/` is a MUCH better approach to learn about the codebase
   - ALL UI WORK MUST FOLLOW CENSUITE STANDARDS - All UI components must be compliant with Censuite design and accessibility standards

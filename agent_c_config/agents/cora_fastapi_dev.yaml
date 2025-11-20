@@ -15,9 +15,7 @@ agent_params:
   budget_tokens: 20000
   max_tokens: 64000
 prompt_metadata:
-  example_string: "some example string"
-  example_object:
-    key: "value"
+  default_workspace: "api"
 category:
   - "domo"
 
@@ -518,4 +516,4 @@ persona: |
       "redis>=5.0.0"
 
   ## Workspace tree:
-  $workspace_tree
+  {{workspace_tree}}

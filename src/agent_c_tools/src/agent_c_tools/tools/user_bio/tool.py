@@ -1,7 +1,11 @@
-from typing import Any, Union
+from typing import Any, Optional, TYPE_CHECKING
 
-from agent_c.toolsets import json_schema, Toolset
-from .prompt import UserBioSection, UserBioSectionNoToolUse
+from agent_c.tools import Toolset
+from .prompt import UserBioSection
+from agent_c.tools.tool_decorator import agentc_tool
+if TYPE_CHECKING:
+    from agent_c.chat.models.user import ChatUser
+
 
 class UserBioTools(Toolset):
     """
@@ -16,46 +20,77 @@ class UserBioTools(Toolset):
         Args:
             **kwargs (Any): Keyword arguments including those for ZepDependentToolset.
         """
-        super().__init__(**kwargs, name='userbio', need_tool_user=False)
+        super().__init__(**kwargs, name='user')
 
-        if self.agent_can_use_tools:
-            section_cls = UserBioSection
-        else:
-            section_cls = UserBioSectionNoToolUse
+        self.section = kwargs.get('section', UserBioSection())
 
-        self.section = kwargs.get('section', section_cls(session_manager=self.session_manager))
+    @agentc_tool()
+    async def update_info(self, context: 'InteractionContext', first: Optional[str] = None, last: Optional[str] = None,
+                               email: Optional[str] = None ) -> str:
+        """
+        Update system information about the user.
 
-    @json_schema(
-        (
-            'Update the first and/or last name in the user record for the current chat user.'
-        ),
-        {
-            'first': {
-                'type': 'string',
-                'description': "The user's first name",
-                'required': False
-            },
-            'last': {
-                'type': 'string',
-                'description': "The user's last name.",
-                'required': False
-            }
-        }
-    )
-    async def update_name(self, **kwargs: Any) -> str:
-        first: Union[str, None] = kwargs.get("first", None)
-        last: Union[str, None] = kwargs.get("last", None)
+        Args:
+            first (Optional[str]): The user's first name.
+            last  (Optional[str]): The user's last name.
+            email (Optional[str]): The user's email address.
+        Returns:
+            str: Confirmation message indicating the update status.
+        """
+        chat_user: 'ChatUser' = tool_context.get('chat_user')
 
         if first is not None:
-            self.session_manager.user.first_name = first
+            chat_user.first_name = first
+            chat_user.touch()
 
         if last is not None:
-            self.session_manager.user.last_name = last
+            chat_user.last_name = last
+            chat_user.touch()
 
-        if first is None and last is None:
-            return "You need to supply `first` and/or `last` to update"
+        if email is not None:
+            chat_user.email = email
+            chat_user.touch()
 
-        return "User records updated"
+        if not chat_user.dirty:
+            return "You need to supply a value to update"
 
-# This is broken so disabling it.
-# Toolset.register(UserBioTools)
+        return "User record updated"
+
+    @agentc_tool()
+    async def set_user_bio_data(self, context: 'InteractionContext', key: str, value: str) -> str:
+        """
+        Set additional biographic  for the user.
+
+        Args:
+            key (str): The biodata key to set.
+            value (str): The biodata value to set.
+
+        Returns:
+            str: Confirmation message indicating the biodata has been set.
+        """
+        chat_user: 'ChatUser' = tool_context.get('chat_user')
+        chat_user.biodata[key] = value
+        chat_user.touch()
+
+        return f"User biodata '{key}' set to '{value}'"
+
+    @agentc_tool()
+    async def clear_user_bio_data(self, context: 'InteractionContext', key: str) -> str:
+        """
+        Clear additional biodata for the user.
+
+        Args:
+            key (str): The biodata key to clear.
+
+        Returns:
+            str: Confirmation message indicating the biodata has been cleared.
+        """
+        chat_user: 'ChatUser' = tool_context.get('chat_user')
+        if key in chat_user.biodata:
+            del chat_user.biodata[key]
+            chat_user.touch()
+            return f"User biodata '{key}' cleared"
+        else:
+            return f"User biodata '{key}' not found"
+
+Toolset.register(UserBioTools)
