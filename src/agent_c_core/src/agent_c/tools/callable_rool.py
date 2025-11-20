@@ -1,4 +1,8 @@
-from typing import Any, Optional, Dict
+from typing import Any, Optional, Dict, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from agent_c.agent_runtimes.models.interaction_context import InteractionContext
+
 try:
     import asyncio
 except ImportError:
@@ -10,7 +14,7 @@ from agent_c.interfaces.callable_tool import AbstractCallableTool
 
 
 class CallableTool(AbstractCallableTool):
-    async def __call__(self, tool_call_id: Optional[str] = None, context: Optional[Any] = None,  tool_request: Optional[Dict[str, Any]] = None, *args, **kwargs) -> ToolCallResult:
+    async def __call__(self, tool_call_id: Optional[str] = None, context: Optional['InteractionContext'] = None,  tool_request: Optional[Dict[str, Any]] = None, *args, **kwargs) -> ToolCallResult:
         """
         Call the tool function, handling both async and sync methods.
 
@@ -43,6 +47,9 @@ class CallableTool(AbstractCallableTool):
 
             return ToolCallResult(tool_call_id=tool_call_id, tool_request=tool_request, content=content)
         except Exception as e:
+            if context is not None:
+                await context.send_system_message(f"An internal error occurred while executing a tool. {e.__class__} {e}", severity="error")
+
             return ToolCallResult(tool_call_id=tool_call_id, tool_request=tool_request, content=f"This call resulted in an unhandled exception {e.__class__.__name__}: {e}", exception=e)
 
     def call_sync(self, tool_call_id: Optional[str] = None, context: Optional[Any] = None,  tool_request: Optional[Dict[str, Any]] = None, *args, **kwargs) -> ToolCallResult:
