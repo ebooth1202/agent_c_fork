@@ -3,7 +3,7 @@ import inspect
 from textwrap import dedent
 from typing import Callable, Dict, Any, Optional, Union, List, get_origin, get_args
 from agent_c.util.registries.tool_defs import ToolDefRegistry
-from agent_c.agent_runtimes.models.dependacy_spec import DependencySpec
+from agent_c.agent_runtimes.models.dependency_spec import DependencySpec
 from .tool_definition import ToolDefinition
 
 def parse_docstring_params(docstring: str) -> Dict[str, str]:

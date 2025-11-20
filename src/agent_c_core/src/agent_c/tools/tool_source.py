@@ -2,7 +2,7 @@ from textwrap import dedent
 from typing import Optional, Dict, Any, List,  Mapping
 from agent_c.interfaces.interaction_context import AbstractInteractionContext
 from agent_c.interfaces.tool_def import AbstractToolDefinition
-from agent_c.agent_runtimes.models.dependacy_spec import DependencySpec
+from agent_c.agent_runtimes.models.dependency_spec import DependencySpec
 from agent_c.util.registries.tool_source import ToolSourceRegistry
 from agent_c.util.string import to_snake_case
 from agent_c.interfaces.tool_source import AbstractToolSource

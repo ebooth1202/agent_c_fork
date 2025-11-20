@@ -4,7 +4,7 @@ Here's a complete example with async methods, context usage, caching, etc.
 
 ```python
 from agent_c.tools import Toolset, agentc_tool
-from agent_c.agent_runtimes.models.dependacy_spec import DependencySpec
+from agent_c.agent_runtimes.models.dependency_spec import DependencySpec
 from agent_c.agent_runtimes.models.interaction_context import InteractionContext
 from typing import Optional
 

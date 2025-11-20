@@ -31,6 +31,7 @@ class AbstractToolDefinition:
 The 'DependencySpec' model allows tools to declare their dependencies so that the framework can detect missing dependencies for tools and install them if needed
 
 ```python
+# from agent_c.agent_runtimes.models.dependency_spec import DependencySpec
 class DependencySpec(BaseModel):
     """
     A single dependency the tool needs.

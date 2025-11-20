@@ -17,7 +17,7 @@ if TYPE_CHECKING:
 
 from agent_c.tools import agentc_tool, Toolset
 from agent_c.tools.base_workspace import WorkspacePath
-from agent_c.agent_runtimes.models.dependacy_spec import DependencySpec
+from agent_c.agent_runtimes.models.dependency_spec import DependencySpec
 from ...helpers.media_file_html_helper import get_file_html
 from ...helpers.path_helper import ensure_file_extension, create_unc_path
 

@@ -1,29 +1,39 @@
 """
-Markdown Tools - Refactored with Registry-based Architecture
+Markdown Tools - Modern Implementation
 
-This module now uses the new DocRegistry + LinkRewriter architecture
-for cleaner, more maintainable markdown processing.
+Transforms Markdown documents into beautiful, interactive HTML reports and Word documents.
+Uses registry-based architecture for cleaner, more maintainable markdown processing.
 """
 
 import json
 import logging
 from pathlib import Path
-from typing import Optional
+from typing import TYPE_CHECKING, Optional, List
 
 from agent_c.tools.tool_set import Toolset
-from agent_c.tools.json_schema import json_schema
+from agent_c.tools.tool_decorator import agentc_tool
+from agent_c.agent_runtimes.models.dependency_spec import DependencySpec
 
 # New registry-based components
 from .helpers.doc_registry import DocRegistry
 from .helpers.registry_builder import build_registry_and_tree, validate_registry_integrity
 from .helpers.html_document_renderer import render_registry_to_html
 from .services.docx_generator import DocxGenerator
-from ..workspace.tool import WorkspaceTools
-from ...helpers.path_helper import create_unc_path, ensure_file_extension, os_file_system_path, has_file_extension, normalize_path
-from ...helpers.validate_kwargs import validate_required_fields
+from ...helpers.path_helper import (
+    create_unc_path,
+    ensure_file_extension,
+    os_file_system_path,
+    has_file_extension,
+    normalize_path
+)
 from ...helpers.workspace_result_parser import parse_workspace_result
 
+if TYPE_CHECKING:
+    from agent_c.agent_runtimes.models.interaction_context import InteractionContext
+    from ..workspace.tool import WorkspaceTools
+
 logger = logging.getLogger(__name__)
+
 
 # Constants for magic values
 class Constants:
@@ -41,97 +51,59 @@ class MarkdownToHtmlReportTools(Toolset):
     navigate, and read across different platforms and devices.
     """
 
+    dependencies = [
+        DependencySpec(package="jinja2", spec=">=3.0"),
+        DependencySpec(package="markdown", spec=">=3.0"),
+        DependencySpec(package="python-docx", import_name="docx", spec=">=0.8"),
+        DependencySpec(package="beautifulsoup4", import_name="bs4", spec=">=4.9"),
+    ]
+
     def __init__(self, **kwargs):
         super().__init__(**kwargs, name="markdown_viewer", use_prefix=False)
-        # Get workspace tools for file operations
-        self.workspace_tool: Optional[WorkspaceTools] = None
-        self.file_collector = None
         self.docx_converter = DocxGenerator()
 
-        # Services - will be initialized in post_init after workspace_tool is available
-        self.html_service = None
-        self.notification_service = None
-        self.response_builder = None
+    def _get_workspace_tool(self, context: 'InteractionContext') -> Optional['WorkspaceTools']:
+        """Get workspace tool dependency."""
+        return self.get_dependency_as("WorkspaceTools", WorkspaceTools, context)
 
-    async def post_init(self):
-        from .services.html_generator import HtmlGenerationService
-        from .services.notification_service import NotificationBuilder, NotificationSender
-        from .helpers.response_builder import ResponseBuilder
+    @agentc_tool()
+    async def generate_md_viewer(
+        self,
+        context: 'InteractionContext',
+        workspace_start: str,
+        output_filename: str,
+        title: str = "Agent C Output Viewer",
+        files_to_ignore: Optional[List[str]] = None,
+        template: str = "markdown-viewer-template.html",
+        brand: str = "centric"
+    ) -> str:
+        """
+        Generate an interactive HTML viewer for markdown files in a workspace directory.
 
-        self.workspace_tool = self.tool_chest.available_tools.get("WorkspaceTools")
+        Args:
+            workspace_start: A UNC path to either the starting folder containing the markdown files or a single markdown file
+            output_filename: The name of the output HTML file to generate (can be a simple filename or full UNC path)
+            title: Optional title for the HTML viewer (displayed in the sidebar)
+            files_to_ignore: Optional flat list of filenames to ignore when generating the HTML viewer
+            template: Optional template filename (e.g., 'markdown-viewer-template.html', 'centric-classic.html')
+            brand: Optional brand configuration name (e.g., 'default', 'centric'). Controls colors, logos, and typography
+        """
+        workspace_tool = self._get_workspace_tool(context)
+        if not workspace_tool:
+            return "Error: Workspace tools not available"
 
-        # Initialize services
-        self.html_service = HtmlGenerationService(self.workspace_tool)
-        self.notification_builder = NotificationBuilder()
-        self.notification_sender = NotificationSender()
-        self.response_builder = ResponseBuilder()
-
-    @json_schema(
-        description="Generate an interactive HTML viewer for markdown files in a workspace directory",
-        params={
-            "workspace_start": {
-                "type": "string",
-                "description": "A UNC to either the starting folder containing the markdown files or a single markdown file ",
-                "required": True
-            },
-            "output_filename": {
-                "type": "string",
-                "description": "The name of the output HTML file to generate (can be a simple filename or full UNC path)",
-                "required": True
-            },
-            "title": {
-                "type": "string",
-                "description": "Optional title for the HTML viewer (displayed in the sidebar)",
-                "required": False
-            },
-            "files_to_ignore": {
-                "type": "array",
-                "items": {
-                    "type": "string"
-                },
-                "description": "Optional flat list of filenames to ignore when generating the HTML viewer. Does not support folder level differentiation.",
-                "required": False,
-                "default": []
-            },
-            "template": {
-                "type": "string",
-                "description": "Optional template filename (e.g., 'markdown-viewer-template.html', 'centric-classic.html'). Defaults to 'markdown-viewer-template.html'",
-                "required": False
-            },
-            "brand": {
-                "type": "string",
-                "description": "Optional brand configuration name (e.g., 'default', 'centric'). Defaults to 'centric'. Brand configs in templates/brands/ control colors, logos, and typography.",
-                "required": False,
-                "default": "centric"
-            }
-        }
-    )
-    async def generate_md_viewer(self, **kwargs) -> str:
-        """Generate an interactive HTML viewer for markdown files in a workspace directory."""
-        # Validate required fields
-        success, validation_error = validate_required_fields(
-            kwargs, ["workspace_start", "output_filename"])
-        if not success:
-            return self.response_builder.create_error_response(validation_error)
-
-        # Extract parameters
-        workspace_start = kwargs.get('workspace_start')
-        output_filename = kwargs.get('output_filename')
-        title = kwargs.get('title', 'Agent C Output Viewer')
-        files_to_ignore = kwargs.get('files_to_ignore', [])
-        tool_context = kwargs.get('tool_context', {})
-        template = kwargs.get('template', 'markdown-viewer-template.html')
-        brand = kwargs.get('brand', 'centric')
+        if files_to_ignore is None:
+            files_to_ignore = []
 
         try:
-            # Parse the workspace_start UNC path using the existing robust workspace parser
-            error, workspace_obj, relative_path = self.workspace_tool._parse_unc_path(workspace_start)
+            # Parse the workspace_start UNC path
+            error, workspace_obj, relative_path = workspace_tool._parse_unc_path(workspace_start)
 
             if error:
-                return self.response_builder.create_error_response(f"Invalid workspace path '{workspace_start}': {error}")
+                return f"Invalid workspace path '{workspace_start}': {error}"
 
             if not workspace_obj:
-                return self.response_builder.create_error_response(f"Workspace not found for path '{workspace_start}'")
+                return f"Workspace not found for path '{workspace_start}'"
 
             workspace_path = workspace_obj.name
             input_path = relative_path or ""
@@ -140,7 +112,7 @@ class MarkdownToHtmlReportTools(Toolset):
             input_path_full, output_path_full, path_error = await self._validate_and_process_paths(
                 workspace_path, input_path, output_filename)
             if path_error:
-                return self.response_builder.create_error_response(path_error)
+                return f"Path validation error: {path_error}"
 
             # PIPELINE: Collect → Registry → Link Rewriting → Template
 
@@ -148,18 +120,17 @@ class MarkdownToHtmlReportTools(Toolset):
             if has_file_extension(input_path, Constants.MARKDOWN_EXTENSIONS):
                 # Single file mode
                 registry, ui_tree, warnings = await self._handle_single_file_with_registry(
-                    input_path_full, input_path)
+                    workspace_tool, input_path_full, input_path)
             else:
                 # Directory mode - use new registry builder (includes link rewriting)
                 registry, ui_tree, warnings = await build_registry_and_tree(
-                    self.workspace_tool,
+                    workspace_tool,
                     mode='directory',
                     root_path=input_path_full,
-                    files_to_ignore=files_to_ignore,
-                    tool_context=tool_context
+                    files_to_ignore=files_to_ignore
                 )
 
-                # NEW: Render markdown to HTML (eliminates need for JS safety processing)
+                # Render markdown to HTML
                 logger.info("Rendering markdown to HTML...")
                 registry, render_stats = render_registry_to_html(registry)
                 logger.info(f"HTML rendering stats: {render_stats}")
@@ -170,7 +141,7 @@ class MarkdownToHtmlReportTools(Toolset):
                         logger.warning(warning)
 
             if not registry.by_path:
-                return self.response_builder.create_error_response("No markdown files found to process")
+                return "No markdown files found to process"
 
             # Step 2: Validate registry integrity
             issues = validate_registry_integrity(registry)
@@ -181,69 +152,41 @@ class MarkdownToHtmlReportTools(Toolset):
             final_structure = self._build_template_structure(registry, ui_tree)
 
             # Step 4: Generate HTML output
-            html_content, html_error = await self.html_service.generate_html_output(
-                final_structure, title, output_path_full, template, brand
+            html_content, html_error = await self._generate_html_output(
+                workspace_tool, final_structure, title, output_path_full, template, brand
             )
             if html_error:
-                return self.response_builder.create_error_response(html_error)
+                return f"HTML generation error: {html_error}"
 
             # Step 5: Raise media event
-            await self._raise_media_event(output_filename, output_path_full, len(registry.by_path), tool_context)
+            await self._raise_media_event(
+                context, workspace_tool, output_filename, output_path_full, len(registry.by_path)
+            )
 
             # Return success response
-            message = f"Successfully generated HTML viewer at {output_filename}."
+            message = f"Successfully generated HTML viewer at {output_filename} with {len(registry.by_path)} files."
+            if warnings:
+                message += f"\n\nWarnings: {'; '.join(warnings)}"
+            
             logger.debug(message)
-
-            return self.response_builder.create_success_response(
-                message,
-                output_file=output_filename,
-                output_path=output_path_full,
-                workspace=workspace_path,
-                file_count=len(registry.by_path),
-                registry_stats=registry.stats(),
-                warnings=warnings if warnings else []
-            )
+            return message
 
         except Exception as e:
             logger.exception("Error generating markdown viewer")
-            return self.response_builder.create_error_response(f"Error generating markdown viewer: {str(e)}")
+            await context.send_tool_error(self.name, f"Error generating markdown viewer: {str(e)}")
+            return f"Error generating markdown viewer: {str(e)}"
 
-    @json_schema(
-        description="Generate an interactive HTML viewer with custom file hierarchy structure. Supports both relative paths (with workspace) and fully qualified UNC paths (without workspace).",
-        params={
-            "workspace": {
-                "type": "string",
-                "description": "Optional workspace name for resolving relative file paths. If omitted, all paths in custom_structure must be fully qualified UNC paths (e.g., '//workspace_name/path/to/file.md'). When provided, relative paths in custom_structure are resolved against this workspace.",
-                "required": False
-            },
-            "output_filename": {
-                "type": "string",
-                "description": "The name of the output HTML file to generate (can be a simple filename or full UNC path)",
-                "required": True
-            },
-            "custom_structure": {
-                "type": "string",
-                "description": "JSON string defining custom hierarchy. File paths can be: 1) Fully qualified UNC paths starting with '//' (e.g., '//workspace/path/file.md'), 2) Relative paths if workspace parameter provided (e.g., 'docs/file.md'), or 3) Mix of both. Example: '{\"items\": [{\"type\": \"folder\", \"name\": \"Getting Started\", \"children\": [{\"type\": \"file\", \"name\": \"Introduction\", \"path\": \"//my_workspace/intro.md\"}]}, {\"type\": \"file\", \"name\": \"API Reference\", \"path\": \"api.md\"}]}'",
-                "required": True
-            },
-            "title": {
-                "type": "string",
-                "description": "Optional title for the HTML viewer (displayed in the sidebar)",
-                "required": False
-            },
-            "template": {
-                "type": "string",
-                "description": "Optional template filename (e.g., 'markdown-viewer-template.html', 'centric-classic.html'). Defaults to 'markdown-viewer-template.html'",
-                "required": False
-            },
-            "brand": {
-                "type": "string",
-                "description": "Optional brand configuration name (e.g., 'default', 'centric'). Defaults to 'default'. Brand configs in templates/brands/ control colors, logos, and typography.",
-                "required": False
-            }
-        }
-    )
-    async def generate_custom_md_viewer(self, **kwargs) -> str:
+    @agentc_tool()
+    async def generate_custom_md_viewer(
+        self,
+        context: 'InteractionContext',
+        output_filename: str,
+        custom_structure: str,
+        workspace: Optional[str] = None,
+        title: str = "Custom Markdown Viewer",
+        template: str = "markdown-viewer-template.html",
+        brand: str = "default"
+    ) -> str:
         """
         Generate an interactive HTML viewer with custom file hierarchy structure.
 
@@ -251,28 +194,25 @@ class MarkdownToHtmlReportTools(Toolset):
         1. Fully qualified paths: All paths start with '//' (workspace parameter not needed)
         2. Relative paths: workspace parameter provided, paths resolved against it
         3. Hybrid: Mix of fully qualified and relative paths in same structure
+
+        Args:
+            output_filename: The name of the output HTML file to generate (can be a simple filename or full UNC path)
+            custom_structure: JSON string defining custom hierarchy. File paths can be fully qualified UNC paths starting with '//' or relative paths if workspace parameter provided
+            workspace: Optional workspace name for resolving relative file paths. If omitted, all paths must be fully qualified UNC paths
+            title: Optional title for the HTML viewer (displayed in the sidebar)
+            template: Optional template filename (e.g., 'markdown-viewer-template.html', 'centric-classic.html')
+            brand: Optional brand configuration name (e.g., 'default', 'centric'). Controls colors, logos, and typography
         """
-        success, validation_error = validate_required_fields(
-            kwargs, ["output_filename", "custom_structure"])
-
-        # Validate required fields
-        if not success:
-            return self.response_builder.create_error_response(validation_error)
-
-        workspace = kwargs.get('workspace')  # Optional now
-        output_filename = kwargs.get('output_filename')
-        custom_structure_json = kwargs.get('custom_structure')
-        title = kwargs.get('title', 'Custom Markdown Viewer')
-        template = kwargs.get('template', 'markdown-viewer-template.html')
-        brand = kwargs.get('brand', 'default')
-        tool_context = kwargs.get('tool_context', {})
+        workspace_tool = self._get_workspace_tool(context)
+        if not workspace_tool:
+            return "Error: Workspace tools not available"
 
         try:
             # Parse the custom structure JSON
             try:
-                custom_structure = json.loads(custom_structure_json)
+                custom_structure_dict = json.loads(custom_structure)
             except json.JSONDecodeError as e:
-                return self.response_builder.create_error_response(f"Invalid JSON in custom_structure: {str(e)}")
+                return f"Invalid JSON in custom_structure: {str(e)}"
 
             # Create base path for file resolution (None if workspace not provided)
             base_path = f"//{workspace}" if workspace else None
@@ -281,13 +221,13 @@ class MarkdownToHtmlReportTools(Toolset):
 
             # Step 1: Build registry from custom structure (includes link rewriting)
             registry, ui_tree, warnings = await build_registry_and_tree(
-                self.workspace_tool,
+                workspace_tool,
                 mode='custom',
-                custom_structure=custom_structure,
+                custom_structure=custom_structure_dict,
                 base_path=base_path
             )
 
-            # NEW: Render markdown to HTML (eliminates need for JS safety processing)
+            # Render markdown to HTML
             logger.info("Rendering markdown to HTML...")
             registry, render_stats = render_registry_to_html(registry)
             logger.info(f"HTML rendering stats: {render_stats}")
@@ -298,7 +238,7 @@ class MarkdownToHtmlReportTools(Toolset):
                     logger.warning(warning)
 
             if not registry.by_path:
-                return self.response_builder.create_error_response("No valid markdown files found in the custom structure")
+                return "No valid markdown files found in the custom structure"
 
             # Step 2: Validate registry integrity
             issues = validate_registry_integrity(registry)
@@ -314,107 +254,72 @@ class MarkdownToHtmlReportTools(Toolset):
                 if workspace:
                     output_path_full = create_unc_path(workspace, output_filename)
                 else:
-                    return self.response_builder.create_error_response(
-                        "When workspace is not provided, output_filename must be a fully qualified UNC path (e.g., '//workspace/path/file.html')"
-                    )
+                    return "When workspace is not provided, output_filename must be a fully qualified UNC path (e.g., '//workspace/path/file.html')"
             else:
                 output_path_full = output_filename
 
-            html_content, html_error = await self.html_service.generate_html_output(
-                final_structure, title, output_path_full, template, brand
+            html_content, html_error = await self._generate_html_output(
+                workspace_tool, final_structure, title, output_path_full, template, brand
             )
             if html_error:
-                return self.response_builder.create_error_response(html_error)
+                return f"HTML generation error: {html_error}"
 
             # Step 5: Raise media event
-            await self._raise_media_event(output_filename, output_path_full, len(registry.by_path), tool_context)
-
-            message = f"Successfully generated custom HTML viewer at {output_filename}."
-            logger.debug(message)
-
-            return self.response_builder.create_success_response(
-                message,
-                output_file=output_filename,
-                output_path=output_path_full,
-                workspace=workspace,
-                file_count=len(registry.by_path),
-                structure_type="custom",
-                registry_stats=registry.stats(),
-                warnings=warnings if warnings else []
+            await self._raise_media_event(
+                context, workspace_tool, output_filename, output_path_full, len(registry.by_path)
             )
+
+            message = f"Successfully generated custom HTML viewer at {output_filename} with {len(registry.by_path)} files."
+            if warnings:
+                message += f"\n\nWarnings: {'; '.join(warnings)}"
+            
+            logger.debug(message)
+            return message
 
         except Exception as e:
             logger.exception("Error generating custom markdown viewer")
-            return self.response_builder.create_error_response(f"Error generating custom markdown viewer: {str(e)}")
+            await context.send_tool_error(self.name, f"Error generating custom markdown viewer: {str(e)}")
+            return f"Error generating custom markdown viewer: {str(e)}"
 
-    # Preserve existing markdown_to_docx method unchanged
-    @json_schema(
-        description="Convert a markdown file to Word (DOCX) format",
-        params={
-            "workspace": {
-                "type": "string",
-                "description": "The workspace containing the markdown file",
-                "required": True
-            },
-            "input_path": {
-                "type": "string",
-                "description": "The relative path to the markdown file to convert",
-                "required": True
-            },
-            "output_filename": {
-                "type": "string",
-                "description": "filename for the output Word document",
-                "required": False
-            },
-            "style": {
-                "type": "string",
-                "description": "Style template to use",
-                "enum": ["default", "academic", "business", "minimal"],
-                "required": False,
-                "default": "default"
-            },
-            "include_toc": {
-                "type": "boolean",
-                "description": "Whether to include a table of contents",
-                "required": False,
-                "default": True
-            },
-            "page_break_level": {
-                "type": "integer",
-                "description": "Insert page breaks before headings of this level (1-6)",
-                "required": False,
-                "default": 1
-            }
-        }
-    )
-    async def markdown_to_docx(self, **kwargs) -> str:
-        """Convert a markdown file to Word (DOCX) format."""
-        # This method is preserved unchanged from the original implementation
-        # as it doesn't need the new link processing architecture
+    @agentc_tool()
+    async def markdown_to_docx(
+        self,
+        context: 'InteractionContext',
+        workspace: str,
+        input_path: str,
+        output_filename: Optional[str] = None,
+        style: str = "default",
+        include_toc: bool = True,
+        page_break_level: int = 1
+    ) -> str:
+        """
+        Convert a markdown file to Word (DOCX) format.
+
+        Args:
+            workspace: The workspace containing the markdown file
+            input_path: The relative path to the markdown file to convert
+            output_filename: Optional filename for the output Word document
+            style: Style template to use (options: default, academic, business, minimal)
+            include_toc: Whether to include a table of contents
+            page_break_level: Insert page breaks before headings of this level (1-6)
+        """
+        workspace_tool = self._get_workspace_tool(context)
+        if not workspace_tool:
+            return "Error: Workspace tools not available"
 
         if not self.docx_converter.docx_conversion_available:
-            return self.response_builder.create_error_response("Required dependencies not available. Please install python-markdown, python-docx, and beautifulsoup4.")
-
-        # Validate required fields
-        success, validation_error = validate_required_fields(
-            kwargs, ["workspace", "input_path"])
-        if not success:
-            return self.response_builder.create_error_response(validation_error)
-
-        workspace = kwargs.get('workspace')
-        input_path = kwargs.get('input_path')
-        output_filename = kwargs.get('output_filename')
-        style = kwargs.get('style', 'default')
-        include_toc = kwargs.get('include_toc', True)
-        page_break_level = kwargs.get('page_break_level', 1)
-        tool_context = kwargs.get('tool_context', {})
+            await context.send_tool_error(
+                self.name,
+                "Required dependencies not available. Please install python-markdown, python-docx, and beautifulsoup4."
+            )
+            return "Error: Required dependencies not available for DOCX conversion"
 
         try:
             # Process paths
             input_path_full = create_unc_path(workspace, input_path)
 
             if not has_file_extension(input_path_full, Constants.DOCX_EXTENSIONS):
-                return self.response_builder.create_error_response(f"Input file '{input_path_full}' is not a markdown file.")
+                return f"Input file '{input_path_full}' is not a markdown file."
 
             input_filename = normalize_path(input_path_full).split('/')[-1]
 
@@ -431,73 +336,66 @@ class MarkdownToHtmlReportTools(Toolset):
                 output_path_full = output_filename
 
             # Read and Process the markdown file
-            error, workspace_obj, relative_path = self.workspace_tool.validate_and_get_workspace_path(input_path_full)
+            error, workspace_obj, relative_path = workspace_tool.validate_and_get_workspace_path(input_path_full)
             if error:
-                raise ValueError(f"Error reading file: {error}")
+                return f"Error reading file: {error}"
+            
             file_content = await workspace_obj.read_internal(relative_path)
 
             if file_content.startswith('{"error":'):
-                raise ValueError(f"Error reading file: {file_content}")
+                return f"Error reading file: {file_content}"
 
             # Convert markdown to Word document
             docx_content_bytes = await self.docx_converter.convert_to_docx(
                 file_content, style, include_toc, page_break_level)
 
             try:
-                write_result = await self.workspace_tool.internal_write_bytes(
+                write_result = await workspace_tool.internal_write_bytes(
                     path=output_path_full,
                     data=docx_content_bytes,
                     mode="write",
                 )
             except Exception as e:
                 logger.error(f"Error writing docx file: {e}")
-                return self.response_builder.create_error_response(f"Failed to write Word document: {str(e)}")
+                return f"Failed to write Word document: {str(e)}"
 
-            # Parse the write result using the helper function
+            # Parse the write result
             success, write_data, error_msg = parse_workspace_result(write_result, "write operation")
             if not success:
-                return self.response_builder.create_error_response(f"Failed to write Word document: {error_msg}")
+                return f"Failed to write Word document: {error_msg}"
 
             # Get file system path
-            file_system_path = os_file_system_path(self.workspace_tool, output_path_full)
+            file_system_path = os_file_system_path(workspace_tool, output_path_full)
 
-            # Create output info dictionary for media event
-            output_info = {
-                "type": "docx",
-                "output_filename": output_filename,
-                "output_path": output_path_full,
-                "file_system_path": file_system_path,
-                "style": style
-            }
-
-            # Generate and raise markdown content for the result
-            try:
-                markdown_content = self.notification_builder.build_markdown_notification(output_info)
-                await self.notification_sender.send_markdown_notification(
-                    markdown_content,
-                    tool_context,
-                    self.__class__.__name__
-                )
-            except Exception as e:
-                logger.error(f"Failed to raise media event: {str(e)}")
-
-            return self.response_builder.create_success_response(
-                f"Successfully converted markdown to Word document at {output_path_full}",
-                input_file=input_path_full,
-                output_file=output_path_full,
-                workspace=workspace,
-                style=style
+            # Create notification for user
+            markdown_content = self._build_docx_notification(
+                output_filename, output_path_full, file_system_path, style
             )
+            
+            await context.render_media_markdown(
+                markdown_content,
+                sent_by_class=self.__class__.__name__,
+                file_name=output_filename
+            )
+
+            return f"Successfully converted markdown to Word document at {output_path_full} (style: {style})"
 
         except Exception as e:
             logger.exception("Error converting markdown to Word document")
-            return self.response_builder.create_error_response(f"Error converting markdown to Word document: {str(e)}")
+            await context.send_tool_error(self.name, f"Error converting markdown to Word document: {str(e)}")
+            return f"Error converting markdown to Word document: {str(e)}"
 
+    # Helper methods
 
-    async def _handle_single_file_with_registry(self, input_path_full: str, input_path: str) -> tuple[DocRegistry, list[dict], list[str]]:
+    async def _handle_single_file_with_registry(
+        self,
+        workspace_tool: 'WorkspaceTools',
+        input_path_full: str,
+        input_path: str
+    ) -> tuple[DocRegistry, list[dict], list[str]]:
         """Handle single file processing using the new registry approach."""
         try:
-            error, workspace_obj, relative_path = self.workspace_tool.validate_and_get_workspace_path(input_path_full)
+            error, workspace_obj, relative_path = workspace_tool.validate_and_get_workspace_path(input_path_full)
             if error:
                 raise ValueError(f"Input path '{input_path}' is not accessible: {error}")
 
@@ -527,7 +425,7 @@ class MarkdownToHtmlReportTools(Toolset):
             from .helpers.link_rewriter import rewrite_all_documents
             registry = rewrite_all_documents(registry)
 
-            # NEW: Render markdown to HTML
+            # Render markdown to HTML
             logger.info("Rendering single file to HTML...")
             registry, render_stats = render_registry_to_html(registry)
             logger.info(f"HTML rendering stats: {render_stats}")
@@ -573,8 +471,6 @@ class MarkdownToHtmlReportTools(Toolset):
 
         return final_structure
 
-
-
     @staticmethod
     async def _validate_and_process_paths(workspace: str, input_path: str, output_filename: str) -> tuple:
         """Validate and process input/output paths."""
@@ -600,32 +496,125 @@ class MarkdownToHtmlReportTools(Toolset):
         except Exception as e:
             return None, None, f"Error processing paths: {str(e)}"
 
-    async def _raise_media_event(self, output_filename: str, output_path_full: str, file_count: int, tool_context: dict):
+    async def _generate_html_output(
+        self,
+        workspace_tool: 'WorkspaceTools',
+        final_structure: list[dict],
+        title: str,
+        output_path_full: str,
+        template: str,
+        brand: str
+    ) -> tuple[Optional[str], Optional[str]]:
+        """Generate HTML output from the final structure."""
+        try:
+            # Just-in-time import for jinja2
+            try:
+                from jinja2 import Environment, FileSystemLoader, select_autoescape
+            except ImportError:
+                return None, "jinja2 is required for HTML generation. Please install it."
+
+            # Get template directory
+            template_dir = Path(__file__).parent / 'templates'
+            
+            # Create Jinja environment
+            env = Environment(
+                loader=FileSystemLoader(str(template_dir)),
+                autoescape=select_autoescape(['html', 'xml'])
+            )
+
+            # Load template
+            try:
+                template_obj = env.get_template(template)
+            except Exception as e:
+                return None, f"Failed to load template '{template}': {str(e)}"
+
+            # Load brand configuration
+            brand_config = self._load_brand_config(template_dir, brand)
+
+            # Render template
+            html_content = template_obj.render(
+                title=title,
+                structure=final_structure,
+                brand=brand_config
+            )
+
+            # Write to workspace
+            error, workspace_obj, relative_path = workspace_tool.validate_and_get_workspace_path(output_path_full)
+            if error:
+                return None, f"Invalid output path: {error}"
+
+            await workspace_obj.write(relative_path, "write", html_content)
+
+            return html_content, None
+
+        except Exception as e:
+            logger.exception("Error generating HTML output")
+            return None, f"Error generating HTML output: {str(e)}"
+
+    def _load_brand_config(self, template_dir: Path, brand: str) -> dict:
+        """Load brand configuration."""
+        brand_file = template_dir / 'brands' / f'{brand}.json'
+        if brand_file.exists():
+            try:
+                with open(brand_file, 'r', encoding='utf-8') as f:
+                    return json.load(f)
+            except Exception as e:
+                logger.warning(f"Failed to load brand config '{brand}': {e}")
+        
+        # Return default config
+        return {
+            'name': brand,
+            'primary_color': '#0066cc',
+            'secondary_color': '#004080',
+            'accent_color': '#ff6600'
+        }
+
+    async def _raise_media_event(
+        self,
+        context: 'InteractionContext',
+        workspace_tool: 'WorkspaceTools',
+        output_filename: str,
+        output_path_full: str,
+        file_count: int
+    ):
         """Generate and raise media event for the result."""
         try:
             # Get file system path
-            file_system_path = os_file_system_path(self.workspace_tool, output_path_full)
+            file_system_path = os_file_system_path(workspace_tool, output_path_full)
 
-            # Create output info dictionary
-            output_info = {
-                "output_filename": output_filename,
-                "output_path": output_path_full,
-                "file_system_path": file_system_path,
-                "file_count": file_count
-            }
+            # Build markdown notification
+            markdown_content = f"""# 📄 HTML Viewer Generated
 
-            # Generate markdown content using notification builder
-            markdown_content = self.notification_builder.build_markdown_notification(output_info)
+Successfully created interactive HTML viewer: **{output_filename}**
 
-            # Send notification using notification sender
-            await self.notification_sender.send_markdown_notification(
+- **Files processed**: {file_count}
+- **Output path**: `{output_path_full}`
+- **File system path**: `{file_system_path}`
+
+The HTML viewer is now available for viewing."""
+
+            await context.render_media_markdown(
                 markdown_content,
-                tool_context,
-                self.__class__.__name__
+                sent_by_class=self.__class__.__name__,
+                file_name=output_filename
             )
         except Exception as e:
             logger.error(f"Failed to raise media event: {str(e)}")
 
+    def _build_docx_notification(
+        self,
+        output_filename: str,
+        output_path: str,
+        file_system_path: str,
+        style: str
+    ) -> str:
+        """Build markdown notification for DOCX generation."""
+        return f"""# 📝 Word Document Generated
 
-# Register the toolset
-Toolset.register(MarkdownToHtmlReportTools, required_tools=['WorkspaceTools'])
+Successfully created Word document: **{output_filename}**
+
+- **Style**: {style}
+- **Output path**: `{output_path}`
+- **File system path**: `{file_system_path}`
+
+The Word document is now available for download."""

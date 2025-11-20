@@ -2,7 +2,7 @@ from typing import Dict, Any, Optional, Callable, List
 
 from agent_c.interfaces.tool_def import AbstractToolDefinition
 from agent_c.util.registries.tool_defs import ToolDefRegistry
-from agent_c.agent_runtimes.models.dependacy_spec import DependencySpec
+from agent_c.agent_runtimes.models.dependency_spec import DependencySpec
 
 class ToolDefinition(AbstractToolDefinition):
     def __init__(self,
