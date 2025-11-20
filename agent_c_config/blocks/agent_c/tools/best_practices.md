@@ -44,9 +44,11 @@ async def get_data(self, context: InteractionContext, id: str) -> str:
 ```
 
 ### 4. **Use Caching Wisely**
-- User cache (`user.tool_cache()`) for session-specific data
-- Tool cache (`context.tool_cache`) for persistent data
-- Consider cache expiration for time-sensitive data
+- User cache (`context.chat_user.tool_memcache(toolname)`) for session-specific data
+- User tool_config (`context.chat_user.tool_config(toolname`) for user specific long term storage
+- Tool cache (`context.tool_cache`) for caching data on disk.
+  - Prefix keys with `context.chat_user.user_id`
+
 
 ### 5. **Make Tools Atomic**
 Each tool should do one thing well:
@@ -77,3 +79,21 @@ Do NOT use when:
 - User is just asking a general question
 - Information is already in conversation history
 ```
+
+### 7. **Do NOT serialize your own responses**
+The tool call system with automatically coerce the responses from tools to strings for the model using the code below. This allows tools to return full data structures to internal callers.
+
+```python
+def as_tool_result(v: Any) -> str:
+    """Convert the input to a markdown string representation."""
+    if isinstance(v, str):
+        return v
+    elif isinstance(v, BaseModel):
+        return as_tool_result(v.model_dump(mode='json'))
+    elif isinstance(v, dict) or isinstance(v, list) or isinstance(v, set):
+        return get_default_serializer().serialize(v)
+    else:
+        return str(v)
+```
+
+Toolsets which NEED to serialize should either use `get_default_serializerge` from `agent_c.serializers` or one of the specific serializers in `//core/src/agent_c/serializers`
