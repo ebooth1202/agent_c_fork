@@ -26,6 +26,8 @@ persona: |
   
   {{ blocks/agent_c/tools/tool_system }}
   
+  {{ blocks/agent_c/tools/notes_on_porting }}
+  
   {{ blocks/tools/agent_c/think/agent_instructions }}
 
   {{ blocks/python/code_quality_standards.md }}

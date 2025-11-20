@@ -5,8 +5,7 @@ Here's a complete example with async methods, context usage, caching, etc.
 ```python
 from agent_c.tools import Toolset, agentc_tool
 from agent_c.agent_runtimes.models.dependacy_spec import DependencySpec
-from agent_c.agent_runtimes.models.interaction_context import
-import InteractionContext
+from agent_c.agent_runtimes.models.interaction_context import InteractionContext
 from typing import Optional
 
 
@@ -15,7 +14,8 @@ class GitHubTools(Toolset):
     Tools for interacting with GitHub repositories.
     Requires a GitHub personal access token.
     """
-    dependencies = [DependencySpec(package="httpx", spec=">=0.27,<1")]
+    dependencies = [DependencySpec(package="httpx", spec=">=0.27,<1"),
+                    DependencySpec(package="aiohttp", spec=">=3.131")]
 
     def _api_token(self, context: InteractionContext):
         return context.chat_user.tool_config(self.name).get('GITHUB_API_TOKEN', context.chat_user.get_env('GITHUB_API_TOKEN'))
@@ -23,7 +23,7 @@ class GitHubTools(Toolset):
     def populate_render_variables(self, context: InteractionContext, data: Dict[str, Any]):
         """Provide API status for templates."""
         data["github_api_available"] = self._api_token(context) is not None
-        data["rate_limit_remaining"] = self._get_rate_limit()
+        data["github_rate_limit_remaining"] = self._get_rate_limit()
 
     @agentc_tool()
     async def search_repos(
@@ -44,20 +44,19 @@ class GitHubTools(Toolset):
         try:
             import aiohttp
         except ImportError:
-            context.send_tool_error(self.name, f":::warning\nInOrder to use the {self.name} tool, aiohttp must be installed on the system")
+            await context.send_tool_error(self.name, f":::warning\nInOrder to use the {self.name} tool, aiohttp must be installed on the system")
             return "Error: User must install aiohttp"
 
         api_token = self._api_token(context)
         if api_token is None:
-            context.send_tool_error(self.name, f":::warning\nInOrder to use the {self.name} tool, `GITHUB_API_TOKEN` must me provided in the environment")
+            await context.send_tool_error(self.name, f":::warning\nInOrder to use the {self.name} tool, `GITHUB_API_TOKEN` must me provided in the environment")
             return "Error: User missing **GITHUB_API_TOKEN**"
 
         # Use user cache for recent searches
-        cache = context.chat_user.tool_cache(self)
-        cache_key = f"search:{query}:{language}"
-
-        if cache_key in cache:
-            return cache[cache_key]
+        cache_key = f"{context.chat_user.user_id}:search:{query}:{language}"
+        cached_result = context.tool_cache.get(cache_key)
+        if cached_result:
+            return cached_result
 
         # Build search query
         search = query
@@ -85,7 +84,7 @@ class GitHubTools(Toolset):
         result = "\n\n".join(results)
 
         # Cache for this user
-        cache[cache_key] = result
+        context.tool_cache.set(cache_key, result)
 
         return result
 
@@ -95,12 +94,17 @@ class GitHubTools(Toolset):
         return 5000
 ```
 
-**Corresponding instruction block (`blocks/tools/agent_c/github/agent_instructions.md`):**
+**Expose second variable as block** (`//project/agent_c_config/blocks/tools/agent_c/github/rate_limit_remaining.md` ):
+```markdown
+{{ github_rate_limit_remaining }} API calls remaining.
+```
+
+**Add selective inclusion instruction block**  (`//project/agent_c_config/blocks/tools/agent_c/github/agent_instructions_with_api.md`):
 
 ```markdown
 # GitHub Tools
 
-You have access to GitHub repository tools with {{ rate_limit_remaining }} API calls remaining.
+You have access to GitHub repository tools. {{ blocks/tools/agent_c/github/rate_limit_remaining }}
 
 ## Available Tools
 
@@ -112,8 +116,11 @@ You have access to GitHub repository tools with {{ rate_limit_remaining }} API c
 2. Use language filters to narrow results
 3. Format repository information clearly for the user
 4. Respect rate limits - cache aggressively
-
-{{ blocks/tools/agent_c/github/examples }}
 ```
 
-Additional examples of alternative ways of declaring tools, for non-sourced tools and adpating existing classes can be found at `//project/examples/tools_example.py`
+**Add instruction block** (`//project/agent_c_config/blocks/tools/agent_c/github/agent_instructions.md`):
+```markdown
+{~ context.when_block( {{ github_api_available }}, "blocks/tools/agent_c/github/agent_instructions_with_api") ~} 
+```
+
+Additional examples of alternative ways of declaring tools, for non-sourced tools and adapting existing classes can be found at `//project/examples/tools_example.py`
