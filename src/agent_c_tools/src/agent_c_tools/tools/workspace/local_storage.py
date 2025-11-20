@@ -327,7 +327,7 @@ class LocalStorageWorkspace(BaseWorkspace):
     async def _write_impl(self, file_path: str, mode: str, data: Union[str, bytes], is_binary: bool) -> str:
         try:
             await self.write_internal(file_path, data, mode, is_binary)
-            action = 'written to' if not mode.startswith('w') else 'appended in'
+            action = 'written to' if mode.startswith('w') else 'appended in'
             return self._success_response(f'Data successfully {action} {file_path}.')
         except Exception as e:
             error_msg = f'An error occurred while writing to the file: {e}'
