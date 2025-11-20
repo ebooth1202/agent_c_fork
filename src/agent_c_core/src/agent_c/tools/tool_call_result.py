@@ -8,13 +8,16 @@ from agent_c.serializers import get_default_serializer
 
 def as_tool_result(v: Any) -> str:
     """Convert the input to a markdown string representation."""
-    if isinstance(v, str):
-        return v
-    elif isinstance(v, BaseModel):
-        return as_tool_result(v.model_dump(mode='json'))
-    elif isinstance(v, dict) or isinstance(v, list) or isinstance(v, set):
-        return get_default_serializer().serialize(v)
-    else:
+    try:
+        if isinstance(v, str):
+            return v
+        elif isinstance(v, BaseModel):
+            return as_tool_result(v.model_dump(mode='json'))
+        elif isinstance(v, dict) or isinstance(v, list) or isinstance(v, set):
+            return get_default_serializer().serialize(v)
+        else:
+            return str(v)
+    except Exception as e:
         return str(v)
 
 class ToolCallResult(AbstractToolCallResult):
