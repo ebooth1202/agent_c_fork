@@ -7,6 +7,7 @@ from agent_c.serializers.yaml import YAMLStringSerializer
 from agent_c.tools import agentc_tool
 from agent_c.tools.base_workspace import WorkspacePath, BaseWorkspace
 from agent_c.tools.tool_set import Toolset
+from agent_c.util import MnemonicSlugs
 from agent_c.util.uncish_path import UNCishPath
 from agent_c.tools.json_schema import json_schema
 from agent_c_tools.helpers.validate_kwargs import validate_required_fields
@@ -187,6 +188,120 @@ class WorkspacePlanningTools(Toolset):
         return YAMLStringSerializer.serialize(plan)
 
     @agentc_tool()
+    async def complete_task(self,
+                            context: 'InteractionContext',
+                            plan_path_or_id: str,
+                            task_id: str,
+                            completion_report: str,
+                            completion_signoff_by: Optional[str] = None,
+                            user_signoff_code: Optional[str] = None) -> str:
+        """
+        Mark a task as completed in the specified plan.
+
+        Args:
+            plan_path_or_id: Must be one of: a plan ID (to use the active workspace), or full path in the format //workspace/plan_id
+            task_id: ID of the task to mark as completed
+            completion_report: Detailed report on task completion explaining what was done and any relevant outcomes
+            completion_signoff_by: Name of the user or supervising agent who signed off on the task completion
+            user_signoff_code: Optional code provided by the user  to verify signoff
+        """
+        ws_path: WorkspacePath = WorkspacePath(plan_path_or_id, context)
+
+        if not ws_path.workspace:
+            return "Error: workspace is required with not active workspace"
+
+        if not ws_path.path:
+            return "Error: plan_id is required"
+
+        workspace = ws_path.workspace
+        plan_id: str = ws_path.path
+
+        plans: Dict[str, PlanModel] = await self.get_user_plans(context, workspace)
+
+        if plan_id not in plans:
+            return f"Plan with ID '{plan_id}' not found in workspace '{workspace}'"
+
+        plan = plans[plan_id]
+
+        if task_id not in plan.tasks:
+            return f"Task with ID '{task_id}' not found in the plan"
+
+        task = plan.tasks[task_id]
+        task.completion_report = completion_report
+
+        await context.render_media_markdown(f"### *{task.id}* Completion report\n\n{completion_report}\n", "WorkspacePlanningTools")
+
+        if task.requires_completion_signoff:
+            if task.requires_completion_signoff == "user_required":
+                if not user_signoff_code:
+                    slug = MnemonicSlugs.generate_id_slug(2, task_id)
+                    await context.send_system_message(f"Task *{task.id}* requires user signoff before it can be completed. Please provide the signoff code {slug}.", "warning")
+                    return "Your completion report has been saved but this task is not complete until the user signs off. You MUST halt, report and get approval before proceeding."
+                else:
+                    slug = MnemonicSlugs.generate_id_slug(2, task_id)
+                    if user_signoff_code != slug:
+                        await context.send_system_message(f"Invalid signoff code provided for task *{task.id}*. Expected code: {slug}.", "error")
+                        return "Your completion report has been saved but this task is not complete until the user signs off. You MUST halt, report and get approval before proceeding."
+                    else:
+                        task.completion_signoff_by = "user"
+            else:
+                if context.chat_session.is_clone_session:
+                    return f"Your completion report has been saved but this task is not complete until signed off by a prime agent. Task *{task.id}* requires signoff by a supervising/prime agent."
+
+                if not completion_signoff_by:
+                    return f"Your completion report has been saved but this task is not complete until signed off. Task *{task.id}* requires signoff by a supervising agent or user before it can be completed. Please provide the name of the agent or user who is signing off."
+                else:
+                    task.completion_signoff_by = completion_signoff_by
+
+        task.completed = True
+        task.completed_at = datetime.now()
+        await self._save_plan(context, plan_path_or_id, plan)
+        message = f"Task *{task.id}* marked as completed.\n"
+        await context.send_system_message(message, "success")
+
+        next_task = plan.get_next_incomplete_task()
+        if next_task:
+            message = f"Active task set to next incomplete task is *{next_task.id}*: {next_task.title}"
+            await context.send_system_message(message, "info")
+            context.chat_session.metadata['wsp_active_task'] = next_task.id
+        else:
+            message = f"All tasks in plan *{plan.id}* are now complete!"
+            await context.send_system_message(message, "success")
+            context.chat_session.metadata['wsp_active_task'] = None
+
+        return message
+
+    @agentc_tool()
+    async def get_completion_report(self,
+                                    context: 'InteractionContext',
+                                    plan_path_or_id: str,
+                                    task_id: str ) -> str:
+        """
+        Get a consolidated completion report for all completed tasks in a plan.
+        Args:
+            plan_path_or_id: Must be one of: a plan ID (to use the active workspace), or full path in the format //workspace/plan_id
+        """
+        ws_path: WorkspacePath = WorkspacePath(plan_path_or_id, context)
+        if not ws_path.workspace:
+            return "Error: workspace is required with not active workspace"
+        if not ws_path.path:
+            return "Error: plan_id is required"
+
+        workspace = ws_path.workspace
+        plan_id: str = ws_path.path
+        plans: Dict[str, PlanModel] = await self.get_user_plans(context, workspace)
+        if plan_id not in plans:
+            return f"Plan with ID '{plan_id}' not found in workspace '{workspace}'"
+        plan = plans[plan_id]
+
+        if task_id not in plan.tasks:
+            return f"Task with ID '{task_id}' not found in the plan"
+
+        task = plan.tasks[task_id]
+        return task.completion_report or f"No completion report available for task '{task_id}'."
+
+
+    @agentc_tool()
     async def create_task(self,
                           context: 'InteractionContext',
                           plan_path_or_id: str,
@@ -294,13 +409,20 @@ class WorkspacePlanningTools(Toolset):
         if plan_id not in plans:
             return f"Plan with ID '{plan_id}' not found in workspace '{workspace}'"
 
+        plan = plans[plan_id]
+
         existing = context.chat_session.metadata.get('wsp_active_plan')
 
         if existing == plan_id:
             return f"Plan '{plan_id}' is already the active plan for the session"
 
         context.chat_session.metadata['wsp_active_plan'] = plan_id
-        plans[plan_id].build_outline()
+        plan.build_outline()
+        active_task = plan.get_next_incomplete_task()
+        if active_task:
+            context.chat_session.metadata['wsp_active_task'] = active_task.id
+        else:
+            context.chat_session.metadata['wsp_active_task'] = None
 
         await context.send_system_message(f"Active plan set to *{plan_id}* in workspace *{workspace}*", "info")
 
@@ -315,7 +437,6 @@ class WorkspacePlanningTools(Toolset):
                           title: Optional[str] = None,
                           description: Optional[str] = None,
                           priority: Optional[PriorityType] = None,
-                          completed: Optional[bool] = None,
                           task_context: Optional[str] = None,
                           sequence: Optional[int] = None,
                           completion_report: Optional[str] = None,
