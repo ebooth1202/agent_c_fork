@@ -130,8 +130,8 @@ class BaseAgentRuntime(AbstractAgentRuntime):
     async def _raise_interaction_end(context: AbstractInteractionContext):
         await context.runtime_callback(InteractionEvent(started=False, id=context.interaction_id, **context.event_opts))
 
-    @staticmethod
-    async def _raise_text_delta(context: AbstractInteractionContext, content: str):
+
+    async def _raise_text_delta(self, context: AbstractInteractionContext, content: str):
         await context.runtime_callback(TextDeltaEvent(content=content, **context.event_opts))
 
     @staticmethod

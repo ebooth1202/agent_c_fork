@@ -316,11 +316,7 @@ class ClaudeAgentRuntime(BaseAgentRuntime):
             "interaction_id": None,
             # Performance optimization: cache concatenated tool calls
             "cached_all_tool_calls": [],
-            "tool_calls_cache_dirty": False,
-            # Text delta batching for performance (NOT for think tool - preserve streaming)
-            "text_delta_buffer": "",
-            "text_delta_batch_size": 50,  # Batch size for text deltas
-            "last_text_delta_time": 0
+            "tool_calls_cache_dirty": False
         }
 
 
@@ -459,9 +455,6 @@ class ClaudeAgentRuntime(BaseAgentRuntime):
         state['output_tokens'] = event.message.usage.output_tokens
         state['complete'] = True
 
-        # Flush any remaining text deltas before completing
-        await self._flush_text_delta_buffer(state, context)
-
         # Fire ToolCallEvent with active=true for completed non-think tools
         # This happens BEFORE completion event to ensure proper UI state transitions
         if state['collected_tool_calls']:
@@ -485,7 +478,8 @@ class ClaudeAgentRuntime(BaseAgentRuntime):
     async def _handle_content_block_end(self, _, state, context):
         if state['current_block_type'] == "text":
             # Flush any remaining text deltas at block end
-            await self._flush_text_delta_buffer(state, context)
+            pass
+
 
     async def _handle_content_block_start(self, event, state, context):
         """Handle the content_block_start event."""
@@ -532,8 +526,7 @@ class ClaudeAgentRuntime(BaseAgentRuntime):
         state['current_agent_msg'] = copy.deepcopy(event.content_block.model_dump())
         state['model_outputs'].append(state['current_agent_msg'])
         if len(content) > 0:
-            # Use batching for regular text deltas for performance
-            await self._batch_text_delta(content, state, context)
+            await self._raise_text_delta(context, content)
 
 
     async def _handle_tool_use_block(self, event, state, context):
@@ -607,8 +600,7 @@ class ClaudeAgentRuntime(BaseAgentRuntime):
         """Handle text event."""
         if state['current_block_type'] == "text":
             state['current_agent_msg']['text'] = state['current_agent_msg']['text'] + event.text
-            # Use batching for regular text deltas for performance
-            await self._batch_text_delta(event.text, state, context)
+            await self._raise_text_delta(context, event.text)
         elif state['current_block_type'] in ["thinking", "redacted_thinking"]:
             if state['current_block_type'] == "redacted_thinking":
                 state['current_thought']['data'] = state['current_thought']['data'] + event.data
@@ -634,34 +626,6 @@ class ClaudeAgentRuntime(BaseAgentRuntime):
             state['cached_all_tool_calls'] = state['collected_tool_calls'] + state['server_tool_calls']
             state['tool_calls_cache_dirty'] = False
         return state['cached_all_tool_calls']
-
-    async def _batch_text_delta(self, text: str, state, context, force_flush: bool = False):
-        """Batch text deltas for performance, but preserve immediate streaming for think tool.
-        
-        CRITICAL: This is only used for regular text content. Think tool deltas are 
-        streamed immediately via _raise_thought_delta() to preserve exact streaming behavior.
-        """
-        current_time = time.time()
-        state['text_delta_buffer'] += text
-        
-        # Force immediate flush if requested, or if buffer is large enough, or enough time has passed
-        should_flush = (
-            force_flush or 
-            len(state['text_delta_buffer']) >= state['text_delta_batch_size'] or
-            (current_time - state['last_text_delta_time']) > 0.05  # 50ms timeout
-        )
-        
-        if should_flush and state['text_delta_buffer']:
-            await self._raise_text_delta(context, state['text_delta_buffer'])
-            state['text_delta_buffer'] = ""
-            state['last_text_delta_time'] = current_time
-
-    async def _flush_text_delta_buffer(self, state, context):
-        """Flush any remaining text in the buffer."""
-        if state['text_delta_buffer']:
-            await self._raise_text_delta(context, state['text_delta_buffer'])
-            state['text_delta_buffer'] = ""
-            state['last_text_delta_time'] = time.time()
 
     async def _finalize_tool_calls(self, state, context: 'InteractionContext'):
         """Finalize tool calls after receiving a complete message."""
