@@ -26,7 +26,7 @@ class BridgeTools(Toolset):
             str: Success message or error description
         """
         try:
-            await context.notifier.set_chat_session_name(session_name, context.chat_session.session_id)
+            await context.set_chat_session_name(session_name, context.chat_session.session_id)
             
             self.logger.info(f"Successfully set session name to: {session_name}")
             return f"Session name has been changed to: {session_name}"
@@ -35,7 +35,3 @@ class BridgeTools(Toolset):
             error_msg = f"Failed to set session name: {str(e)}"
             self.logger.error(error_msg)
             return f"ERROR: {error_msg}"
-
-
-# Register the toolset
-Toolset.register(BridgeTools)
