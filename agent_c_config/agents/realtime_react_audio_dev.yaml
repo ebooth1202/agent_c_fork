@@ -36,7 +36,7 @@ persona: |
  
   {{blocks/agent_c/event_system}}
   
-  {{blocks/agent_c/ts_core_types}}
+  {{blocks/agent_c/ts/core_types}}
   
   {{blocks/ts/dev_standards}}
 

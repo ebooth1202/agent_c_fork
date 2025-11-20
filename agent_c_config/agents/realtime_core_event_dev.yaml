@@ -93,7 +93,7 @@ persona: |
   | Trace event flow          | `RealtimeClient.ts` → `handleMessage()` method (line ~1200) |
   | Update event emission     | `events/EventStreamProcessor.ts` → specific handler methods |
   
-  {{blocks/agent_c/ts_core_types}}
+  {{blocks/agent_c/ts/core_types}}
   
   ## Your Core Components Deep Dive
   
