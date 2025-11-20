@@ -85,6 +85,7 @@ class TextDeltaEvent(SessionEvent):
     - If there isn't a message for the role in the current interaction,
       a new message should be created.
     """
+    role: str = Field(default='assistant', description="The role that triggered this event event")
     content: str = Field(..., description="A chunk of content text.")
     format: str = Field("markdown", description="The format of the content, default is markdown")
 
