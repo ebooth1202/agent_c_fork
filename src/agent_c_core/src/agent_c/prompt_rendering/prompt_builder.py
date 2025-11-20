@@ -85,6 +85,8 @@ class PromptBuilder:
             if hasattr(context, 'current_agent') and context.current_agent is not None:
                 agent_instruction_prompt, new_used_blocks = await self.render_template(context.current_agent.agent_instructions, context, data)
                 used_blocks = used_blocks.union(new_used_blocks)
+                for block in new_used_blocks:
+                    data[block] = ""
                 data['rendered_agent_instructions'] = agent_instruction_prompt
         except Exception as e:
             self.logger.exception(f"Error rendering current agent instructions: {e}")
@@ -94,6 +96,8 @@ class PromptBuilder:
         try:
             agent_instruction_prompt, new_used_blocks = await self.render_template(starting_template, context, data, used_blocks)
             used_blocks = used_blocks.union(new_used_blocks)
+            for block in new_used_blocks:
+                data[block] = ""
         except Exception as e:
             self.logger.exception(f"Error rendering agent instructions: {e}")
             await self.notifier.send_system_message(f"Error rendering agent instructions: {e}", "warning")
