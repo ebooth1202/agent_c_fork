@@ -769,7 +769,7 @@ class WorkspaceTools(Toolset):
                 # Determine final content type
                 final_mime_type = "text/markdown" if mime_type != "text/html" else "text/html"
                 
-                await self._raise_render_media(context=context, content_type=final_mime_type, file_name=path, sent_by_function="render_media")
+                await self._raise_render_media(context=context, content=formatted_content, content_type=final_mime_type, file_name=path, sent_by_function="render_media")
                 
                 line_info = ""
                 if start_line is not None or end_line is not None:
