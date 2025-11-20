@@ -68,7 +68,7 @@ class DynamicsCrmTools(Toolset):
         if not context.env_provider.validate_keys(self.needed_keys):
             self.valid = False
             self.logger.error("Missing required Dynamics CRM environment keys.")
-            context.notifier.send_tool_error(self.name, f"Missing required Dynamics CRM environment keys!\n{as_markdown(self.needed_keys)}")
+            context.send_tool_error(self.name, f"Missing required Dynamics CRM environment keys!\n{as_markdown(self.needed_keys)}")
             return None
 
         self.base_url: str = context.env_provider.get_env('DYNAMICS_ENDPOINT')
