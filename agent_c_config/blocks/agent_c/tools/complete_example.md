@@ -103,7 +103,7 @@ class GitHubTools(Toolset):
 ```markdown
 # GitHub Tools
 
-You have access to GitHub repository tools. {\{ blocks/tools/agent_c/github/rate_limit_remaining }\}
+You have access to GitHub repository tools. {\\{ blocks/tools/agent_c/github/rate_limit_remaining }\\}
 
 ## Available Tools
 
