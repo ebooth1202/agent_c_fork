@@ -1,7 +1,7 @@
 import yaml
 import asyncio
 
-from typing import Optional, List, Any, Tuple, Dict, TYPE_CHECKING
+from typing import Optional, List, Any, Tuple, Dict, TYPE_CHECKING, Union
 from yaml import FullLoader
 from agent_c.util.logging_utils import LoggingManager
 from agent_c.util.uncish_path import UNCishPath
@@ -201,6 +201,19 @@ class BaseWorkspace:
         Clear the entire file cache.
         """
         self._file_cache.clear()
+
+    async def write_internal(self, file_path: str,  data: Union[str, bytes], mode: str = 'w', is_binary: bool = False):
+        """
+        Abstract method to write text or bytes to a path within the workspace.
+        Used internally for writing files, raises exceptions instead of returning error json.
+
+        Args:
+            path (str): The path where to write text.
+            mode (str): The mode in which to open the file.
+            data (str | bytes): The data to write into the file.
+            is_binary (bool): Whether the data is binary.
+        """
+        raise NotImplementedError
 
     async def write(self, path: str, mode: str, data: str) -> str:
         """
@@ -422,8 +435,10 @@ class WorkspacePath(UNCishPath):
     """
 
     def __init__(self, path: str, context: 'InteractionContext'):
+        if not path.startswith('//'):
+            path = f"//{context.chat_session.active_workspace.name}/{path.lstrip('/')}"
         super().__init__(path)
-        self.workspace =  context.chat_user.workspaces.get(self.source)
+        self.workspace: BaseWorkspace =  context.chat_user.workspaces.get(self.source)
 
     @property
     def error_message(self) -> Optional[str]:

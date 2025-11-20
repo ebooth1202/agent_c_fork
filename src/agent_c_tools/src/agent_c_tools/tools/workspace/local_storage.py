@@ -325,27 +325,36 @@ class LocalStorageWorkspace(BaseWorkspace):
         return await self._write_impl(file_path, mode, data, is_binary=True)
 
     async def _write_impl(self, file_path: str, mode: str, data: Union[str, bytes], is_binary: bool) -> str:
-        valid, error_msg, full_path = self._validate_path(file_path)
-        if not valid:
-            return self._error_response(error_msg)
-
         try:
-            self._ensure_parent_dirs(full_path)
-
-            if is_binary:
-                write_mode = 'wb' if (mode == 'write' or mode == 'wb') else 'ab'
-            else:
-                write_mode = 'w' if (mode == 'write' or mode == 'w') else 'a'
-
-            with open(full_path, write_mode, encoding=None if is_binary else 'utf-8') as file:
-                file.write(data)
-
-            action = 'written to' if write_mode.startswith('w') else 'appended in'
+            await self.write_internal(file_path, data, mode, is_binary)
+            action = 'written to' if not mode.startswith('w') else 'appended in'
             return self._success_response(f'Data successfully {action} {file_path}.')
         except Exception as e:
             error_msg = f'An error occurred while writing to the file: {e}'
             self.logger.exception(f"Failed to write to the file: {file_path}")
             return self._error_response(error_msg)
+
+    async def write_internal(self, file_path: str,  data: Union[str, bytes], mode: str = 'w', is_binary: bool = False):
+        valid, error_msg, full_path = self._validate_path(file_path)
+        if not valid:
+            raise ValueError(error_msg)
+
+        try:
+            self._ensure_parent_dirs(full_path)
+
+            if is_binary:
+                write_mode = 'wb' if mode.startswith('w') else 'ab'
+            else:
+                write_mode = 'w' if mode.startswith('w') else 'a'
+
+            with open(full_path, write_mode, encoding=None if is_binary else 'utf-8') as file:
+                file.write(data)
+
+            return
+        except Exception as e:
+            error_msg = f'An error occurred while writing to the file: {e}'
+            self.logger.exception(f"Failed to write to the file: {file_path}")
+            raise RuntimeError(error_msg)
 
     async def cp(self, src_path: str, dest_path: str) -> str:
         """Copy a file or directory from src_path to dest_path within the workspace."""

@@ -123,7 +123,6 @@ class ChatUser(UpdatableModel, AgentMemoryProvider, AbstractEnvProvider, Metadat
         self.env_keys[key_name] = key_value
         self.touch()
 
-
     @property
     def password_hash(self) -> Optional[str]:
         return self.__password_hash

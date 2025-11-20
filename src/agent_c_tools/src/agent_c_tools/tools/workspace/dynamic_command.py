@@ -22,7 +22,6 @@ class DynamicCommandTools(Toolset):
     # ToolSource configuration
     prefix_tool_names = False  # Don't prefix with 'commands_'
 
-
     @classmethod
     def create_tools(cls):
         cls.policy_provider = YamlPolicyProvider()
