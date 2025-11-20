@@ -3,6 +3,8 @@ from typing import Dict, Any, List, Union
 import yaml
 from agent_c.interfaces.tool_call_result import AbstractToolCallResult
 from agent_c.models.base import BaseModel
+from agent_c.serializers import get_default_serializer
+
 
 def as_tool_result(v: Any) -> str:
     """Convert the input to a markdown string representation."""
@@ -11,7 +13,7 @@ def as_tool_result(v: Any) -> str:
     elif isinstance(v, BaseModel):
         return as_tool_result(v.model_dump(mode='json'))
     elif isinstance(v, dict) or isinstance(v, list) or isinstance(v, set):
-        return yaml.dump(v, allow_unicode=True, sort_keys=True, indent=2)
+        return get_default_serializer().serialize(v)
     else:
         return str(v)
 
