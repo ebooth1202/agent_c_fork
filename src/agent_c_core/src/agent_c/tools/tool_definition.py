@@ -51,8 +51,10 @@ class ToolDefinition(AbstractToolDefinition):
     def __format__(self, format_spec):
         if format_spec == "md":
             return self._to_md()
-
-        return f"{self.name}: {self.description}"
+        elif format_spec == "short":
+               return f"'{self.name}'\n{self.description}"
+        else:
+            return super().__format__(format_spec)
 
     def _to_md(self) -> str:
         md = f"## `{self.name}`\n"
