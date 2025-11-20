@@ -143,13 +143,15 @@ class PromptBuilder:
         """
         for var in block_vars:
             if var.startswith("block/") or var.startswith("blocks/") and var not in data:
-                key = var.replace("block/", "blocks/")
+                key = var.replace("block/", "blocks/").removesuffix('.yaml').removesuffix(".md")
                 if hasattr(context, 'chat_session'):
                     block = self._try_get_block(context.chat_session.active_workspace.name + "/" + key)
                 else:
                     block = None
+
                 if block is None:
                     block = self._try_get_block(key)
+
                 if block is not None:
                     data[var] = block.template.template
                 else:
