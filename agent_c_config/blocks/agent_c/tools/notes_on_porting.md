@@ -18,4 +18,4 @@
     - Remove the register lines.
 - Prompt Sections
   - May old tools define `PromptSection` classes.  This is an old system for prompt rendering.
-  - These will need to be converted to instuction blocks and render variables.
+  - These will need to be converted to instruction blocks and render variables.
