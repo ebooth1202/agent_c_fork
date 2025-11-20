@@ -103,7 +103,7 @@ class GitHubTools(Toolset):
 ```markdown
 # GitHub Tools
 
-You have access to GitHub repository tools. {{ blocks/tools/agent_c/github/rate_limit_remaining }}
+You have access to GitHub repository tools. {\{ blocks/tools/agent_c/github/rate_limit_remaining }\}
 
 ## Available Tools
 
@@ -119,7 +119,7 @@ You have access to GitHub repository tools. {{ blocks/tools/agent_c/github/rate_
 
 **Add instruction block** (`//project/agent_c_config/blocks/tools/agent_c/github/agent_instructions.md`):
 ```markdown
-{~ context.when_block( {{ github_api_available }}, "blocks/tools/agent_c/github/agent_instructions_with_api") ~} 
+{~ context.when_block( {\{ github_api_available }\}, "blocks/tools/agent_c/github/agent_instructions_with_api") ~} 
 ```
 
 Additional examples of alternative ways of declaring tools, for non-sourced tools and adapting existing classes can be found at `//project/examples/tools_example.py`
