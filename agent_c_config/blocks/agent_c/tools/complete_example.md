@@ -14,8 +14,7 @@ class GitHubTools(Toolset):
     Tools for interacting with GitHub repositories.
     Requires a GitHub personal access token.
     """
-    dependencies = [DependencySpec(package="httpx", spec=">=0.27,<1"),
-                    DependencySpec(package="aiohttp", spec=">=3.131")]
+    dependencies = [DependencySpec(package="aiohttp", spec=">=3.131")]
 
     def _api_token(self, context: InteractionContext):
         return context.chat_user.tool_config(self.name).get('GITHUB_API_TOKEN', context.chat_user.get_env('GITHUB_API_TOKEN'))
