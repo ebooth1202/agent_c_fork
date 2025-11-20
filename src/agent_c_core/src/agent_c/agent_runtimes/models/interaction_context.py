@@ -1,5 +1,5 @@
 import threading
-
+from copy import copy
 
 from agent_c.interfaces import StringOrTemplate
 from agent_c.tools import ToolCache
@@ -169,6 +169,11 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider, Use
 
         if starting_template is None:
             starting_template = self.current_agent.template
+
+        if data is None:
+            data: Dict[str, any] = copy(self.chat_user.metadata)
+            data.update(copy(self.current_agent.metadata))
+            data.update(copy(self.chat_session.metadata))
 
         return await self.prompt_builder.render_system_prompt(starting_template, self, data)
 
