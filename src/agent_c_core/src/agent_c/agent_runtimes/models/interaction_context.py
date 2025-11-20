@@ -72,6 +72,7 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider, Use
                  env_provider: Optional[AbstractEnvProvider] = None,
                  chat_session_manager: Optional[AbstractChatSessionManager] = None,
                  runtime_callback: Optional[Callable[[BaseEvent], Awaitable[None]]] = None,
+                 runtime_role: str = "assistant",
                  *args,
                  **kwargs):
         super().__init__(chat_user=chat_user,
@@ -93,6 +94,7 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider, Use
         self.tool_providers = tool_providers
         self.block_loader = block_loader
         self.tool_cache = ToolCache()
+        self.runtime_role = runtime_role
         self.notifier = notifier
         if env_provider is None:
             if hasattr(chat_user, 'get_env'):
