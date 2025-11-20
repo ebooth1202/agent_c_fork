@@ -415,8 +415,16 @@ export class EventStreamProcessor {
    */
   private handleTextDelta(event: TextDeltaEvent): void {
     console.log('[EventStreamProcessor] handleTextDelta CALLED', { content: event.content });
-    // Start a new message if needed
-    if (!this.messageBuilder.hasCurrentMessage()) {
+    // Start a new message if needed OR if current message is the wrong type
+    if (!this.messageBuilder.hasCurrentMessage() || this.messageBuilder.getCurrentMessageType() !== 'assistant') {
+      // If there's a message in progress (must be wrong type), finalize it first
+      if (this.messageBuilder.hasCurrentMessage()) {
+        const message = this.messageBuilder.finalize();
+        this.sessionManager.emit('message-complete', {
+          sessionId: event.session_id,
+          message
+        });
+      }
       Logger.debug('[EventStreamProcessor] Starting new assistant message for text delta');
       this.messageBuilder.startMessage('assistant');
     }
