@@ -4,6 +4,7 @@ from diskcache import Cache
 
 from typing import Any, Optional, Union
 
+from agent_c.config import locate_config_path
 from agent_c.interfaces.tool_cache import AbstractToolCache
 
 
@@ -35,7 +36,7 @@ class ToolCache(AbstractToolCache):
             self.cache = cache
         else:
             if cache_path is None:
-                raise ValueError("Either 'cache' or 'cache_path' must be provided.")
+                cache_path = Path(locate_config_path()).joinpath(".tool_cache")
 
             if isinstance(cache_path, Path):
                 cache_dir = str(cache_path)
