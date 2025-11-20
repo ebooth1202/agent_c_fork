@@ -113,6 +113,28 @@ class ToolCollection:
         self.tool_source_instances[toolsource_name] = toolset_instance
         return True
 
+    def equip_tool(self, tool_name: str) -> bool:
+        if tool_name in self.tools:
+            return True
+        try:
+            tool_instance = CallableToolRegistry.get_or_instantiate(tool_name, self.user)
+        except Exception:
+            return False
+
+        self.tool_list.append(tool_instance)
+        self.tools[tool_name] = tool_instance
+        return True
+
+    def remove_tool(self, tool_name: str) -> bool:
+        if tool_name not in self.tools:
+            return True
+
+        tool_instance = self.tools[tool_name]
+        self.tool_list.remove(tool_instance)
+        del self.tools[tool_name]
+        return True
+
+
     def did_equip_tool_source(self, toolsource_name: str) -> str:
         equipped = self.equip_tool_source(toolsource_name)
         if not equipped:
