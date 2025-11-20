@@ -9,10 +9,10 @@ T = TypeVar('T', bound='StringSerializer')
 
 def get_default_serializer(env_provider: Optional['AbstractEnvProvider'] = None) -> Type[T]:
     if env_provider is None:
-        from agent_c.interfaces.env_provider import OSEnvProvider
+        from agent_c.util.os_env_provider import OSEnvProvider
         env_provider = OSEnvProvider()
 
-    default_serializer = env_provider.get_env_variable("AGENT_C_DEFAULT_SERIALIZER", default="yaml").lower()
+    default_serializer = env_provider.get_env("AGENT_C_DEFAULT_SERIALIZER", default="yaml").lower()
     if default_serializer == "yaml":
         from agent_c.serializers.yaml import YAMLStringSerializer
         return YAMLStringSerializer
