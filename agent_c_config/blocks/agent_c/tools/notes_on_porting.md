@@ -16,3 +16,6 @@
   - Old tools use `Toolset.register` at the bottom of the file.  This is outdated.
     - All tool sources are registered by the base class on import.
     - Remove the register lines.
+- Prompt Sections
+  - May old tools define `PromptSection` classes.  This is an old system for prompt rendering.
+  - These will need to be converted to instuction blocks and render variables.

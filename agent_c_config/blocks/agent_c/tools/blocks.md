@@ -3,30 +3,36 @@
 Instruction blocks allow you to provide additional guidance to the agent about how to use your tools, separate from the code.  Tools which tp provide additional instruction or dynamic data should use them
 
 
-### Default Block Paths
+### Block Paths
 
+- System Blocks are stored in `//project/agent_c_config/blocks`.
+- Workspace blocks are stored in  `//[workspace]/.agent_c/blocks`.
+- Their path from `blocks` on minus the extension becomes their key  
+- They are stored as either markdown or YAML  
+
+### Default Block Keys
 If not specified, instruction blocks are auto-generated:
 
 **For ToolSources:**
 ```
-blocks/tools/{provider}/{tool_source_name}/agent_instructions.md
-blocks/tools/{provider}/{tool_source_name}/user_instructions.md
+blocks/tools/{provider}/{tool_source_name}/agent_instructions
+blocks/tools/{provider}/{tool_source_name}/user_instructions
 ```
 
 **For individual tools:**
 ```
-blocks/tools/{provider}/{tool_source_name}/{tool_name}_agent_instructions.md
+blocks/tools/{provider}/{tool_source_name}/{tool_name}_agent_instructions
 ```
 
 Example for `WeatherTools` with provider `"open"`:
-- Source agent instructions: `blocks/tools/open/weather/agent_instructions.md`
-- Tool agent instructions: `blocks/tools/open/weather/get_current_agent_instructions.md`
+- Source agent instructions: `blocks/tools/open/weather/agent_instructions`
+- Tool agent instructions: `blocks/tools/open/weather/get_current_agent_instructions`
 
 ### Block Templates
 
 Blocks support Jinja-like template syntax:
 
-**`blocks/tools/open/weather/agent_instructions.md`:**
+**`blocks/tools/open/weather/agent_instructions`:**
 ```markdown
 # Weather Tool Instructions
 
@@ -61,7 +67,3 @@ These variables become available in your blocks:
 API Status: {\{ api_status }\}
 Supported Regions: {\{ supported_regions | join(", ") }\}
 ```
-
-### Block storage
-
-Blocks are stored in `//project/agent_c_config/blocks` so to look up a block on disk, we just prepend the config folder to the block ID.
