@@ -23,16 +23,18 @@ def metadata_write(self, key: str, value: Any) -> Any:
 ```
 
 ### Workspace paths
-- Workspace paths are expressed UNC style `//[workspace name]/path/to/file`.
+- Workspace paths are expressed UNC style `//[workspace name]/path/to/file` for a full path.
+  - Paths without the leading workspace name are considered within the currently active workspace for the chat session 
 - The `WorkspacePath`, from `base_workspace.py` makes it easy for tools to gain access to a workspace for a user:
 
 ```python
-unc_path = WorkspacePath(path, context)
-if unc_path.error_message is not None:
-    return unc_path.error_message
+ws_path = WorkspacePath(path, context)
+if ws_path.error_message is not None:
+    return ws_path.error_message
 
 # If error_message is not none, the workspace exists.
-workspace_name: str = unc_path.source
-workspace: 'BaseWorkspace' = unc_path.workspace
-relative_path: str = unc_path.path
+workspace_name: str = ws_path.source
+workspace: 'BaseWorkspace' = ws_path.workspace
+relative_path: str = ws_path.path
+path_on_disk: str = ws_path.os_path
 ```
