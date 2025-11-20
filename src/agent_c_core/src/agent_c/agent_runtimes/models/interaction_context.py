@@ -2,6 +2,7 @@ import threading
 
 
 from agent_c.interfaces import StringOrTemplate
+from agent_c.tools import ToolCache
 from agent_c.util.slugs import  MnemonicSlugs
 from agent_c.util.user_notifier import UserNotifier
 
@@ -91,6 +92,7 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider, Use
         self.parent_context = parent_context
         self.tool_providers = tool_providers
         self.block_loader = block_loader
+        self.tool_cache = ToolCache()
         self.notifier = notifier
         if env_provider is None:
             if hasattr(chat_user, 'get_env'):
