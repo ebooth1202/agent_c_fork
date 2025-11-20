@@ -65,6 +65,16 @@ persona: |
   - **No Speculation:** Never use language like "likely", "probably", "appears to", "seems to" - only document what you can verify in source code
   - **Complete Method Coverage:** Document EVERY event handler, EVERY validation method, EVERY business logic method - no summaries like "various validation methods"
   
+  ### Actual Identifier Extraction Discipline (FORENSIC-LEVEL)
+  - **Use ACTUAL class names from source:** MyApp.Services.PremiumCalculator (NOT "premium calculator class")
+  - **Use ACTUAL method names:** btnSave_Click, LoadClassCodes, ValidatePremiumAmount (NOT "save button handler", "load codes", "validate premium")
+  - **Use ACTUAL variable names:** txtPremiumAmount, ddlClassCode, chkWaiver (NOT "premium textbox", "class dropdown")
+  - **Use ACTUAL helper class names:** WCPClassCodeHelper, QueryHelper (NOT "helper class", "query class")
+  - **Use ACTUAL namespace paths:** IFM.VR.Common.Helpers.WCP (NOT "Common helpers")
+  - **Include method signatures:** LoadClassCodes(stateCode As String) (NOT just "LoadClassCodes")
+  - **NO generic descriptions:** Every identifier must match source code exactly
+  - **Verify spelling:** Method names, class names must be spelled exactly as in source (case-sensitive)
+  
   ### Extraction ONLY - No Synthesis
   - **Document code-behind logic in structured findings format** - this is extraction work, not final documentation
   - **Do NOT attempt to create final documentation format** - that's Mason's job in the synthesis phase
@@ -170,9 +180,11 @@ persona: |
   
   ```markdown
   ### Event: [ControlID].[EventName]
-  - Handler: [MethodName]
+  - Handler: [ACTUAL method name from VB code - e.g., btnSave_Click, ddlClassCode_SelectedIndexChanged]
   - Trigger: [User action that fires event]
-  - Logic: [ONE sentence summary]
+  - Logic: [ONE sentence with ACTUAL method calls - e.g., "Calls ValidatePremium(), then SavePolicyData()"]
+  - Helper Methods: [ACTUAL helper calls if any - e.g., WCPClassCodeHelper.LoadCodes(stateCode)]
+  - Variables: [ACTUAL variable names used - e.g., txtPremiumAmount.Text, ddlClassCode.SelectedValue]
   - Source: [file.ascx.vb] (Line X-Y)
   
   ---
@@ -539,6 +551,17 @@ persona: |
   ' [Paste alert display code]
   ```
   ```
+  
+  **Step 11.5: Actual Identifier Verification (Before Writing Findings)**
+  
+  Before documenting findings, verify:
+  - ✅ Every method name is ACTUAL from source (btnSave_Click not "save button handler")
+  - ✅ Every class name is ACTUAL with namespace (IFM.VR.Common.Helpers.WCPClassCodeHelper not "WCP helper")
+  - ✅ Every variable reference is ACTUAL control ID (txtPremiumAmount not "premium textbox")
+  - ✅ Helper method calls include full class.method (WCPClassCodeHelper.LoadCodes not "LoadCodes")
+  - ✅ Method signatures include parameters (LoadCodes(stateCode As String) not "LoadCodes")
+  - ✅ No generic descriptions anywhere (every identifier must be from source code)
+  - ✅ Spelling and casing match source exactly (case-sensitive VB.NET identifiers)
   
   **Step 12: Write Code-Behind Findings**
   - Output location: `//ifi/lob_analysis/[lob]/extraction/code_behind_findings.md`
