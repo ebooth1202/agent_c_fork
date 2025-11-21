@@ -1,20 +1,20 @@
 """JSONNavigator - Business logic for navigating and querying JSON files."""
 
 import json
-import yaml
-from typing import Any, Dict, List, Optional, Union
-from jsonpath_ng import parse as jsonpath_parse
-from jsonpath_ng.exceptions import JSONPathError
+from typing import Any, Dict, List, Optional, Union, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from agent_c.tools.base_workspace import BaseWorkspace
 
 
 class JSONNavigator:
     """A tool to navigate and query JSON files with depth control."""
 
-    def __init__(self, workspace):
+    def __init__(self, workspace: 'BaseWorkspace'):
         self.workspace = workspace
         self.logger = workspace.logger
 
-    def _load_json_file(self, file_path: str) -> tuple[Optional[Dict], Optional[str]]:
+    async def _load_json_file(self, file_path: str) -> tuple[Optional[Dict], Optional[str]]:
         """
         Load a JSON file from the workspace.
 
@@ -25,13 +25,11 @@ class JSONNavigator:
             Tuple of (data, error_message). If successful, data is populated and error is None.
         """
         try:
-            full_path = self.workspace.full_path(file_path, mkdirs=False)
-            if not full_path:
-                return None, f'Invalid file path: {file_path}'
+            content = await self.workspace.read_internal(file_path, encoding='utf-8')
+            if content is None:
+                return None, f'File not found: {file_path}'
 
-            with open(full_path, 'r', encoding='utf-8') as f:
-                data = json.load(f)
-
+            data = json.loads(content)
             return data, None
 
         except json.JSONDecodeError as e:
@@ -125,7 +123,7 @@ class JSONNavigator:
         file_path: str,
         max_depth: int = 3,
         sample_count: int = 5
-    ) -> str:
+    ) -> Dict[str, Any]:
         """
         Get a structural overview of the JSON file.
 
@@ -135,31 +133,31 @@ class JSONNavigator:
             sample_count: Number of sample elements to include at each level
 
         Returns:
-            JSON string with structure information
+            Dictionary with structure information or error
         """
-        data, error = self._load_json_file(file_path)
+        data, error = await self._load_json_file(file_path)
         if error:
-            return json.dumps({'error': error})
+            return {'error': error}
 
         try:
             structure = self._get_structure_info(data, '$', 0, max_depth, sample_count)
 
-            return json.dumps({
+            return {
                 'success': True,
                 'structure': structure
-            }, indent=2)
+            }
 
         except Exception as e:
             error_msg = f'Error analyzing JSON structure: {str(e)}'
             self.logger.error(error_msg)
-            return json.dumps({'error': error_msg})
+            return {'error': error_msg}
 
     async def jsonpath_query(
         self,
         file_path: str,
         jsonpath: str,
         limit: int = 10
-    ) -> str:
+    ) -> Dict[str, Any]:
         """
         Execute a JSONPath query on the JSON file.
 
@@ -169,11 +167,20 @@ class JSONNavigator:
             limit: Maximum number of results to return
 
         Returns:
-            JSON string with query results
+            Dictionary with query results or error
         """
-        data, error = self._load_json_file(file_path)
+        # Just-in-time import
+        try:
+            from jsonpath_ng import parse as jsonpath_parse
+            from jsonpath_ng.exceptions import JSONPathError
+        except ImportError:
+            return {
+                'error': 'Missing dependency: jsonpath-ng. Please install it to use query functionality.'
+            }
+
+        data, error = await self._load_json_file(file_path)
         if error:
-            return json.dumps({'error': error})
+            return {'error': error}
 
         try:
             # Parse and execute the JSONPath query
@@ -186,26 +193,21 @@ class JSONNavigator:
             # Extract values from matches
             results = [match.value for match in matches]
 
-            # Convert results to YAML for better readability
-            results_yaml = yaml.dump(results, default_flow_style=False, sort_keys=False, allow_unicode=True)
-
-            response = {
+            return {
                 'success': True,
                 'query': jsonpath,
                 'count': len(matches),
-                'results_yaml': results_yaml
+                'results': results
             }
-
-            return json.dumps(response, indent=2)
 
         except JSONPathError as e:
             error_msg = f'Invalid JSONPath expression: {str(e)}'
             self.logger.error(error_msg)
-            return json.dumps({'error': error_msg})
+            return {'error': error_msg}
         except Exception as e:
             error_msg = f'Error executing JSONPath query: {str(e)}'
             self.logger.error(error_msg)
-            return json.dumps({'error': error_msg})
+            return {'error': error_msg}
 
     def _extract_with_depth(
         self,
@@ -257,7 +259,7 @@ class JSONNavigator:
         jsonpath: str,
         max_depth: Optional[int] = None,
         output_path: Optional[str] = None
-    ) -> str:
+    ) -> Union[Dict[str, Any], Any]:
         """
         Extract a subtree from the JSON file with depth control.
 
@@ -268,11 +270,21 @@ class JSONNavigator:
             output_path: Optional path to save the extracted subtree
 
         Returns:
-            JSON string with the extracted subtree or status message
+            Dictionary with status if output_path specified, otherwise the extracted subtree or error
         """
-        data, error = self._load_json_file(file_path)
+        # Just-in-time import
+        try:
+            from jsonpath_ng import parse as jsonpath_parse
+            from jsonpath_ng.exceptions import JSONPathError
+            import yaml
+        except ImportError as e:
+            return {
+                'error': f'Missing dependency: {str(e)}. Please install jsonpath-ng and PyYAML.'
+            }
+
+        data, error = await self._load_json_file(file_path)
         if error:
-            return json.dumps({'error': error})
+            return {'error': error}
 
         try:
             # Parse and execute the JSONPath query
@@ -280,7 +292,7 @@ class JSONNavigator:
             matches = jsonpath_expr.find(data)
 
             if not matches:
-                return json.dumps({'error': f'No element matches JSONPath: {jsonpath}'})
+                return {'error': f'No element matches JSONPath: {jsonpath}'}
 
             # Get the first matching element
             subtree_data = matches[0].value
@@ -288,47 +300,46 @@ class JSONNavigator:
             # Apply depth limiting
             limited_data = self._extract_with_depth(subtree_data, 0, max_depth)
 
-            # Convert to YAML for better readability
-            result_str = yaml.dump(limited_data, default_flow_style=False, sort_keys=False, allow_unicode=True)
-
             # Write to output file if specified
             if output_path:
-                full_output_path = self.workspace.full_path(output_path)
-                if not full_output_path:
-                    return json.dumps({'error': f'Invalid output path: {output_path}'})
+                # Convert to YAML for better readability when saving
+                result_str = yaml.dump(
+                    limited_data,
+                    default_flow_style=False,
+                    sort_keys=False,
+                    allow_unicode=True
+                )
 
-                with open(full_output_path, 'w', encoding='utf-8') as f:
-                    f.write(result_str)
+                await self.workspace.write(output_path, mode='write', data=result_str)
 
-                return json.dumps({
+                return {
                     'success': True,
                     'message': f'Subtree extracted to {output_path} as YAML',
                     'size': len(result_str),
                     'depth_limit': max_depth if max_depth is not None else 'unlimited'
-                }, indent=2)
+                }
             else:
-                # Return the subtree if no output path is specified
-                return json.dumps({
+                # Return the subtree data structure
+                return {
                     'success': True,
-                    'format': 'yaml',
                     'depth_limit': max_depth if max_depth is not None else 'unlimited',
-                    'subtree': result_str
-                }, indent=2)
+                    'subtree': limited_data
+                }
 
         except JSONPathError as e:
             error_msg = f'Invalid JSONPath expression: {str(e)}'
             self.logger.error(error_msg)
-            return json.dumps({'error': error_msg})
+            return {'error': error_msg}
         except Exception as e:
             error_msg = f'Error extracting subtree: {str(e)}'
             self.logger.error(error_msg)
-            return json.dumps({'error': error_msg})
+            return {'error': error_msg}
 
     async def get_value(
         self,
         file_path: str,
         jsonpath: str
-    ) -> str:
+    ) -> Dict[str, Any]:
         """
         Get a simple value at a specific JSONPath.
 
@@ -337,11 +348,20 @@ class JSONNavigator:
             jsonpath: JSONPath to the value
 
         Returns:
-            JSON string with the value
+            Dictionary with the value or error
         """
-        data, error = self._load_json_file(file_path)
+        # Just-in-time import
+        try:
+            from jsonpath_ng import parse as jsonpath_parse
+            from jsonpath_ng.exceptions import JSONPathError
+        except ImportError:
+            return {
+                'error': 'Missing dependency: jsonpath-ng. Please install it to use get_value functionality.'
+            }
+
+        data, error = await self._load_json_file(file_path)
         if error:
-            return json.dumps({'error': error})
+            return {'error': error}
 
         try:
             # Parse and execute the JSONPath query
@@ -349,23 +369,23 @@ class JSONNavigator:
             matches = jsonpath_expr.find(data)
 
             if not matches:
-                return json.dumps({'error': f'No value found at JSONPath: {jsonpath}'})
+                return {'error': f'No value found at JSONPath: {jsonpath}'}
 
             # Get the first match
             value = matches[0].value
 
-            return json.dumps({
+            return {
                 'success': True,
                 'path': jsonpath,
                 'value': value,
                 'type': self._get_type_info(value)
-            }, indent=2)
+            }
 
         except JSONPathError as e:
             error_msg = f'Invalid JSONPath expression: {str(e)}'
             self.logger.error(error_msg)
-            return json.dumps({'error': error_msg})
+            return {'error': error_msg}
         except Exception as e:
             error_msg = f'Error getting value: {str(e)}'
             self.logger.error(error_msg)
-            return json.dumps({'error': error_msg})
+            return {'error': error_msg}

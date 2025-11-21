@@ -1,8 +1,9 @@
-from typing import Any, Dict
+from typing import Any, Dict, Union
 
 from agent_c.util.dict import get_nested, set_nested, delete_nested
-from agent_c.tools import json_schema, Toolset
-from .prompt import MemorySection
+from agent_c.tools import agentc_tool, Toolset
+from agent_c.agent_runtimes.models.interaction_context import InteractionContext
+import yaml
 
 
 class MemoryTools(Toolset):
@@ -12,97 +13,120 @@ class MemoryTools(Toolset):
     and maintain continuity between different conversations and tasks.
     """
 
-    @json_schema(
-        (
-            'This tool allows you to store memory information in the metadata for the current user/session. '
-            'You may store strings or more complex data objects depending on your need. '
-            'Keys can be supplied using path syntax tp reach nested keys'
+    def populate_render_variables(self, context: InteractionContext, data: Dict[str, Any]):
+        """Provide memory data for template rendering."""
+        data["session_memory"] = yaml.dump(
+            context.chat_session.get_agent_memory_store(),
+            allow_unicode=True,
+            sort_keys=True
+        )
+        data["user_memory"] = yaml.dump(
+            context.chat_user.get_agent_memory_store(),
+            allow_unicode=True,
+            sort_keys=True
+        )
 
-        ),
-        {
-            'location': {
-                'type': 'string',
-                'description': 'Where to store the metadata. Must be one of `user` or `session`.',
-                'required': True
-            },
-            'key': {
-                'type': 'string',
-                'description': 'The key to store the value under. You may use "/" to denote nested keys.',
-                'required': True
-            },
-            'value': {
-                "anyOf": [{"type": "object", "additionalProperties": True}, {"type": "string"}],
-                'description': ('The value to store, this can be a string or a dictionary type '
-                                'structure to hold more complex information.'),
-                'required': True
-            }
-        }
-    )
-    async def store(self, **kwargs: Any) -> str:
-        """Store or update metadata associated with the current user or session.
-
-        Args:
-            key (str): The key to store the value under.
-            location (str): Where to store the metadata ('user' or 'session').
-            value (str | dict): The value to store, can be a string or a more complex data object.
-
-        Returns:
-            str: A message indicating that the value has been stored.
+    @agentc_tool()
+    async def store(
+        self,
+        context: InteractionContext,
+        key: str,
+        value: Union[str, Dict[str, Any]],
+        location: str = "user"
+    ) -> str:
         """
-        key: str = kwargs["key"]
-        location: str = kwargs.get("location", "user")
-        value: Any = kwargs["value"]
-        context: Dict[str, Any] = kwargs.get("tool_context")
+        Store or update memory information for the current user or session.
+        
+        Use this to remember important information across conversations, such as
+        user preferences, project context, or any details that should persist.
+        
+        Args:
+            key: The key to store the value under. Use "/" for nested keys (e.g., "preferences/theme")
+            value: The value to store, can be a string or a dictionary for complex data
+            location: Where to store the memory. Must be either "user" or "session" (default: "user")
+        """
+        if location not in ("user", "session"):
+            return f"Error: location must be 'user' or 'session', got '{location}'"
 
-        if location != "user":
-            source = context['prompt_metadata']['chat_session']
+        if location == "session":
+            source = context.chat_session
         else:
-            source = context['prompt_metadata']['chat_user']
+            source = context.chat_user
 
         mem_store = source.get_agent_memory_store()
         set_nested(mem_store, key, value, "/")
         source.touch()
 
-        return f"Value for {key} stored in {location} memory"
+        return f"Value for '{key}' stored in {location} memory"
 
-    @json_schema(
-        'This tool allows you to remove a key from the user/session. Keys can be supplied using path syntax tp reach nested keys',
-        {
-            'location': {
-                'type': 'string',
-                'description': 'Which set of metadata to update. Must be one of `user` or `session`.',
-                'required': True
-            },
-            'key': {
-                'type': 'string',
-                'description': 'The key to remove. You may use "/" to denote nested keys.',
-                'required': True
-            }
-        }
-    )
-    async def clear(self, **kwargs: Any) -> str:
-        """Remove metadata associated with a specified key from the current user or session.
-
-        Args:
-            key (str): The key for which to clear the value.
-            location (str): Which set of metadata to update ('user' or 'session').
-        Returns:
-            str: A message indicating that the key has been cleared.
+    @agentc_tool()
+    async def clear(
+        self,
+        context: InteractionContext,
+        key: str,
+        location: str = "user"
+    ) -> str:
         """
-        key: str = kwargs["key"]
-        location: str = kwargs.get("location", "user")
-        context: Dict[str, Any] = kwargs.get("tool_context")
+        Remove a stored memory value from the current user or session.
+        
+        Use this to delete information that is no longer needed or relevant.
+        
+        Args:
+            key: The key to remove. Use "/" for nested keys (e.g., "preferences/theme")
+            location: Which memory to update. Must be either "user" or "session" (default: "user")
+        """
+        if location not in ("user", "session"):
+            return f"Error: location must be 'user' or 'session', got '{location}'"
 
-        if location != "user":
-            source = context['prompt_metadata']['chat_session']
+        if location == "session":
+            source = context.chat_session
         else:
-            source = context['prompt_metadata']['chat_user']
+            source = context.chat_user
 
         mem_store = source.get_agent_memory_store()
         delete_nested(mem_store, key, "/")
         source.touch()
 
-        return f"Value for {key} cleared from {location} metadata"
+        return f"Value for '{key}' cleared from {location} memory"
 
-# This is broken so disabling it.
-Toolset.register(MemoryTools)
+    @agentc_tool()
+    async def recall(
+        self,
+        context: InteractionContext,
+        key: str = None,
+        location: str = "user"
+    ) -> str:
+        """
+        Retrieve stored memory information for the current user or session.
+        
+        Use this to access previously stored information. If no key is provided,
+        returns all memory for the specified location.
+        
+        Args:
+            key: The key to retrieve. Use "/" for nested keys. If None, returns all memory (default: None)
+            location: Which memory to query. Must be either "user" or "session" (default: "user")
+        """
+        if location not in ("user", "session"):
+            return f"Error: location must be 'user' or 'session', got '{location}'"
+
+        if location == "session":
+            source = context.chat_session
+        else:
+            source = context.chat_user
+
+        mem_store = source.get_agent_memory_store()
+        
+        if key is None:
+            # Return all memory
+            if not mem_store:
+                return f"No memory stored in {location}"
+            return yaml.dump(mem_store, allow_unicode=True, sort_keys=True)
+        
+        # Get specific key
+        value = get_nested(mem_store, key, "/")
+        if value is None:
+            return f"No value found for key '{key}' in {location} memory"
+        
+        if isinstance(value, dict):
+            return yaml.dump(value, allow_unicode=True, sort_keys=True)
+        return str(value)

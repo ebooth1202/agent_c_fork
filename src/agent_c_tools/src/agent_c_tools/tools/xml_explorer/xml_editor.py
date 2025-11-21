@@ -1,4 +1,3 @@
-import yaml
 import shutil
 from lxml import etree
 from pathlib import Path
@@ -44,7 +43,7 @@ class XMLEditor:
             'timestamp': datetime.utcnow().isoformat() + 'Z'
         })
 
-    async def create_backup(self, file_path: str) -> str:
+    async def create_backup(self, file_path: str) -> Dict[str, Any]:
         """
         Create a backup of the XML file before making modifications.
 
@@ -52,23 +51,17 @@ class XMLEditor:
             file_path: Path to the XML file relative to workspace root
 
         Returns:
-            YAML string with backup information
+            Dictionary with backup information
         """
         try:
             full_path = self.workspace.full_path(file_path, mkdirs=False)
             if not full_path:
-                return yaml.dump(
-                    self._create_result(False, 'create_backup', error=f'Invalid file path: {file_path}'),
-                    default_flow_style=False, sort_keys=False
-                )
+                return self._create_result(False, 'create_backup', error=f'Invalid file path: {file_path}')
 
             # Check if file exists
             path_obj = Path(full_path)
             if not path_obj.exists():
-                return yaml.dump(
-                    self._create_result(False, 'create_backup', error=f'File not found: {file_path}'),
-                    default_flow_style=False, sort_keys=False
-                )
+                return self._create_result(False, 'create_backup', error=f'File not found: {file_path}')
 
             # Create backup with timestamp
             timestamp = datetime.utcnow().strftime('%Y%m%d_%H%M%S')
@@ -76,27 +69,21 @@ class XMLEditor:
 
             shutil.copy2(full_path, backup_path)
 
-            return yaml.dump(
-                self._create_result(
-                    True,
-                    'create_backup',
-                    message='Backup created successfully',
-                    original_file=file_path,
-                    backup_file=str(backup_path),
-                    backup_size=backup_path.stat().st_size
-                ),
-                default_flow_style=False, sort_keys=False
+            return self._create_result(
+                True,
+                'create_backup',
+                message='Backup created successfully',
+                original_file=file_path,
+                backup_file=str(backup_path),
+                backup_size=backup_path.stat().st_size
             )
 
         except Exception as e:
             error_msg = f'Error creating backup: {str(e)}'
             self.logger.error(error_msg)
-            return yaml.dump(
-                self._create_result(False, 'create_backup', error=error_msg),
-                default_flow_style=False, sort_keys=False
-            )
+            return self._create_result(False, 'create_backup', error=error_msg)
 
-    async def validate_xml(self, file_path: str) -> str:
+    async def validate_xml(self, file_path: str) -> Dict[str, Any]:
         """
         Validate that an XML file is well-formed.
 
@@ -104,15 +91,12 @@ class XMLEditor:
             file_path: Path to the XML file relative to workspace root
 
         Returns:
-            YAML string with validation results
+            Dictionary with validation results
         """
         try:
             full_path = self.workspace.full_path(file_path, mkdirs=False)
             if not full_path:
-                return yaml.dump(
-                    self._create_result(False, 'validate_xml', error=f'Invalid file path: {file_path}'),
-                    default_flow_style=False, sort_keys=False
-                )
+                return self._create_result(False, 'validate_xml', error=f'Invalid file path: {file_path}')
 
             # Attempt to parse the XML file
             tree = etree.parse(full_path)
@@ -122,39 +106,30 @@ class XMLEditor:
             element_count = len(list(root.iter()))
             attr_count = sum(len(elem.attrib) for elem in root.iter())
 
-            return yaml.dump(
-                self._create_result(
-                    True,
-                    'validate_xml',
-                    message='XML is well-formed and valid',
-                    file_path=file_path,
-                    root_tag=root.tag,
-                    element_count=element_count,
-                    attribute_count=attr_count,
-                    has_namespaces=len(root.nsmap) > 0,
-                    namespaces=dict(root.nsmap) if root.nsmap else None
-                ),
-                default_flow_style=False, sort_keys=False
+            return self._create_result(
+                True,
+                'validate_xml',
+                message='XML is well-formed and valid',
+                file_path=file_path,
+                root_tag=root.tag,
+                element_count=element_count,
+                attribute_count=attr_count,
+                has_namespaces=len(root.nsmap) > 0,
+                namespaces=dict(root.nsmap) if root.nsmap else None
             )
 
         except etree.XMLSyntaxError as e:
-            return yaml.dump(
-                self._create_result(
-                    False,
-                    'validate_xml',
-                    message='XML is not well-formed',
-                    error=str(e),
-                    line=e.lineno if hasattr(e, 'lineno') else None
-                ),
-                default_flow_style=False, sort_keys=False
+            return self._create_result(
+                False,
+                'validate_xml',
+                message='XML is not well-formed',
+                error=str(e),
+                line=e.lineno if hasattr(e, 'lineno') else None
             )
         except Exception as e:
             error_msg = f'Error validating XML: {str(e)}'
             self.logger.error(error_msg)
-            return yaml.dump(
-                self._create_result(False, 'validate_xml', error=error_msg),
-                default_flow_style=False, sort_keys=False
-            )
+            return self._create_result(False, 'validate_xml', error=error_msg)
 
     async def add_element(
             self,
@@ -165,7 +140,7 @@ class XMLEditor:
             text: Optional[str] = None,
             namespace: Optional[str] = None,
             preview: bool = False
-    ) -> str:
+    ) -> Dict[str, Any]:
         """
         Add a new element to the XML file.
 
@@ -179,15 +154,12 @@ class XMLEditor:
             preview: If True, show changes without applying them
 
         Returns:
-            YAML string with operation results
+            Dictionary with operation results
         """
         try:
             full_path = self.workspace.full_path(file_path, mkdirs=False)
             if not full_path:
-                return yaml.dump(
-                    self._create_result(False, 'add_element', error=f'Invalid file path: {file_path}'),
-                    default_flow_style=False, sort_keys=False
-                )
+                return self._create_result(False, 'add_element', error=f'Invalid file path: {file_path}')
 
             # Parse the XML file
             tree = etree.parse(full_path)
@@ -197,13 +169,10 @@ class XMLEditor:
             parents = root.xpath(parent_xpath)
 
             if not parents:
-                return yaml.dump(
-                    self._create_result(
-                        False,
-                        'add_element',
-                        error=f'No parent element found matching XPath: {parent_xpath}'
-                    ),
-                    default_flow_style=False, sort_keys=False
+                return self._create_result(
+                    False,
+                    'add_element',
+                    error=f'No parent element found matching XPath: {parent_xpath}'
                 )
 
             elements_added = 0
@@ -261,17 +230,14 @@ class XMLEditor:
             if namespace:
                 result['namespace'] = namespace
 
-            return yaml.dump(result, default_flow_style=False, sort_keys=False)
+            return result
 
         except Exception as e:
             error_msg = f'Error adding element: {str(e)}'
             self.logger.error(error_msg)
-            return yaml.dump(
-                self._create_result(False, 'add_element', error=error_msg),
-                default_flow_style=False, sort_keys=False
-            )
+            return self._create_result(False, 'add_element', error=error_msg)
 
-    async def remove_element(self, file_path: str, xpath: str, preview: bool = False) -> str:
+    async def remove_element(self, file_path: str, xpath: str, preview: bool = False) -> Dict[str, Any]:
         """
         Remove element(s) from the XML file.
 
@@ -281,15 +247,12 @@ class XMLEditor:
             preview: If True, show what would be removed without actually removing
 
         Returns:
-            YAML string with operation results
+            Dictionary with operation results
         """
         try:
             full_path = self.workspace.full_path(file_path, mkdirs=False)
             if not full_path:
-                return yaml.dump(
-                    self._create_result(False, 'remove_element', error=f'Invalid file path: {file_path}'),
-                    default_flow_style=False, sort_keys=False
-                )
+                return self._create_result(False, 'remove_element', error=f'Invalid file path: {file_path}')
 
             # Parse the XML file
             tree = etree.parse(full_path)
@@ -299,14 +262,11 @@ class XMLEditor:
             elements = root.xpath(xpath)
 
             if not elements:
-                return yaml.dump(
-                    self._create_result(
-                        False,
-                        'remove_element',
-                        message='No elements found matching XPath',
-                        xpath=xpath
-                    ),
-                    default_flow_style=False, sort_keys=False
+                return self._create_result(
+                    False,
+                    'remove_element',
+                    message='No elements found matching XPath',
+                    xpath=xpath
                 )
 
             elements_removed = 0
@@ -334,27 +294,21 @@ class XMLEditor:
             if not preview and elements_removed > 0:
                 tree.write(full_path, encoding='utf-8', xml_declaration=True, pretty_print=True)
 
-            return yaml.dump(
-                self._create_result(
-                    True,
-                    'remove_element',
-                    message=f'{"Would remove" if preview else "Removed"} {elements_removed} element(s)',
-                    file_path=file_path,
-                    xpath=xpath,
-                    elements_removed=elements_removed,
-                    preview_mode=preview,
-                    details=removed_details if elements_removed <= 5 else f'{elements_removed} elements affected'
-                ),
-                default_flow_style=False, sort_keys=False
+            return self._create_result(
+                True,
+                'remove_element',
+                message=f'{"Would remove" if preview else "Removed"} {elements_removed} element(s)',
+                file_path=file_path,
+                xpath=xpath,
+                elements_removed=elements_removed,
+                preview_mode=preview,
+                details=removed_details if elements_removed <= 5 else f'{elements_removed} elements affected'
             )
 
         except Exception as e:
             error_msg = f'Error removing element: {str(e)}'
             self.logger.error(error_msg)
-            return yaml.dump(
-                self._create_result(False, 'remove_element', error=error_msg),
-                default_flow_style=False, sort_keys=False
-            )
+            return self._create_result(False, 'remove_element', error=error_msg)
 
     async def replace_element(
             self,
@@ -366,7 +320,7 @@ class XMLEditor:
             preserve_children: bool = True,
             namespace: Optional[str] = None,
             preview: bool = False
-    ) -> str:
+    ) -> Dict[str, Any]:
         """
         Replace existing element(s) with new element(s).
 
@@ -381,15 +335,12 @@ class XMLEditor:
             preview: If True, show changes without applying them
 
         Returns:
-            YAML string with operation results
+            Dictionary with operation results
         """
         try:
             full_path = self.workspace.full_path(file_path, mkdirs=False)
             if not full_path:
-                return yaml.dump(
-                    self._create_result(False, 'replace_element', error=f'Invalid file path: {file_path}'),
-                    default_flow_style=False, sort_keys=False
-                )
+                return self._create_result(False, 'replace_element', error=f'Invalid file path: {file_path}')
 
             # Parse the XML file
             tree = etree.parse(full_path)
@@ -399,14 +350,11 @@ class XMLEditor:
             elements = root.xpath(xpath)
 
             if not elements:
-                return yaml.dump(
-                    self._create_result(
-                        False,
-                        'replace_element',
-                        message='No elements found matching XPath',
-                        xpath=xpath
-                    ),
-                    default_flow_style=False, sort_keys=False
+                return self._create_result(
+                    False,
+                    'replace_element',
+                    message='No elements found matching XPath',
+                    xpath=xpath
                 )
 
             elements_replaced = 0
@@ -478,15 +426,12 @@ class XMLEditor:
             if namespace:
                 result['namespace'] = namespace
 
-            return yaml.dump(result, default_flow_style=False, sort_keys=False)
+            return result
 
         except Exception as e:
             error_msg = f'Error replacing element: {str(e)}'
             self.logger.error(error_msg)
-            return yaml.dump(
-                self._create_result(False, 'replace_element', error=error_msg),
-                default_flow_style=False, sort_keys=False
-            )
+            return self._create_result(False, 'replace_element', error=error_msg)
 
     async def insert_at_position(
             self,
@@ -498,7 +443,7 @@ class XMLEditor:
             text: Optional[str] = None,
             namespace: Optional[str] = None,
             preview: bool = False
-    ) -> str:
+    ) -> Dict[str, Any]:
         """
         Insert a new element before or after a reference element.
 
@@ -513,24 +458,18 @@ class XMLEditor:
             preview: If True, show changes without applying them
 
         Returns:
-            YAML string with operation results
+            Dictionary with operation results
         """
         try:
             full_path = self.workspace.full_path(file_path, mkdirs=False)
             if not full_path:
-                return yaml.dump(
-                    self._create_result(False, 'insert_at_position', error=f'Invalid file path: {file_path}'),
-                    default_flow_style=False, sort_keys=False
-                )
+                return self._create_result(False, 'insert_at_position', error=f'Invalid file path: {file_path}')
 
             if position not in ['before', 'after']:
-                return yaml.dump(
-                    self._create_result(
-                        False,
-                        'insert_at_position',
-                        error=f'Invalid position: {position}. Must be "before" or "after"'
-                    ),
-                    default_flow_style=False, sort_keys=False
+                return self._create_result(
+                    False,
+                    'insert_at_position',
+                    error=f'Invalid position: {position}. Must be "before" or "after"'
                 )
 
             # Parse the XML file
@@ -541,14 +480,11 @@ class XMLEditor:
             references = root.xpath(reference_xpath)
 
             if not references:
-                return yaml.dump(
-                    self._create_result(
-                        False,
-                        'insert_at_position',
-                        message='No reference element found matching XPath',
-                        xpath=reference_xpath
-                    ),
-                    default_flow_style=False, sort_keys=False
+                return self._create_result(
+                    False,
+                    'insert_at_position',
+                    message='No reference element found matching XPath',
+                    xpath=reference_xpath
                 )
 
             elements_inserted = 0
@@ -619,15 +555,12 @@ class XMLEditor:
             if namespace:
                 result['namespace'] = namespace
 
-            return yaml.dump(result, default_flow_style=False, sort_keys=False)
+            return result
 
         except Exception as e:
             error_msg = f'Error inserting element: {str(e)}'
             self.logger.error(error_msg)
-            return yaml.dump(
-                self._create_result(False, 'insert_at_position', error=error_msg),
-                default_flow_style=False, sort_keys=False
-            )
+            return self._create_result(False, 'insert_at_position', error=error_msg)
 
     async def set_attribute(
             self,
@@ -637,7 +570,7 @@ class XMLEditor:
             attribute_value: str,
             namespace: Optional[str] = None,
             preview: bool = False
-    ) -> str:
+    ) -> Dict[str, Any]:
         """
         Set or update an attribute on element(s).
 
@@ -650,15 +583,12 @@ class XMLEditor:
             preview: If True, show changes without applying them
 
         Returns:
-            YAML string with operation results
+            Dictionary with operation results
         """
         try:
             full_path = self.workspace.full_path(file_path, mkdirs=False)
             if not full_path:
-                return yaml.dump(
-                    self._create_result(False, 'set_attribute', error=f'Invalid file path: {file_path}'),
-                    default_flow_style=False, sort_keys=False
-                )
+                return self._create_result(False, 'set_attribute', error=f'Invalid file path: {file_path}')
 
             # Parse the XML file
             tree = etree.parse(full_path)
@@ -668,14 +598,11 @@ class XMLEditor:
             elements = root.xpath(xpath)
 
             if not elements:
-                return yaml.dump(
-                    self._create_result(
-                        False,
-                        'set_attribute',
-                        message='No elements found matching XPath',
-                        xpath=xpath
-                    ),
-                    default_flow_style=False, sort_keys=False
+                return self._create_result(
+                    False,
+                    'set_attribute',
+                    message='No elements found matching XPath',
+                    xpath=xpath
                 )
 
             attributes_set = 0
@@ -727,15 +654,12 @@ class XMLEditor:
             if namespace:
                 result['namespace'] = namespace
 
-            return yaml.dump(result, default_flow_style=False, sort_keys=False)
+            return result
 
         except Exception as e:
             error_msg = f'Error setting attribute: {str(e)}'
             self.logger.error(error_msg)
-            return yaml.dump(
-                self._create_result(False, 'set_attribute', error=error_msg),
-                default_flow_style=False, sort_keys=False
-            )
+            return self._create_result(False, 'set_attribute', error=error_msg)
 
     async def remove_attribute(
             self,
@@ -744,7 +668,7 @@ class XMLEditor:
             attribute_name: str,
             namespace: Optional[str] = None,
             preview: bool = False
-    ) -> str:
+    ) -> Dict[str, Any]:
         """
         Remove an attribute from element(s).
 
@@ -756,15 +680,12 @@ class XMLEditor:
             preview: If True, show changes without applying them
 
         Returns:
-            YAML string with operation results
+            Dictionary with operation results
         """
         try:
             full_path = self.workspace.full_path(file_path, mkdirs=False)
             if not full_path:
-                return yaml.dump(
-                    self._create_result(False, 'remove_attribute', error=f'Invalid file path: {file_path}'),
-                    default_flow_style=False, sort_keys=False
-                )
+                return self._create_result(False, 'remove_attribute', error=f'Invalid file path: {file_path}')
 
             # Parse the XML file
             tree = etree.parse(full_path)
@@ -774,14 +695,11 @@ class XMLEditor:
             elements = root.xpath(xpath)
 
             if not elements:
-                return yaml.dump(
-                    self._create_result(
-                        False,
-                        'remove_attribute',
-                        message='No elements found matching XPath',
-                        xpath=xpath
-                    ),
-                    default_flow_style=False, sort_keys=False
+                return self._create_result(
+                    False,
+                    'remove_attribute',
+                    message='No elements found matching XPath',
+                    xpath=xpath
                 )
 
             attributes_removed = 0
@@ -817,28 +735,22 @@ class XMLEditor:
             if not preview and attributes_removed > 0:
                 tree.write(full_path, encoding='utf-8', xml_declaration=True, pretty_print=True)
 
-            return yaml.dump(
-                self._create_result(
-                    True,
-                    'remove_attribute',
-                    message=f'{"Would remove" if preview else "Removed"} attribute from {attributes_removed} element(s)',
-                    file_path=file_path,
-                    xpath=xpath,
-                    attribute_name=attribute_name,
-                    attributes_removed=attributes_removed,
-                    preview_mode=preview,
-                    details=removal_details if attributes_removed <= 5 else f'{attributes_removed} elements affected'
-                ),
-                default_flow_style=False, sort_keys=False
+            return self._create_result(
+                True,
+                'remove_attribute',
+                message=f'{"Would remove" if preview else "Removed"} attribute from {attributes_removed} element(s)',
+                file_path=file_path,
+                xpath=xpath,
+                attribute_name=attribute_name,
+                attributes_removed=attributes_removed,
+                preview_mode=preview,
+                details=removal_details if attributes_removed <= 5 else f'{attributes_removed} elements affected'
             )
 
         except Exception as e:
             error_msg = f'Error removing attribute: {str(e)}'
             self.logger.error(error_msg)
-            return yaml.dump(
-                self._create_result(False, 'remove_attribute', error=error_msg),
-                default_flow_style=False, sort_keys=False
-            )
+            return self._create_result(False, 'remove_attribute', error=error_msg)
 
     async def set_text(
             self,
@@ -847,7 +759,7 @@ class XMLEditor:
             text_content: str,
             append: bool = False,
             preview: bool = False
-    ) -> str:
+    ) -> Dict[str, Any]:
         """
         Set or append text content to element(s).
 
@@ -859,15 +771,12 @@ class XMLEditor:
             preview: If True, show changes without applying them
 
         Returns:
-            YAML string with operation results
+            Dictionary with operation results
         """
         try:
             full_path = self.workspace.full_path(file_path, mkdirs=False)
             if not full_path:
-                return yaml.dump(
-                    self._create_result(False, 'set_text', error=f'Invalid file path: {file_path}'),
-                    default_flow_style=False, sort_keys=False
-                )
+                return self._create_result(False, 'set_text', error=f'Invalid file path: {file_path}')
 
             # Parse the XML file
             tree = etree.parse(full_path)
@@ -877,14 +786,11 @@ class XMLEditor:
             elements = root.xpath(xpath)
 
             if not elements:
-                return yaml.dump(
-                    self._create_result(
-                        False,
-                        'set_text',
-                        message='No elements found matching XPath',
-                        xpath=xpath
-                    ),
-                    default_flow_style=False, sort_keys=False
+                return self._create_result(
+                    False,
+                    'set_text',
+                    message='No elements found matching XPath',
+                    xpath=xpath
                 )
 
             text_modified = 0
@@ -918,29 +824,23 @@ class XMLEditor:
             if not preview and text_modified > 0:
                 tree.write(full_path, encoding='utf-8', xml_declaration=True, pretty_print=True)
 
-            return yaml.dump(
-                self._create_result(
-                    True,
-                    'set_text',
-                    message=f'{"Would modify" if preview else "Modified"} text content on {text_modified} element(s)',
-                    file_path=file_path,
-                    xpath=xpath,
-                    text_content=text_content,
-                    text_modified=text_modified,
-                    append_mode=append,
-                    preview_mode=preview,
-                    details=text_details if text_modified <= 5 else f'{text_modified} elements affected'
-                ),
-                default_flow_style=False, sort_keys=False
+            return self._create_result(
+                True,
+                'set_text',
+                message=f'{"Would modify" if preview else "Modified"} text content on {text_modified} element(s)',
+                file_path=file_path,
+                xpath=xpath,
+                text_content=text_content,
+                text_modified=text_modified,
+                append_mode=append,
+                preview_mode=preview,
+                details=text_details if text_modified <= 5 else f'{text_modified} elements affected'
             )
 
         except Exception as e:
             error_msg = f'Error setting text: {str(e)}'
             self.logger.error(error_msg)
-            return yaml.dump(
-                self._create_result(False, 'set_text', error=error_msg),
-                default_flow_style=False, sort_keys=False
-            )
+            return self._create_result(False, 'set_text', error=error_msg)
 
     async def add_namespace(
             self,
@@ -948,7 +848,7 @@ class XMLEditor:
             prefix: str,
             uri: str,
             preview: bool = False
-    ) -> str:
+    ) -> Dict[str, Any]:
         """
         Add a namespace declaration to the root element.
 
@@ -959,15 +859,12 @@ class XMLEditor:
             preview: If True, show changes without applying them
 
         Returns:
-            YAML string with operation results
+            Dictionary with operation results
         """
         try:
             full_path = self.workspace.full_path(file_path, mkdirs=False)
             if not full_path:
-                return yaml.dump(
-                    self._create_result(False, 'add_namespace', error=f'Invalid file path: {file_path}'),
-                    default_flow_style=False, sort_keys=False
-                )
+                return self._create_result(False, 'add_namespace', error=f'Invalid file path: {file_path}')
 
             # Parse the XML file
             tree = etree.parse(full_path)
@@ -998,28 +895,22 @@ class XMLEditor:
                 new_tree = etree.ElementTree(new_root)
                 new_tree.write(full_path, encoding='utf-8', xml_declaration=True, pretty_print=True)
 
-            return yaml.dump(
-                self._create_result(
-                    True,
-                    'add_namespace',
-                    message=f'{"Would add" if preview else "Added"} namespace {"(already existed)" if already_exists else ""}',
-                    file_path=file_path,
-                    prefix=prefix if prefix else '(default)',
-                    uri=uri,
-                    already_existed=already_exists,
-                    preview_mode=preview,
-                    current_namespaces=current_nsmap
-                ),
-                default_flow_style=False, sort_keys=False
+            return self._create_result(
+                True,
+                'add_namespace',
+                message=f'{"Would add" if preview else "Added"} namespace {"(already existed)" if already_exists else ""}',
+                file_path=file_path,
+                prefix=prefix if prefix else '(default)',
+                uri=uri,
+                already_existed=already_exists,
+                preview_mode=preview,
+                current_namespaces=current_nsmap
             )
 
         except Exception as e:
             error_msg = f'Error adding namespace: {str(e)}'
             self.logger.error(error_msg)
-            return yaml.dump(
-                self._create_result(False, 'add_namespace', error=error_msg),
-                default_flow_style=False, sort_keys=False
-            )
+            return self._create_result(False, 'add_namespace', error=error_msg)
 
     async def set_namespace(
             self,
@@ -1027,7 +918,7 @@ class XMLEditor:
             xpath: str,
             namespace_uri: str,
             preview: bool = False
-    ) -> str:
+    ) -> Dict[str, Any]:
         """
         Set the namespace of existing element(s).
 
@@ -1038,15 +929,12 @@ class XMLEditor:
             preview: If True, show changes without applying them
 
         Returns:
-            YAML string with operation results
+            Dictionary with operation results
         """
         try:
             full_path = self.workspace.full_path(file_path, mkdirs=False)
             if not full_path:
-                return yaml.dump(
-                    self._create_result(False, 'set_namespace', error=f'Invalid file path: {file_path}'),
-                    default_flow_style=False, sort_keys=False
-                )
+                return self._create_result(False, 'set_namespace', error=f'Invalid file path: {file_path}')
 
             # Parse the XML file
             tree = etree.parse(full_path)
@@ -1056,14 +944,11 @@ class XMLEditor:
             elements = root.xpath(xpath)
 
             if not elements:
-                return yaml.dump(
-                    self._create_result(
-                        False,
-                        'set_namespace',
-                        message='No elements found matching XPath',
-                        xpath=xpath
-                    ),
-                    default_flow_style=False, sort_keys=False
+                return self._create_result(
+                    False,
+                    'set_namespace',
+                    message='No elements found matching XPath',
+                    xpath=xpath
                 )
 
             namespaces_set = 0
@@ -1108,28 +993,22 @@ class XMLEditor:
             if not preview and namespaces_set > 0:
                 tree.write(full_path, encoding='utf-8', xml_declaration=True, pretty_print=True)
 
-            return yaml.dump(
-                self._create_result(
-                    True,
-                    'set_namespace',
-                    message=f'{"Would set" if preview else "Set"} namespace on {namespaces_set} element(s)',
-                    file_path=file_path,
-                    xpath=xpath,
-                    namespace_uri=namespace_uri,
-                    namespaces_set=namespaces_set,
-                    preview_mode=preview,
-                    details=namespace_details if namespaces_set <= 5 else f'{namespaces_set} elements affected'
-                ),
-                default_flow_style=False, sort_keys=False
+            return self._create_result(
+                True,
+                'set_namespace',
+                message=f'{"Would set" if preview else "Set"} namespace on {namespaces_set} element(s)',
+                file_path=file_path,
+                xpath=xpath,
+                namespace_uri=namespace_uri,
+                namespaces_set=namespaces_set,
+                preview_mode=preview,
+                details=namespace_details if namespaces_set <= 5 else f'{namespaces_set} elements affected'
             )
 
         except Exception as e:
             error_msg = f'Error setting namespace: {str(e)}'
             self.logger.error(error_msg)
-            return yaml.dump(
-                self._create_result(False, 'set_namespace', error=error_msg),
-                default_flow_style=False, sort_keys=False
-            )
+            return self._create_result(False, 'set_namespace', error=error_msg)
 
     async def add_comment(
             self,
@@ -1138,7 +1017,7 @@ class XMLEditor:
             comment_text: str,
             position: str = 'append',
             preview: bool = False
-    ) -> str:
+    ) -> Dict[str, Any]:
         """
         Add a comment to the XML file.
 
@@ -1150,24 +1029,18 @@ class XMLEditor:
             preview: If True, show changes without applying them
 
         Returns:
-            YAML string with operation results
+            Dictionary with operation results
         """
         try:
             full_path = self.workspace.full_path(file_path, mkdirs=False)
             if not full_path:
-                return yaml.dump(
-                    self._create_result(False, 'add_comment', error=f'Invalid file path: {file_path}'),
-                    default_flow_style=False, sort_keys=False
-                )
+                return self._create_result(False, 'add_comment', error=f'Invalid file path: {file_path}')
 
             if position not in ['append', 'prepend', 'before']:
-                return yaml.dump(
-                    self._create_result(
-                        False,
-                        'add_comment',
-                        error=f'Invalid position: {position}. Must be "append", "prepend", or "before"'
-                    ),
-                    default_flow_style=False, sort_keys=False
+                return self._create_result(
+                    False,
+                    'add_comment',
+                    error=f'Invalid position: {position}. Must be "append", "prepend", or "before"'
                 )
 
             # Parse the XML file
@@ -1178,14 +1051,11 @@ class XMLEditor:
             parents = root.xpath(parent_xpath)
 
             if not parents:
-                return yaml.dump(
-                    self._create_result(
-                        False,
-                        'add_comment',
-                        message='No parent element found matching XPath',
-                        xpath=parent_xpath
-                    ),
-                    default_flow_style=False, sort_keys=False
+                return self._create_result(
+                    False,
+                    'add_comment',
+                    message='No parent element found matching XPath',
+                    xpath=parent_xpath
                 )
 
             comments_added = 0
@@ -1239,36 +1109,30 @@ class XMLEditor:
             if not preview and comments_added > 0:
                 tree.write(full_path, encoding='utf-8', xml_declaration=True, pretty_print=True)
 
-            return yaml.dump(
-                self._create_result(
-                    True,
-                    'add_comment',
-                    message=f'{"Would add" if preview else "Added"} {comments_added} comment(s)',
-                    file_path=file_path,
-                    parent_xpath=parent_xpath,
-                    comment_text=comment_text,
-                    position=position,
-                    comments_added=comments_added,
-                    preview_mode=preview,
-                    details=comment_details if comments_added <= 5 else f'{comments_added} comments added'
-                ),
-                default_flow_style=False, sort_keys=False
+            return self._create_result(
+                True,
+                'add_comment',
+                message=f'{"Would add" if preview else "Added"} {comments_added} comment(s)',
+                file_path=file_path,
+                parent_xpath=parent_xpath,
+                comment_text=comment_text,
+                position=position,
+                comments_added=comments_added,
+                preview_mode=preview,
+                details=comment_details if comments_added <= 5 else f'{comments_added} comments added'
             )
 
         except Exception as e:
             error_msg = f'Error adding comment: {str(e)}'
             self.logger.error(error_msg)
-            return yaml.dump(
-                self._create_result(False, 'add_comment', error=error_msg),
-                default_flow_style=False, sort_keys=False
-            )
+            return self._create_result(False, 'add_comment', error=error_msg)
 
     async def remove_comment(
             self,
             file_path: str,
             xpath: str,
             preview: bool = False
-    ) -> str:
+    ) -> Dict[str, Any]:
         """
         Remove comment(s) from the XML file.
         Note: XPath for comments uses the comment() function, e.g., "//comment()[contains(., 'text')]"
@@ -1279,15 +1143,12 @@ class XMLEditor:
             preview: If True, show what would be removed without actually removing
 
         Returns:
-            YAML string with operation results
+            Dictionary with operation results
         """
         try:
             full_path = self.workspace.full_path(file_path, mkdirs=False)
             if not full_path:
-                return yaml.dump(
-                    self._create_result(False, 'remove_comment', error=f'Invalid file path: {file_path}'),
-                    default_flow_style=False, sort_keys=False
-                )
+                return self._create_result(False, 'remove_comment', error=f'Invalid file path: {file_path}')
 
             # Parse the XML file
             tree = etree.parse(full_path)
@@ -1297,14 +1158,11 @@ class XMLEditor:
             comments = root.xpath(xpath)
 
             if not comments:
-                return yaml.dump(
-                    self._create_result(
-                        False,
-                        'remove_comment',
-                        message='No comments found matching XPath',
-                        xpath=xpath
-                    ),
-                    default_flow_style=False, sort_keys=False
+                return self._create_result(
+                    False,
+                    'remove_comment',
+                    message='No comments found matching XPath',
+                    xpath=xpath
                 )
 
             comments_removed = 0
@@ -1331,24 +1189,18 @@ class XMLEditor:
             if not preview and comments_removed > 0:
                 tree.write(full_path, encoding='utf-8', xml_declaration=True, pretty_print=True)
 
-            return yaml.dump(
-                self._create_result(
-                    True,
-                    'remove_comment',
-                    message=f'{"Would remove" if preview else "Removed"} {comments_removed} comment(s)',
-                    file_path=file_path,
-                    xpath=xpath,
-                    comments_removed=comments_removed,
-                    preview_mode=preview,
-                    details=removal_details if comments_removed <= 5 else f'{comments_removed} comments affected'
-                ),
-                default_flow_style=False, sort_keys=False
+            return self._create_result(
+                True,
+                'remove_comment',
+                message=f'{"Would remove" if preview else "Removed"} {comments_removed} comment(s)',
+                file_path=file_path,
+                xpath=xpath,
+                comments_removed=comments_removed,
+                preview_mode=preview,
+                details=removal_details if comments_removed <= 5 else f'{comments_removed} comments affected'
             )
 
         except Exception as e:
             error_msg = f'Error removing comment: {str(e)}'
             self.logger.error(error_msg)
-            return yaml.dump(
-                self._create_result(False, 'remove_comment', error=error_msg),
-                default_flow_style=False, sort_keys=False
-            )
+            return self._create_result(False, 'remove_comment', error=error_msg)
