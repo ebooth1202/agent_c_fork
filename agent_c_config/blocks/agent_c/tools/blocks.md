@@ -36,9 +36,9 @@ Blocks support Jinja-like template syntax:
 ```markdown
 # Weather Tool Instructions
 
-You have access to weather tools for {\\{ context.meta.user_name }\\}.
+You have access to weather tools for {\^{ context.meta.user_name }\^}.
 
-Current agent: {\\{ context.current_agent.name }\\}
+Current agent: {\^{ context.current_agent.name }\^}
 
 ## Usage Guidelines
 
@@ -46,7 +46,7 @@ Current agent: {\\{ context.current_agent.name }\\}
 - Use `get_current` for immediate weather
 - Use `get_forecast` for planning purposes
 
-{\\{ blocks/tools/open/weather/additional_context }\\}
+{\^{ blocks/tools/open/weather/additional_context }\^}
 ```
 
 ### Providing Data to Templates
@@ -64,6 +64,6 @@ class WeatherTools(ToolSource):
 
 These variables become available in your blocks:
 ```markdown
-API Status: {\\{ api_status }\\}
-Supported Regions: {\\{ supported_regions | join(", ") }\\}
+API Status: {\^{ api_status }\^}
+Supported Regions: {\^{ supported_regions | join(", ") }\^}
 ```

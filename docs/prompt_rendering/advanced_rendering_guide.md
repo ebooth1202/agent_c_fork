@@ -2,7 +2,7 @@
 
 ## Introduction
 
-The Agent C framework includes a powerful Jinja-like templating system designed for dynamic, context-aware prompt rendering. This guide covers advanced patterns for managing complex agent prompts, particularly when dealing with limited context windows and competition for agent attention.
+The Agent C framework includes a powerful expression-based templating system designed for dynamic, context-aware prompt rendering. This guide covers advanced patterns for managing complex agent prompts, particularly when dealing with limited context windows and competition for agent attention.
 
 ### When to Use Advanced Rendering
 
@@ -16,23 +16,23 @@ Advanced rendering techniques become essential when:
 
 ## Expression Syntax
 
-The templating system supports three types of expressions:
+The templating system provides powerful expression evaluation and control flow structures within special delimiters.
 
 ### Variable Expressions: `{{ expr }}`
 
-Used for variable substitution and simple expressions:
+Used for variable substitution and expressions that return values:
 
-```jinja
+```
 User: {{ context.chat_user.user_name }}
 Session: {{ context.chat_session.session_id }}
-Timestamp: {{ context.timestamp }}
+Workspace Count: {{ len(context.chat_user.workspace_list) }}
 ```
 
 ### Statement Expressions: `{% expr %}`
 
-Used for evaluating statements, including conditionals and function calls:
+Used for evaluating expressions that typically return block references or perform actions:
 
-```jinja
+```
 {% context.when_block(context.chat_user.groups.contains("admin"), "blocks/admin/instructions") %}
 
 {% context.iff(context.chat_session.is_clone_session, "Clone Session", "Prime Session") %}
@@ -42,11 +42,153 @@ Used for evaluating statements, including conditionals and function calls:
 
 Used for asynchronous operations (rarely needed in prompt rendering):
 
-```jinja
+```
 {~ some_async_function() ~}
 ```
 
 Async expressions are automatically awaited.
+
+## Control Flow
+
+The template engine supports control flow structures for conditional rendering and iteration.
+
+### Conditionals
+
+#### Simple If
+
+```jinja
+{% if workspace_count > 0 %}
+  You have access to workspaces.
+{% endif %}
+```
+
+#### If/Else
+
+```jinja
+{% if context.chat_user.is_admin %}
+  ## Admin Dashboard
+  {{ blocks/admin/features }}
+{% else %}
+  ## User Dashboard
+  {{ blocks/user/features }}
+{% endif %}
+```
+
+#### If/Elif/Else
+
+```jinja
+{% if experience_level == "expert" %}
+  {{ blocks/help/expert_mode }}
+{% elif experience_level == "intermediate" %}
+  {{ blocks/help/intermediate_mode }}
+{% else %}
+  {{ blocks/help/beginner_mode }}
+{% endif %}
+```
+
+### For Loops
+
+#### Basic Loop
+
+```jinja
+{% for workspace in workspaces %}
+  * **{{ workspace.name }}**: {{ workspace.description }}
+{% endfor %}
+```
+
+#### Loop with Index
+
+```jinja
+{% for workspace in workspaces %}
+  {{ loop.index }}. {{ workspace.name }}
+{% endfor %}
+```
+
+#### Loop Variables
+
+Inside `{% for %}` loops, you have access to a `loop` object:
+
+- `{{ loop.index }}` - Current iteration (1-indexed)
+- `{{ loop.index0 }}` - Current iteration (0-indexed)
+- `{{ loop.first }}` - `True` if first iteration
+- `{{ loop.last }}` - `True` if last iteration
+- `{{ loop.length }}` - Total number of items
+
+**Example with loop variables:**
+
+```jinja
+{% for tool in tools %}
+  {% if loop.first %}
+    ## Available Tools
+  {% endif %}
+
+  {{ loop.index }}. **{{ tool.name }}**
+
+  {% if not loop.last %}
+    ---
+  {% endif %}
+{% endfor %}
+```
+
+#### Dictionary Iteration
+
+```jinja
+{% for key, value in config.items() %}
+  {{ key }}: {{ value }}
+{% endfor %}
+```
+
+### Nested Control Flow
+
+Control structures can be nested:
+
+```jinja
+{% if workspaces %}
+  Available workspaces:
+
+  {% for ws in workspaces %}
+    {% if ws.active %}
+      * **{{ ws.name }}** (ACTIVE)
+    {% else %}
+      * {{ ws.name }}
+    {% endif %}
+  {% endfor %}
+{% else %}
+  No workspaces available.
+{% endif %}
+```
+
+### Control Flow Structures
+
+The template engine supports `{% if %}` conditionals and `{% for %}` loops:
+
+```jinja
+{# Conditionals #}
+{% if context.chat_user.groups.contains("admin") %}
+  Administrator features enabled
+{% elif context.chat_user.groups.contains("moderator") %}
+  Moderator features enabled
+{% else %}
+  Standard user features
+{% endif %}
+
+{# Loops #}
+{% for workspace in context.chat_user.workspace_list %}
+  * {{ workspace.name }}: {{ workspace.description }}
+{% endfor %}
+```
+
+### Python Inline Conditionals
+
+For simple cases, you can also use Python's inline conditional operator:
+
+```
+{{ "Administrator" if context.chat_user.groups.contains("admin") else "Standard User" }}
+
+{{ "Production" if context.chat_session.active_workspace.name == "prod" else "Development" }}
+
+{{ context.chat_user.first_name or "User" }}
+```
 
 ## The Block System
 
@@ -58,6 +200,7 @@ Blocks are reusable instruction fragments stored as separate files:
 **Workspace Blocks**: `//[workspace]/.agent_c/blocks/`
 
 Blocks can be:
+
 - Markdown files (`.md`) - For text instructions
 - YAML files (`.yaml`) - For structured data
 
@@ -72,7 +215,7 @@ Blocks are referenced by their path from the `blocks/` directory, minus the exte
 
 Blocks are included using variable expressions:
 
-```jinja
+```
 {{ blocks/core/instructions }}
 {{ blocks/tools/workspace/usage_guidelines }}
 {{ blocks/admin/special_capabilities }}
@@ -80,20 +223,45 @@ Blocks are included using variable expressions:
 
 ### Block Templates
 
-Blocks themselves can contain template expressions, enabling recursive rendering:
+Blocks themselves can contain template expressions and control flow, enabling recursive rendering:
 
 **`blocks/tools/workspace/info.md`:**
+
 ```markdown
 # Workspace Tools
 
 Available workspaces for {{ context.chat_user.user_name }}:
 
 {% for workspace in context.chat_user.workspace_list %}
-- **{{ workspace.name }}**: {{ workspace.description }}
+  * **{{ workspace.name }}**: {{ workspace.description }}
+  {% if loop.last %}({{ loop.length }} total){% endif %}
 {% endfor %}
 
 {{ blocks/tools/workspace/usage_examples }}
 ```
+
+**Alternative approaches:**
+
+1. **Helper functions** (for complex formatting):
+   
+   ```python
+   def extend_context(self, context: InteractionContext) -> None:
+    ns = context.get_or_create_namespace("workspace_tool")
+   
+    def render_workspace_list(ctx) -> str:
+        workspaces = context.chat_user.workspace_list
+        return "\n".join(f"- **{ws.name}**: {ws.description}" for ws in workspaces)
+   
+    ns.render_workspace_list = MethodType(render_workspace_list, context)
+   ```
+
+2. **Pre-format in populate_render_variables()** (for static data):
+   
+   ```python
+   def populate_render_variables(self, context, data):
+    workspaces = context.chat_user.workspace_list
+    data["workspace_list"] = "\n".join(f"- {ws.name}" for ws in workspaces)
+   ```
 
 ## Multi-Pass Rendering
 
@@ -113,16 +281,18 @@ The rendering system processes templates in multiple passes, which is crucial fo
 ### Example Multi-Pass Flow
 
 **Agent Template (`agent_config.yaml`):**
+
 ```yaml
 template: |
   You are a helpful assistant.
-  
+
   {{ blocks/core/base_instructions }}
-  
+
   {% context.when_block(context.chat_user.groups.contains("admin"), "blocks/admin/capabilities") %}
 ```
 
 **`blocks/core/base_instructions.md`:**
+
 ```markdown
 # Core Instructions
 
@@ -134,8 +304,13 @@ Always be helpful and clear.
 **Rendering Flow:**
 
 **Pass 1:**
+
 ```
 You are a helpful assistant.
+
+# Core Instructions
+
+Always be helpful and clear.
 
 {{ blocks/core/formatting_rules }}
 
@@ -143,8 +318,13 @@ You are a helpful assistant.
 ```
 
 **Pass 2:**
+
 ```
 You are a helpful assistant.
+
+# Core Instructions
+
+Always be helpful and clear.
 
 Use proper markdown formatting...
 
@@ -168,7 +348,8 @@ This automatic deduplication prevents the same information from appearing twice 
 ### Example: Tool Instructions That Don't Duplicate
 
 **Agent Template:**
-```jinja
+
+```
 You are a coding assistant.
 
 {{ blocks/coding/general_guidelines }}
@@ -176,12 +357,14 @@ You are a coding assistant.
 ```
 
 **Python Linter Tool (`PythonLinterTools.agent_instructions`):**
+
 ```python
 class PythonLinterTools(Toolset):
     agent_instructions = "blocks/tools/linting/python_instructions"
 ```
 
 **`blocks/tools/linting/python_instructions.md`:**
+
 ```markdown
 # Python Linting Instructions
 
@@ -202,6 +385,7 @@ When using lint tools:
 You can make tool instructions appear only when certain conditions are met:
 
 **Tool Source:**
+
 ```python
 class AdvancedDebugTools(Toolset):
     agent_instructions = "{% context.when_block(context.chat_session.metadata.get('debug_mode'), 'blocks/tools/debug/advanced_instructions') %}"
@@ -215,7 +399,7 @@ Sometimes you want to prevent a block from rendering in tool instructions WITHOU
 
 ### Syntax
 
-```jinja
+```
 {{ skip/blocks/path/to/block }}
 ```
 
@@ -226,7 +410,8 @@ This marks the block as "used" without rendering its content.
 You might want to reserve certain instructions for direct inclusion rather than block reference:
 
 **Agent Template:**
-```jinja
+
+```
 You are a file management assistant.
 
 # Workspace Guidelines
@@ -241,12 +426,14 @@ You are a file management assistant.
 ```
 
 **Workspace Tool:**
+
 ```python
 class WorkspaceTools(Toolset):
     agent_instructions = "blocks/tools/workspace/all_instructions"
 ```
 
 **`blocks/tools/workspace/all_instructions.md`:**
+
 ```markdown
 {{ blocks/tools/workspace/path_guidelines }}
 {{ blocks/tools/workspace/operation_examples }}
@@ -254,6 +441,7 @@ class WorkspaceTools(Toolset):
 ```
 
 **Result**: 
+
 - The agent template includes the path guidelines directly (as written text)
 - The `skip/` reference prevents `path_guidelines` from rendering again in the tool instructions
 - The tool still gets `operation_examples` and `error_handling` blocks
@@ -262,7 +450,7 @@ class WorkspaceTools(Toolset):
 
 You can skip multiple blocks:
 
-```jinja
+```
 {{ skip/blocks/common/intro }}
 {{ skip/blocks/common/warnings }}
 {{ skip/blocks/common/examples }}
@@ -278,28 +466,28 @@ The `InteractionContext` provides methods for conditional logic, accessible via 
 
 Inline if/else for values:
 
-```jinja
-Session Type: {% context.iff(context.chat_session.is_clone_session, "Clone", "Prime") %}
+```
+Session Type: {{ context.iff(context.chat_session.is_clone_session, "Clone", "Prime") }}
 
-User Level: {% context.iff(context.chat_user.groups.contains("admin"), "Administrator", "Standard User") %}
+User Level: {{ context.iff(context.chat_user.groups.contains("admin"), "Administrator", "Standard User") }}
 ```
 
 #### `when(condition, text)`
 
 Returns text if condition is truthy:
 
-```jinja
-{% context.when(context.chat_user.email, "Contact: " + context.chat_user.email) %}
+```
+{{ context.when(context.chat_user.email, "Contact: " + context.chat_user.email) }}
 
-{% context.when(len(context.chat_user.workspaces) > 1, "Multiple workspaces available") %}
+{{ context.when(len(context.chat_user.workspaces) > 1, "Multiple workspaces available") }}
 ```
 
 #### `unless(condition, text)` / `if_not(condition, text)`
 
 Returns text if condition is falsy:
 
-```jinja
-{% context.unless(context.chat_session.session_name, "⚠️ Session has no name! Use bridge_set_session_name.") %}
+```
+{{ context.unless(context.chat_session.session_name, "⚠️ Session has no name! Use bridge_set_session_name.") }}
 ```
 
 ### Conditional Block Inclusion
@@ -308,7 +496,7 @@ Returns text if condition is falsy:
 
 Include a block only if condition is true:
 
-```jinja
+```
 {% context.when_block(context.chat_user.groups.contains("admin"), "blocks/admin/tools") %}
 
 {% context.when_block(context.chat_session.metadata.get("experimental_mode"), "blocks/experimental/features") %}
@@ -320,7 +508,7 @@ Include a block only if condition is true:
 
 Include a block only if condition is false:
 
-```jinja
+```
 {% context.unless_block(context.chat_user.metadata.get("onboarding_complete"), "blocks/onboarding/welcome") %}
 ```
 
@@ -328,7 +516,7 @@ Include a block only if condition is false:
 
 Choose between two blocks:
 
-```jinja
+```
 {% context.if_block_else(
     context.chat_user.groups.contains("developer"),
     "blocks/instructions/developer",
@@ -340,16 +528,13 @@ Choose between two blocks:
 
 You can use full Python expressions in conditions:
 
-```jinja
+```
 {% context.when_block(
     context.chat_user.metadata.get("experience_level", 0) >= 5,
     "blocks/advanced/expert_mode"
 ) %}
 
-{% context.when_block(
-    "github" in [ws.name for ws in context.chat_user.workspace_list],
-    "blocks/tools/github/integration_guide"
-) %}
+{{ "GitHub integration available" if any(ws.name == "github" for ws in context.chat_user.workspace_list) else "" }}
 ```
 
 ## Available Context Objects
@@ -358,66 +543,84 @@ Templates have access to rich runtime information through the `context` object:
 
 ### User Information
 
-```jinja
+```
 {{ context.chat_user.user_name }}
 {{ context.chat_user.email }}
 {{ context.chat_user.first_name }}
 {{ context.chat_user.last_name }}
-{{ context.chat_user.groups }}  # List of group names
-{{ context.chat_user.metadata }}  # Dict of user metadata
+{{ context.chat_user.groups }}
+{{ context.chat_user.metadata }}
 ```
 
 **Example:**
-```jinja
-{% if "premium" in context.chat_user.groups %}
-{{ blocks/premium/features }}
-{% endif %}
 
-Welcome, {{ context.chat_user.first_name }}!
+```
+{{ "Premium features enabled" if "premium" in context.chat_user.groups else "" }}
+
+Welcome, {{ context.chat_user.first_name or "User" }}!
 ```
 
 ### Session Information
 
-```jinja
+```
 {{ context.chat_session.session_id }}
 {{ context.chat_session.session_name }}
 {{ context.chat_session.is_clone_session }}
-{{ context.chat_session.metadata }}  # Dict of session metadata
+{{ context.chat_session.metadata }}
 {{ context.chat_session.agent_config.name }}
 ```
 
 **Example:**
-```jinja
+
+```
 # Session: {{ context.chat_session.session_name or "Unnamed Session" }}
 
-{% context.iff(context.chat_session.is_clone_session, 
+{{ context.iff(context.chat_session.is_clone_session, 
     "This is a cloned conversation for focused work.",
     "This is the main conversation session."
-) %}
+) }}
 ```
 
 ### Workspace Information
 
-```jinja
+```
 {{ context.chat_session.active_workspace.name }}
 {{ context.chat_session.active_workspace.description }}
-{{ context.chat_user.workspace_list }}  # List of all workspaces
-{{ context.chat_user.workspaces }}  # Dict mapping names to workspaces
+{{ context.chat_user.workspace_list }}
+{{ context.chat_user.workspaces }}
 ```
 
 **Example:**
-```jinja
+
+```
 Active Workspace: {{ context.chat_session.active_workspace.name }}
 
-Available Workspaces:
-{% for ws in context.chat_user.workspace_list %}
-- {{ ws.name }}: {{ ws.description }}
-{% endfor %}
+You have {{ len(context.chat_user.workspace_list) }} workspaces available.
+```
+
+To list workspaces, create a helper function in your tool source:
+
+```python
+class WorkspaceTools(Toolset):
+    def extend_context(self, context: InteractionContext) -> None:
+        ns = context.get_or_create_namespace("workspace_tool")
+
+        def render_workspace_list(ctx) -> str:
+            workspaces = context.chat_user.workspace_list
+            return "\n".join(f"- **{ws.name}**: {ws.description}" for ws in workspaces)
+
+        ns.render_workspace_list = MethodType(render_workspace_list, context)
+```
+
+Then use it:
+
+```
+{{ context.workspace_tool.render_workspace_list() }}
 ```
 
 ### Agent Configuration
 
-```jinja
+```
 {{ context.current_agent.name }}
 {{ context.current_agent.model_id }}
 {{ context.current_agent.metadata }}
@@ -425,24 +628,23 @@ Available Workspaces:
 
 ### Tool Collection
 
-```jinja
+```
 {{ context.tool_collection.tool_source_instance_list }}
 {{ context.tool_collection.tool_list }}
 ```
 
 **Example:**
-```jinja
-You have access to {{ len(context.tool_collection.tool_list) }} tools.
 
-{% if "workspace" in [source.name for source in context.tool_collection.tool_source_instance_list] %}
-{{ blocks/tools/workspace/guidelines }}
-{% endif %}
+```
+You have {{ len(context.tool_collection.tool_list) }} tools available.
+
+{{ "Workspace tools are active" if any(s.name == "workspace" for s in context.tool_collection.tool_source_instance_list) else "" }}
 ```
 
 ### Helper Functions
 
-```jinja
-{{ context.timestamp }}  # Current timestamp in ISO format
+```
+{{ context.timestamp }}
 ```
 
 ## State Machine Integration
@@ -464,7 +666,7 @@ state_machines:
     transitions:
       - trigger: increase_detail
         source: [basic, detailed]
-        dest: "{% if source == 'basic' %}detailed{% else %}expert{% endif %}"
+        dest: "{{ 'detailed' if source == 'basic' else 'expert' }}"
     initial: basic
 ```
 
@@ -474,12 +676,13 @@ state_machines:
 
 Render a block based on current machine state:
 
-```jinja
+```
 {% context.machine_state_block('help_level', 'help/', '_instructions') %}
 ```
 
 If `help_level` is in state `detailed`, this renders:
-```jinja
+
+```
 {{ blocks/help/detailed_instructions }}
 ```
 
@@ -487,7 +690,7 @@ If `help_level` is in state `detailed`, this renders:
 
 Conditionally include block when machine is in specific state:
 
-```jinja
+```
 {% context.machine_when_block('onboarding', 'setup_profile', 'blocks/onboarding/profile_form') %}
 
 {% context.machine_when_block('help_level', 'expert', 'blocks/debugging/advanced') %}
@@ -497,7 +700,7 @@ Conditionally include block when machine is in specific state:
 
 Include block when machine is NOT in specific state:
 
-```jinja
+```
 {% context.unless_machine_when_block('onboarding', 'completed', 'blocks/onboarding/progress_bar') %}
 ```
 
@@ -505,7 +708,7 @@ Include block when machine is NOT in specific state:
 
 Choose between two blocks based on machine state:
 
-```jinja
+```
 {% context.machine_if_else_block(
     'user_mode',
     'advanced',
@@ -516,12 +719,10 @@ Choose between two blocks based on machine state:
 
 ### Direct State Access
 
-```jinja
+```
 Current help level: {{ context.machines.help_level.state }}
 
-{% if context.machines.onboarding.state == 'completed' %}
-{{ blocks/welcome/returning_user }}
-{% endif %}
+{{ "Onboarding complete!" if context.machines.onboarding.state == 'completed' else "" }}
 ```
 
 ## Clone vs Prime Sessions
@@ -530,14 +731,8 @@ Clone sessions are focused sub-conversations. The context provides helpers for d
 
 ### Session Type Checks
 
-```jinja
-{% if context.chat_session.is_clone_session %}
-## Focused Task Mode
-This is a dedicated workspace for a specific task.
-{% else %}
-## Main Conversation
-This is the primary conversation session.
-{% endif %}
+```
+{{ "## Focused Task Mode\nThis is a dedicated workspace for a specific task." if context.chat_session.is_clone_session else "## Main Conversation\nThis is the primary conversation session." }}
 ```
 
 ### Conditional Block Helpers
@@ -546,7 +741,7 @@ This is the primary conversation session.
 
 Include block only in clone sessions:
 
-```jinja
+```
 {% context.if_clone_block('blocks/clone/focused_mode_instructions') %}
 ```
 
@@ -554,7 +749,7 @@ Include block only in clone sessions:
 
 Include block only in prime (non-clone) sessions:
 
-```jinja
+```
 {% context.if_prime_block('blocks/prime/full_feature_instructions') %}
 ```
 
@@ -562,11 +757,12 @@ Include block only in prime (non-clone) sessions:
 
 Automatically select block based on session type:
 
-```jinja
+```
 {% context.clone_prime_block('blocks/instructions/mode') %}
 ```
 
 This renders:
+
 - `blocks/instructions/mode_clone` for clone sessions
 - `blocks/instructions/mode_prime` for prime sessions
 
@@ -588,15 +784,47 @@ class MyToolset(Toolset):
 ### Using Custom Variables
 
 **In blocks:**
-```jinja
+
+```
 API Status: {{ my_api_status }}
 
 {% context.when_block(my_feature_enabled, 'blocks/my_tool/advanced_features') %}
 
-{% if my_usage_count > 100 %}
-You're a power user! Here are some advanced tips:
-{{ blocks/my_tool/power_user_tips }}
-{% endif %}
+{{ "You're a power user! Advanced tips available." if my_usage_count > 100 else "" }}
+```
+
+### Creating Helper Functions
+
+For complex formatting (like lists), create helper functions:
+
+```python
+from types import MethodType
+
+class MyToolset(Toolset):
+    def extend_context(self, context: InteractionContext) -> None:
+        """Add helper methods to the rendering context."""
+        ns = context.get_or_create_namespace("my_tool")
+
+        def format_status_list(ctx) -> str:
+            """Format a list of statuses as markdown."""
+            statuses = self._get_statuses(context)
+            return "\n".join(f"- **{s.name}**: {s.status}" for s in statuses)
+
+        def summarize_data(ctx, data_type: str) -> str:
+            """Provide a summary of data."""
+            data = self._fetch_data(context, data_type)
+            return f"Found {len(data)} items, last updated {data.timestamp}"
+
+        ns.format_status_list = MethodType(format_status_list, context)
+        ns.summarize_data = MethodType(summarize_data, context)
+```
+
+**Use in templates:**
+
+```
+{{ context.my_tool.format_status_list() }}
+
+{{ context.my_tool.summarize_data("reports") }}
 ```
 
 ## Best Practices
@@ -605,7 +833,7 @@ You're a power user! Here are some advanced tips:
 
 **Do**: Include common instructions in main prompt, let tools add specific details
 
-```jinja
+```
 # Main Agent Template
 {{ blocks/coding/general_guidelines }}
 {{ blocks/coding/quality_standards }}
@@ -642,7 +870,7 @@ blocks/
 
 When you want to include instruction content directly rather than via block reference:
 
-```jinja
+```
 # Direct content inclusion
 Always use this specific pattern:
 - Step 1: Prepare
@@ -667,13 +895,14 @@ state_machines:
       - name: completed
 ```
 
-```jinja
+```
 {% context.machine_state_block('task_flow', 'workflow/', '_instructions') %}
 ```
 
 ### 5. Test Block References
 
 Always verify that block paths are correct. Typos result in:
+
 ```
 MISSING INSTRUCTION BLOCK `blocks/tools/typo`
 ```
@@ -683,18 +912,20 @@ MISSING INSTRUCTION BLOCK `blocks/tools/typo`
 Each block should have a single purpose:
 
 **Good:**
+
 - `blocks/workspace/unc_paths.md` - Explains UNC path syntax
 - `blocks/workspace/error_handling.md` - Covers error patterns
 - `blocks/workspace/examples.md` - Usage examples
 
 **Bad:**
+
 - `blocks/workspace/everything.md` - 1000 lines covering all aspects
 
 ### 7. Use Conditional Rendering to Reduce Token Usage
 
 Don't include instructions for features the user can't access:
 
-```jinja
+```
 {% context.when_block(context.chat_user.groups.contains("admin"), "blocks/admin/tools") %}
 
 {% context.when_block(
@@ -708,6 +939,7 @@ Don't include instructions for features the user can't access:
 When blocks reference other blocks, document it:
 
 **`blocks/tools/advanced_git/workflow.md`:**
+
 ```markdown
 <!-- Requires: blocks/tools/git/basics -->
 <!-- Provides: Advanced git workflow patterns -->
@@ -732,7 +964,7 @@ def populate_render_variables(self, context, data):
 
 Async expressions `{~ ~}` are rarely needed in prompt rendering. Use them only for operations that genuinely require async:
 
-```jinja
+```
 # Usually not needed
 {{ my_variable }}
 
@@ -740,35 +972,61 @@ Async expressions `{~ ~}` are rarely needed in prompt rendering. Use them only f
 {~ await fetch_dynamic_data() ~}
 ```
 
+### 11. Use Loops for Simple Lists, Helpers for Complex Formatting
+
+For simple list formatting, use `{% for %}` loops directly in templates:
+
+```jinja
+{% for item in items %}
+  * {{ item.name }}: {{ item.value }}
+{% endfor %}
+```
+
+For complex formatting logic, create helper functions:
+
+```python
+def extend_context(self, context: InteractionContext) -> None:
+    ns = context.get_or_create_namespace("my_tool")
+
+    def format_items(ctx) -> str:
+        """Complex formatting with filtering, sorting, custom logic"""
+        items = context.chat_user.metadata.get("items", [])
+        items = sorted(items, key=lambda x: x.priority)
+        return "\n".join(f"{'⚠️' if item.urgent else '✓'} {item.name}" for item in items)
+
+    ns.format_items = MethodType(format_items, context)
+```
+
 ## Complete Example: Adaptive Coding Assistant
 
 This example demonstrates many advanced techniques:
 
 **Agent Configuration (`agent_config.yaml`):**
+
 ```yaml
 agent:
   name: "Adaptive Code Assistant"
   template: |
     You are a coding assistant that adapts to user expertise.
-    
+
     {{ blocks/coding/core_principles }}
-    
+
     {% context.machine_state_block('help_level', 'help/', '_mode') %}
-    
+
     {% context.if_block_else(
         "senior" in context.chat_user.groups,
         "blocks/coding/senior_expectations",
         "blocks/coding/standard_expectations"
     ) %}
-    
+
     {% context.when_block(
         context.chat_session.active_workspace.name == "production",
         "blocks/coding/production_warnings"
     ) %}
-    
+
     {{ skip/blocks/tools/workspace/basic_usage }}
     {{ skip/blocks/tools/git/basic_commands }}
-    
+
     {% context.unless_block(
         context.chat_user.metadata.get("onboarding_complete"),
         "blocks/onboarding/welcome_coder"
@@ -784,14 +1042,15 @@ state_machines:
     transitions:
       - trigger: increase_help
         source: [minimal, standard]
-        dest: "{% if source == 'minimal' %}standard{% else %}detailed{% endif %}"
+        dest: "{{ 'standard' if source == 'minimal' else 'detailed' }}"
       - trigger: decrease_help
         source: [detailed, standard]
-        dest: "{% if source == 'detailed' %}standard{% else %}minimal{% endif %}"
+        dest: "{{ 'standard' if source == 'detailed' else 'minimal' }}"
     initial: standard
 ```
 
 **Tool Source:**
+
 ```python
 class WorkspaceTools(Toolset):
     agent_instructions = """
@@ -802,6 +1061,7 @@ class WorkspaceTools(Toolset):
 ```
 
 **Block Structure:**
+
 ```
 blocks/
 ├── coding/
@@ -839,6 +1099,7 @@ blocks/
 **Problem**: `MISSING INSTRUCTION BLOCK` message appears
 
 **Solutions**:
+
 - Verify the path: `blocks/tools/mytool/instructions` not `blocks/tools/mytool/instructions.md`
 - Check file exists in `//project/agent_c_config/blocks/` or workspace `.agent_c/blocks/`
 - Ensure no typos in block reference
@@ -848,6 +1109,7 @@ blocks/
 **Problem**: Same content appears twice in prompt
 
 **Solutions**:
+
 - Use progressive disclosure - put common content in main prompt
 - Add `{{ skip/blocks/path }}` to main prompt if tool needs to reference it
 - Check that tool instructions don't duplicate main prompt content
@@ -857,28 +1119,63 @@ blocks/
 **Problem**: Conditional block isn't appearing when expected
 
 **Solutions**:
-- Check the condition syntax: `context.chat_user.groups.contains("admin")` (Python list method)
+
+- Check the condition syntax: `context.chat_user.groups.contains("admin")`
 - Verify the data: Add `{{ context.chat_user.groups }}` to see actual values
 - Test truthiness: Empty lists/dicts/strings are falsy
 
 ### Variable Not Found
 
-**Problem**: `ERROR evaluating 'my_var'` appears
+**Problem**: `~@@ ERROR evaluating 'my_var' @@~` appears
 
 **Solutions**:
+
 - Ensure variable is provided via `populate_render_variables()`
 - Check spelling: `context.chat_user.user_name` not `context.user.username`
 - Verify context path: `context.chat_session.metadata.get("key")` for safe access
+
+### Need Complex List Formatting
+
+**Problem**: Need to format a list with complex logic (filtering, sorting, custom formatting)
+
+**Solution 1**: For simple lists, use `{% for %}` loops directly:
+
+```jinja
+{% for item in my_items %}
+  - {{ item }}
+{% endfor %}
+```
+
+**Solution 2**: For complex formatting, create a helper function via `extend_context()`:
+
+```python
+def extend_context(self, context: InteractionContext) -> None:
+    ns = context.get_or_create_namespace("my_tool")
+
+    def format_list(ctx, items: List[str]) -> str:
+        """Custom formatting with filtering and sorting"""
+        filtered = [item for item in items if item.is_active]
+        sorted_items = sorted(filtered, key=lambda x: x.priority)
+        return "\n".join(f"{get_icon(item)} {item.name}" for item in sorted_items)
+
+    ns.format_list = MethodType(format_list, context)
+```
+
+Then use: `{{ context.my_tool.format_list(my_items) }}`
 
 ## Summary
 
 The Agent C prompt rendering system provides powerful tools for creating dynamic, efficient prompts:
 
-- **Multi-pass rendering** enables recursive template expansion
-- **Progressive disclosure** via automatic block deduplication optimizes token usage
-- **Skip blocks** allow explicit control over what renders where
-- **Conditional rendering** adapts prompts to context
-- **State machines** enable complex adaptive behavior
-- **Rich context access** provides runtime information for decisions
+- **Expression-based evaluation**: `{{ }}` evaluates Python expressions
+- **Control flow structures**: `{% if %}` conditionals and `{% for %}` loops for dynamic content
+- **Loop variables**: Access `loop.index`, `loop.first`, `loop.last` within loops
+- **Multi-pass rendering**: Enables recursive template expansion
+- **Progressive disclosure**: Automatic block deduplication optimizes token usage
+- **Skip blocks**: Explicit control over what renders where
+- **Conditional rendering**: Adapts prompts to context via conditionals and helper methods
+- **State machines**: Enable complex adaptive behavior
+- **Rich context access**: Provides runtime information for decisions
+- **Custom helpers**: Extend the context with tool-specific formatting functions
 
 Mastering these techniques allows you to create sophisticated agents that provide the right information at the right time, maximizing the value of every token in your context window.

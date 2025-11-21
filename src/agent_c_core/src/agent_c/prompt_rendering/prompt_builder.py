@@ -2,16 +2,16 @@ import re
 from typing import Dict, Any, Set, TYPE_CHECKING, Tuple, Optional
 
 from agent_c.interfaces import StringOrTemplate
-from agent_c.models.instruction_block import BaseInstructionBlock
+
 from agent_c.prompt_rendering import template_utils
 from agent_c.prompt_rendering.context_proxy import ContextProxy, _wrap
 from agent_c.util.logging_utils import LoggingManager
-from agent_c.util.markdown_utils import as_markdown
 from agent_c.util.string import platform_timestamp
 from agent_c.prompt_rendering.jinjalike_template import JinjaLikeTemplate
 from agent_c.util.registries.block import BlockRegistry
 if TYPE_CHECKING:
     from agent_c.agent_runtimes.models.interaction_context import InteractionContext
+    from agent_c.models.instruction_block import BaseInstructionBlock
 
 
 class PromptBuilder:
@@ -125,10 +125,10 @@ class PromptBuilder:
 
         full_prompt = agent_instruction_prompt + rendered_tools
         re.sub(r'\n{4,}', '\n\n\n', full_prompt)
-        return full_prompt
+        return full_prompt.replace("^{", "{").replace("^}", "}")
 
     @staticmethod
-    def _try_get_block(key: str) -> Optional[BaseInstructionBlock]:
+    def _try_get_block(key: str) -> Optional['BaseInstructionBlock']:
         try:
             block = BlockRegistry.create(key=key)
             return block

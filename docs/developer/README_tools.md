@@ -1,105 +1,238 @@
-# Agent C Tool System
+# Agent C Tool System Developer Guide
 
-The Agent C framework provides a sophisticated tool system designed to make it easy to create professional, production-ready agent tools. At its core, a tool is simply a method that returns a value, but Agent C adds automatic schema generation, dependency management, instruction block integration, and multi-user support.
+The Agent C framework provides a sophisticated tool system that makes it easy to create professional, production-ready agent tools. At its core, a tool is a Python method that agents can call, but Agent C adds automatic schema generation, multi-user support, dependency management, and intelligent instruction block integration.
 
 ## Table of Contents
 
-- [Core Architecture](#core-architecture)
+- [Core Concepts](#core-concepts)
+- [Architecture Overview](#architecture-overview)
 - [Creating Tools](#creating-tools)
 - [Tool Sources](#tool-sources)
-- [Registries](#registries)
-- [Dependencies](#dependencies)
 - [Instruction Blocks](#instruction-blocks)
-- [Progressive Disclosure](#progressive-disclosure)
+- [The InteractionContext](#the-interactioncontext)
+- [Dependencies](#dependencies)
+- [Registries & Lifecycle](#registries--lifecycle)
 - [Advanced Patterns](#advanced-patterns)
 - [Best Practices](#best-practices)
 
-## Core Architecture
+## Core Concepts
 
-The tool system has several key components:
+### What is a Tool?
 
-### ToolDefinition
+A tool is a Python function or method that an agent can call to perform an action or retrieve information. Agent C automatically:
 
-A `ToolDefinition` contains all metadata about a tool:
+- **Generates JSON schemas** from type hints and docstrings
+- **Handles async/sync execution** transparently
+- **Injects context** when tools need session/user information
+- **Manages multi-user instances** with separate configurations per user
+- **Integrates instruction blocks** into prompts
+
+### Tool System Layers
+
+The tool system has three conceptual layers:
+
+1. **Definition Layer**: Metadata about what a tool is (`ToolDefinition`)
+2. **Registration Layer**: Global catalogs of available tools and sources (registries)
+3. **Execution Layer**: User-specific callable instances (`CallableTool`)
+
+## Architecture Overview
+
+### The Three Registries
+
+Agent C uses three registries to manage tools:
+
+#### ToolDefRegistry (Global)
+
+**Location**: `//core/src/agent_c/util/registries/tool_defs.py`
+
+Stores metadata about all tool definitions in the system.
 
 ```python
-class ToolDefinition:
+from agent_c.util.registries.tool_defs import ToolDefRegistry
+
+# Get a tool definition by name
+tool_def = ToolDefRegistry.get("workspace_read")
+
+# Get all tools from a source
+source_tools = ToolDefRegistry.get_for_source("workspace")
+
+# List all registered tool names
+all_names = ToolDefRegistry.tool_names()
+```
+
+#### ToolSourceRegistry (Global)
+
+**Location**: `//core/src/agent_c/util/registries/tool_source.py`
+
+Stores **classes** (not instances) of tool sources.
+
+```python
+from agent_c.util.registries.tool_source import ToolSourceRegistry
+
+# Get a tool source class
+WorkspaceToolsClass = ToolSourceRegistry.get("workspace")
+
+# List all source names
+all_sources = ToolSourceRegistry.list_names()
+```
+
+#### CallableToolRegistry (Per-User)
+
+**Location**: `//core/src/agent_c/util/registries/callable_tool.py`
+
+Stores **executable instances** of tools, organized by user. This is where tools are actually instantiated and called.
+
+```python
+from agent_c.util.registries.callable_tool import CallableToolRegistry
+
+# Get or create a callable tool for a user
+tool = CallableToolRegistry.get_or_instantiate("workspace_read", chat_user)
+
+# Instantiate all tools from a source for a user
+source_tools = CallableToolRegistry.get_or_instantiate_for_source("workspace", chat_user)
+
+# Call the tool
+result = await tool(context=interaction_context, path="//workspace/file.txt")
+```
+
+**Why per-user?** Different users may have:
+
+- Different API keys and credentials
+- Different configurations
+- Different cached data
+- Different workspace access
+
+Tools can set the class property `multi_user` to indicate that they either store no internal state / caching or that they employ the multi-user support in the framework, in that case they are instantiated under the `global` user and shared.
+
+### Key Classes
+
+#### ToolDefinition
+
+**Location**: `//core/src/agent_c/tools/tool_definition.py`
+
+Contains all metadata about a tool:
+
+```python
+class ToolDefinition(AbstractToolDefinition):
     name: str                                  # Tool name (e.g., "workspace_read")
-    func: Callable                             # The actual function to call
-    schemas: Dict[str, Dict[str, Any]]         # JSON schemas for different vendors
-    tool_source: Optional[Any]                 # The source class this tool belongs to
+    func: Callable                             # The actual function
+    schemas: Dict[str, Dict[str, Any]]         # JSON schemas (OpenAI, Claude, etc.)
+    tool_source: Optional[Any]                 # Parent ToolSource class
     block: Optional[str]                       # Instruction block path
     description: Optional[str]                 # Agent-facing description
     user_description: Optional[str]            # User-facing description
-    provider: str                              # Tool provider name (default: "agent_c")
-    requires_context: bool                     # Does func need InteractionContext?
-    is_async: bool                             # Is func async?
-    requires_tool_call_id: bool                # Does func need tool_call_id?
+    provider: str                              # Provider name (default: "agent_c")
+    requires_context: bool                     # Needs InteractionContext parameter?
+    is_async: bool                             # Is the function async?
+    requires_tool_call_id: bool                # Needs tool_call_id parameter?
     dependencies: List[DependencySpec]         # Package dependencies
-    multi_user: bool                           # Supports multi-user contexts
+    multi_user: bool                           # Supports multi-user contexts?
 ```
 
-When you use the `@tool()` or `@agentc_tool()` decorators, they create a `ToolDefinition` automatically and register it in the `ToolDefRegistry`.
+You can create ToolDefinitions directly, but usually you'll use decorators which create `ToolDescriptor` instances.
 
-### CallableTool
+#### ToolDescriptor
 
-A `CallableTool` is an executable instance of a tool:
+**Location**: `//core/src/agent_c/tools/tool_descriptor.py`
+
+A subclass of `ToolDefinition` that **automatically generates schemas** from function signatures and docstrings:
+
+```python
+class ToolDescriptor(ToolDefinition):
+    """
+    Descriptor that automatically generates and prefixes tool schemas.
+
+    This is what @tool() and @agentc_tool() decorators create.
+    """
+```
+
+The descriptor:
+
+- Parses docstrings (Google, Sphinx, NumPy styles)
+- Converts Python type hints to JSON schema types
+- Implements the descriptor protocol for class attributes
+- Handles tool name prefixing automatically
+
+#### CallableTool
+
+**Location**: `//core/src/agent_c/tools/callable_rool.py`
+
+An executable wrapper around a ToolDefinition:
 
 ```python
 class CallableTool:
-    definition: ToolDefinition   # The tool metadata
-    instance: Optional[Any]      # The tool source instance (if any)
-    
-    async def __call__(self, tool_call_id: Optional[str] = None, 
-                      context: Optional[Any] = None, **kwargs) -> ToolCallResult
+    definition: ToolDefinition      # Tool metadata
+    instance: Optional[Any]         # Tool source instance (if from a class)
+
+    async def __call__(self, tool_call_id=None, context=None, **kwargs) -> ToolCallResult
+    def call_sync(self, **kwargs) -> ToolCallResult
+    def call_as_task(self, **kwargs) -> asyncio.Task
 ```
 
-`CallableTool` handles:
-- Calling both async and sync functions
-- Injecting `context` and `tool_call_id` parameters when needed
-- Returning standardized `ToolCallResult` objects
+CallableTool handles:
+
+- Async/sync execution automatically
+- Injecting `context` and `tool_call_id` parameters
 - Exception handling
+- Returning standardized `ToolCallResult` objects
 
-### ToolSource
+#### ToolSource
 
-A `ToolSource` groups related tools together:
+**Location**: `//core/src/agent_c/tools/tool_source.py`
+
+Groups related tools together:
 
 ```python
 class ToolSource(AbstractToolSource):
-    name: str                           # Source name (auto-generated from class name)
-    provider: str = "agent_c"           # Provider identifier
-    agent_instructions: Optional[str]   # Instructions for the agent
-    user_instructions: Optional[str]    # Instructions for the user
-    dependencies: List[DependencySpec]  # Source-level dependencies
-    
+    name: str                                  # Auto-generated from class name
+    provider: str = "agent_c"                  # Provider identifier
+    dependencies: List[DependencySpec] = []    # Source-level dependencies
+    agent_instructions: Optional[str] = None   # Block path for agent
+    user_instructions: Optional[str] = None    # Block path for users
+    prefix_tool_names: bool = True             # Prefix tools with source name?
+    tool_sep: str = "_"                        # Separator for prefixes
+
     @property
     def tool_defs(self) -> List[ToolDefinition]:
-        """Returns all tool definitions from this source"""
+        """Returns all ToolDefinition attributes from this class"""
 ```
 
-### Toolset
+Tool sources automatically:
 
-`Toolset` extends `ToolSource` with helper methods for common patterns:
+- Register themselves when defined (via `__init_subclass__`)
+- Discover tool methods via introspection
+- Provide default instruction block paths
+- Support custom render variables
+
+#### Toolset
+
+**Location**: `//core/src/agent_c/tools/tool_set.py`
+
+Extends `ToolSource` with convenience methods:
 
 ```python
 class Toolset(ToolSource):
+    """Common base class with helper methods for tool development"""
+
     def get_dependency(self, tool_source_name: str, 
                       context: InteractionContext) -> Optional[ToolSource]
-    
+
     def get_dependency_as(self, tool_source_name: str, 
                          expected_type: Type[T], 
                          context: InteractionContext) -> Optional[T]
-    
+
     def _count_tokens(self, text: str, context: InteractionContext) -> int
-    
+
     def _serialize(self, data: Any) -> str
 ```
 
+Tools built for Agent C should extend `Toolset` rather than `ToolSource`.
+
 ## Creating Tools
 
-### Simple Tools with @tool()
+### Using @tool() for Standalone Tools
 
-The `@tool()` decorator creates standalone tools:
+The `@tool()` decorator creates standalone tools not associated with a source:
 
 ```python
 from agent_c.tools import tool
@@ -107,36 +240,36 @@ from agent_c.tools import tool
 @tool()
 def calculate_distance(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     """
-    Calculate the distance between two geographic coordinates.
-    
+    Calculate the distance between two geographic coordinates in kilometers.
+
     Args:
-        lat1: Latitude of first point
-        lon1: Longitude of first point
-        lat2: Latitude of second point
-        lon2: Longitude of second point
+        lat1: Latitude of the first point
+        lon1: Longitude of the first point
+        lat2: Latitude of the second point
+        lon2: Longitude of the second point
     """
     from math import radians, sin, cos, sqrt, atan2
-    
+
     R = 6371  # Earth's radius in kilometers
-    
+
     dlat = radians(lat2 - lat1)
     dlon = radians(lon2 - lon1)
-    
+
     a = sin(dlat/2)**2 + cos(radians(lat1)) * cos(radians(lat2)) * sin(dlon/2)**2
     c = 2 * atan2(sqrt(a), sqrt(1-a))
-    
+
     return R * c
 ```
 
-The decorator:
-- Extracts the description from the docstring
-- Parses parameter descriptions from the `Args:` section
-- Converts Python type hints to JSON schema types
-- Generates schemas for both OpenAI and Claude formats
-- Detects if the method is async
-- Registers the tool automatically
+The decorator automatically:
 
-### Grouped Tools with @agentc_tool()
+- Extracts description from the docstring
+- Parses parameter descriptions from `Args:` section
+- Converts type hints to JSON schema
+- Registers the tool in `ToolDefRegistry`
+- Tool name will be `calculate_distance` (not prefixed)
+
+### Using @agentc_tool() for Tool Sources
 
 The `@agentc_tool()` decorator is for tools within a `ToolSource`:
 
@@ -146,66 +279,88 @@ from agent_c.agent_runtimes.models.interaction_context import InteractionContext
 
 class WeatherTools(Toolset):
     """Tools for retrieving weather information."""
-    
+
     @agentc_tool()
-    async def get_current_weather(self, location: str, context: InteractionContext) -> str:
+    async def get_current(self, location: str, context: InteractionContext) -> str:
         """
-        Get the current weather for a location.
-        
+        Get current weather conditions for a location.
+
         Args:
-            location: City name or coordinates
+            location: City name or GPS coordinates
         """
         # Implementation here
-        return f"Weather data for {location}"
-    
+        api_key = context.chat_user.get_env("WEATHER_API_KEY")
+        data = await self._fetch_weather(location, api_key)
+        return self._serialize(data)
+
     @agentc_tool()
     async def get_forecast(self, location: str, days: int = 3, 
                           context: InteractionContext) -> str:
         """
         Get weather forecast for upcoming days.
-        
+
         Args:
-            location: City name or coordinates
+            location: City name or GPS coordinates
             days: Number of days to forecast (1-10)
         """
-        # Implementation here
-        return f"{days}-day forecast for {location}"
+        api_key = context.chat_user.get_env("WEATHER_API_KEY")
+        data = await self._fetch_forecast(location, days, api_key)
+        return self._serialize(data)
 ```
 
-Key differences:
-- `@agentc_tool()` automatically prefixes tools with the source name: `weather_get_current_weather`
-- The `context` parameter is automatically filtered from the schema (not shown to the agent)
+**Key differences from @tool():**
+
+- Tool names are prefixed: `weather_get_current`, `weather_get_forecast`
 - Tools share the source's configuration and dependencies
+- Registration happens when the class is defined
 
 ### Type Hints and Schema Generation
 
-The decorators convert Python types to JSON schema:
+The decorators support comprehensive type mapping:
 
 ```python
+from typing import Optional, List, Dict, Any
+
 @tool()
-def example_tool(
-    name: str,                      # {"type": "string"}
-    age: int,                       # {"type": "integer"}
-    score: float,                   # {"type": "number"}
-    active: bool,                   # {"type": "boolean"}
-    tags: List[str],                # {"type": "array", "items": {"type": "string"}}
-    metadata: Dict[str, Any],       # {"type": "object"}
-    optional: Optional[str] = None  # {"type": "string"} (not required)
+def example_types(
+    name: str,                      # → {"type": "string"}
+    age: int,                       # → {"type": "integer"}
+    score: float,                   # → {"type": "number"}
+    active: bool,                   # → {"type": "boolean"}
+    tags: List[str],                # → {"type": "array", "items": {"type": "string"}}
+    metadata: Dict[str, Any],       # → {"type": "object"}
+    optional: Optional[str] = None, # → {"type": "string"} (not required)
+    with_default: int = 5           # → {"type": "integer"} (not required)
 ) -> str:
-    """Tool with various parameter types."""
+    """
+    Example showing type conversions.
+
+    Args:
+        name: User's name
+        age: User's age in years
+        score: Performance score (0.0-100.0)
+        active: Whether the user is active
+        tags: List of category tags
+        metadata: Additional metadata dictionary
+        optional: Optional description text
+        with_default: Configuration value
+    """
     pass
 ```
 
+**Parameters without defaults** are marked as `required` in the schema.
+
 ### Docstring Formats
 
-Multiple docstring styles are supported:
+Multiple styles are supported:
 
 **Google Style** (recommended):
+
 ```python
 def my_tool(city: str, days: int) -> str:
     """
     Get weather forecast.
-    
+
     Args:
         city: The city name
         days: Number of days to forecast
@@ -213,22 +368,24 @@ def my_tool(city: str, days: int) -> str:
 ```
 
 **Sphinx Style**:
+
 ```python
 def my_tool(city: str, days: int) -> str:
     """
     Get weather forecast.
-    
+
     :param city: The city name
     :param days: Number of days to forecast
     """
 ```
 
 **NumPy Style**:
+
 ```python
 def my_tool(city: str, days: int) -> str:
     """
     Get weather forecast.
-    
+
     Parameters
     ----------
     city : str
@@ -240,322 +397,333 @@ def my_tool(city: str, days: int) -> str:
 
 ### Special Parameters
 
-Certain parameter names have special meaning:
+#### context: InteractionContext
 
-**`context: InteractionContext`**: Automatically injected, not included in schema
+Automatically injected, never shown in schema:
+
 ```python
 @tool()
-async def my_tool(query: str, context: InteractionContext) -> str:
+async def search_data(query: str, context: InteractionContext) -> str:
     """
-    Tool that needs access to the interaction context.
-    
+    Search the database.
+
     Args:
-        query: The search query
+        query: Search query string
     """
-    # Use context.chat_user, context.chat_session, etc.
-    return f"Results for {query}"
+    # Access user, session, etc.
+    user_id = context.chat_user.user_id
+    session_id = context.chat_session.session_id
+
+    # Use context helpers
+    await context.render_media_markdown("# Results\n...")
+
+    results = await self._search(query, user_id)
+    return self._serialize(results)
 ```
 
-**`tool_call_id: str`**: Automatically injected when the tool is called
+The schema will only show `query` - `context` is hidden from the agent.
+
+#### tool_call_id: str
+
+Automatically injected when present:
+
 ```python
 @tool()
-async def long_running_task(task_id: str, tool_call_id: str) -> str:
+async def long_task(task_name: str, tool_call_id: str, 
+                    context: InteractionContext) -> str:
     """
-    A task that needs to track its call ID.
-    
+    Start a long-running background task.
+
     Args:
-        task_id: The task identifier
+        task_name: Name of the task to run
     """
     # Use tool_call_id for tracking
-    return f"Task {task_id} (call {tool_call_id})"
+    context.chat_user.tool_memcache(self.name)[tool_call_id] = {
+        "started_at": time.time(),
+        "task_name": task_name
+    }
+
+    return f"Task {task_name} started (call ID: {tool_call_id})"
 ```
+
+Like `context`, this parameter is hidden from schemas.
 
 ## Tool Sources
 
-### Naming and Registration
+### Automatic Registration
 
-Tool sources are automatically registered when defined:
+Tool sources register themselves when defined:
 
 ```python
 class MyAwesomeTools(Toolset):
-    """My collection of awesome tools."""
+    """A collection of awesome tools."""
     pass
 
 # Automatically registered as "my_awesome"
-# (removes common suffixes: "tools", "toolset", "source", "tool")
+# Suffixes removed: "tools", "toolset", "source", "tool"
 ```
 
-You can override the name:
+Name normalization:
+
+- `MyAwesomeTools` → `my_awesome`
+- `GitHubToolset` → `git_hub`
+- `HTTPTools` → `http`
+
+### Overriding the Name
 
 ```python
 class MyAwesomeTools(Toolset):
-    tool_class_name = "awesome_utils"  # Will be registered as "awesome_utils"
+    tool_class_name = "awesome_utils"
 ```
+
+Now registered as `awesome_utils`.
 
 ### Provider System
 
 Tools can be organized by provider:
 
 ```python
-class CustomAPITools(Toolset):
-    provider = "custom_api"  # Groups tools by provider
-    
+class OpenWeatherTools(Toolset):
+    provider = "openweather"  # Groups tools by provider
+
     @agentc_tool()
-    def call_api(self, endpoint: str) -> str:
-        """Call the custom API."""
-        pass
+    async def get_weather(self, location: str, context: InteractionContext) -> str:
+        """Get weather from OpenWeather API."""
+        api_key = context.chat_user.get_env("OPENWEATHER_API_KEY")
+        # ...
 ```
 
-### Instruction Blocks
+Default blocks will be at:
 
-Tool sources can specify instruction blocks for the agent:
+```
+blocks/tools/openweather/open_weather/agent_instructions.md
+```
+
+### Custom Instruction Blocks
+
+Override the default paths:
 
 ```python
 class GitTools(Toolset):
-    # Block will be looked up at: blocks/tools/agent_c/git/agent_instructions.md
-    agent_instructions = "blocks/tools/agent_c/git/agent_instructions"
-    
-    # Or provide directly:
+    # Custom paths
+    agent_instructions = "blocks/git/complete_guide"
+    user_instructions = "blocks/git/user_help"
+```
+
+Or provide inline:
+
+```python
+class SimpleTools(Toolset):
     agent_instructions = """
-    # Git Tools Usage
-    
-    When using git tools:
-    - Always check status before committing
-    - Use descriptive commit messages
+    # Simple Tools Usage
+
+    Use these tools for basic operations.
+    Always validate input before processing.
     """
 ```
 
-See the [Advanced Prompt Rendering Guide](../prompt_rendering/advanced_rendering_guide.md) for details on instruction blocks.
-
 ### Custom Render Variables
 
-Tool sources can provide variables for template rendering:
+Provide data for template expressions in instruction blocks:
 
 ```python
 class GitHubTools(Toolset):
     def populate_render_variables(self, context: InteractionContext, 
                                   data: Dict[str, Any]):
-        """Add custom variables for templates."""
-        data["github_api_available"] = self._has_api_token(context)
-        data["github_user"] = self._get_username(context)
-        data["github_rate_limit"] = self._check_rate_limit()
+        """Add custom variables for instruction block templates."""
+        api_key = context.chat_user.get_env("GITHUB_API_KEY")
+
+        data["github_authenticated"] = api_key is not None
+        data["github_user"] = self._get_username(context) if api_key else None
+        data["github_rate_limit"] = self._check_rate_limit(api_key)
 ```
 
-These variables become available in instruction blocks:
+Use in instruction blocks:
 
 ```markdown
 # GitHub Tools
 
-API Status: {{ github_api_available }}
-Authenticated as: {{ github_user }}
+{% context.iff(github_authenticated, "✓ Authenticated", "⚠ Not authenticated") %}
+
+{~ when(github_user, f"Logged in as: **{{{{ github_user }}}}**" %}
+
 Rate limit: {{ github_rate_limit }} requests remaining
 ```
 
 ### Context Helpers
 
-Tool sources can extend the rendering context with helper methods:
+Add helper methods to the rendering context:
 
 ```python
 from types import MethodType
 
 class WorkspaceTools(Toolset):
     def extend_context(self, context: InteractionContext) -> None:
-        """Add helper methods to the rendering context."""
+        """Add helper methods to the prompt rendering context."""
+        # Create a namespace for our helpers
         ns = context.get_or_create_namespace("workspace_tool")
-        
-        def render_workspace_info(self, name: Optional[str]) -> str:
+
+        def render_workspace_info(ctx, name: Optional[str] = None) -> str:
+            """Render information about a workspace."""
+            if name is None:
+                name = context.chat_session.active_workspace.name
+
             workspace = context.chat_user.workspaces.get(name)
             if workspace:
-                return f"**{workspace.name}**: {workspace.description}"
-            return "Workspace not found"
-        
+                return f"**{workspace.name}**: {workspace.description} ({workspace.path})"
+            return f"Workspace '{name}' not found"
+
+        # Bind to context
         ns.render_workspace_info = MethodType(render_workspace_info, context)
 ```
 
 Use in templates:
 
-```jinja
-Current workspace: {% context.workspace_tool.render_workspace_info(context.chat_session.active_workspace.name) %}
 ```
-
-## Registries
-
-The tool system uses several registries:
-
-### ToolDefRegistry
-
-Tracks all tool definitions globally:
-
-```python
-from agent_c.util.registries.tool_defs import ToolDefRegistry
-
-# Get a tool definition
-tool_def = ToolDefRegistry.get("workspace_read")
-
-# Get all tools from a source
-source_tools = ToolDefRegistry.get_for_source("workspace")
-
-# List all tool names
-all_tools = ToolDefRegistry.tool_names()
-```
-
-### ToolSourceRegistry
-
-Tracks all tool source classes:
-
-```python
-from agent_c.util.registries.tool_source import ToolSourceRegistry
-
-# Get a tool source class
-source_class = ToolSourceRegistry.get("workspace")
-
-# List all sources
-all_sources = ToolSourceRegistry.list_names()
-```
-
-### CallableToolRegistry
-
-Tracks instantiated tools per user:
-
-```python
-from agent_c.util.registries.callable_tool import CallableToolRegistry
-
-# Get or instantiate a tool for a user
-callable_tool = CallableToolRegistry.get_or_instantiate("workspace_read", user)
-
-# Get all tools from a source for a user
-source_tools = CallableToolRegistry.get_or_instantiate_for_source("workspace", user)
-
-# Instantiate a tool source
-instance = CallableToolRegistry.instantiate_source("workspace", user)
-```
-
-The registry is user-aware, allowing different users to have separate tool instances with different configurations.
-
-## Dependencies
-
-Tools can declare dependencies using `DependencySpec`:
-
-```python
-from agent_c.agent_runtimes.models.dependency_spec import DependencySpec
-
-class HTTPTools(Toolset):
-    dependencies = [
-        DependencySpec(package="httpx", spec=">=0.27,<1"),
-        DependencySpec(package="selectolax", import_name="selectolax"),
-    ]
-    
-    @agentc_tool()
-    async def fetch_url(self, url: str, context: InteractionContext) -> str:
-        """Fetch content from a URL."""
-        try:
-            import httpx
-        except ImportError:
-            await context.send_tool_error(
-                self.name, 
-                "The httpx package must be installed to use this tool"
-            )
-            return "Error: Missing httpx dependency"
-        
-        async with httpx.AsyncClient() as client:
-            response = await client.get(url)
-            return response.text
-```
-
-### Dependency Best Practices
-
-1. **Use "just in time" imports**: Import only when the tool is called
-2. **Wrap imports in try/except**: Handle missing dependencies gracefully
-3. **Report missing dependencies**: Use `context.send_tool_error()` to inform the user
-4. **Use type hints with quotes**: For external types you're not instantiating
-
-```python
-from typing import TYPE_CHECKING
-
-if TYPE_CHECKING:
-    from external_package import ExternalClass
-
-class MyTools(Toolset):
-    @agentc_tool()
-    def use_external(self, client: 'ExternalClass', context: InteractionContext) -> str:
-        """Tool that accepts an external type."""
-        try:
-            import external_package
-        except ImportError:
-            return "Error: external_package not installed"
-        
-        # Use the client
-        return client.do_something()
+Current: {{ context.workspace_tool.render_workspace_info() }}
+Specific: {{ context.workspace_tool.render_workspace_info("uploads") }}
 ```
 
 ## Instruction Blocks
 
-Tools integrate with the prompt rendering system through instruction blocks. See the [Advanced Prompt Rendering Guide](../prompt_rendering/advanced_rendering_guide.md) for complete details.
+Instruction blocks integrate tools with the prompt rendering system, providing dynamic, context-aware instructions to agents. Blocks support the full template system including `{% if %}` conditionals, `{% for %}` loops, variable expressions, and block references.
+
+See [Advanced Prompt Rendering Guide](../prompt_rendering/advanced_rendering_guide.md) for complete details on template syntax and advanced patterns.
+
+### What Are Blocks?
+
+Blocks are reusable instruction fragments stored as files:
+
+**System Blocks**: `//project/agent_c_config/blocks/`  
+**Workspace Blocks**: `//[workspace]/.agent_c/blocks/`
+
+Blocks can be:
+
+- **Markdown files** (`.md`) - Text instructions
+- **YAML files** (`.yaml`) - Structured data
 
 ### Default Block Paths
 
-If not specified, instruction blocks follow this pattern:
+If not specified, blocks follow this pattern:
 
 **For ToolSources:**
+
 ```
 blocks/tools/{provider}/{tool_source_name}/agent_instructions
 blocks/tools/{provider}/{tool_source_name}/user_instructions
 ```
 
 **For individual tools:**
+
 ```
 blocks/tools/{provider}/{tool_source_name}/{tool_name}_agent_instructions
 ```
 
-Example for `WeatherTools` with provider `"openweather"`:
-- Source instructions: `blocks/tools/openweather/weather/agent_instructions.md`
-- Tool instructions: `blocks/tools/openweather/weather/get_current_agent_instructions.md`
+**Example** for `WeatherTools` with provider `openweather`:
 
-### Custom Block Paths
+- Source: `blocks/tools/openweather/weather/agent_instructions.md`
+- Tool: `blocks/tools/openweather/weather/get_current_agent_instructions.md`
 
-Override the defaults:
+### Referencing Blocks
 
-```python
-class WeatherTools(Toolset):
-    provider = "openweather"
-    agent_instructions = "blocks/weather/detailed_guide"
-    
-    @agentc_tool(block="blocks/weather/current_weather_tips")
-    def get_current_weather(self, location: str) -> str:
-        """Get current weather."""
-        pass
+Blocks are included using template expressions:
+
+```
+{{ blocks/core/base_instructions }}
+{{ blocks/tools/workspace/guidelines }}
 ```
 
 ### Block Templates
 
-Blocks support the full template syntax:
+Blocks support full template expressions including `{% if %}` conditionals and `{% for %}` loops:
 
-**`blocks/tools/workspace/usage.md`:**
+**`blocks/tools/workspace/info.md`:**
+
 ```markdown
 # Workspace Tools
 
-You have access to {{ len(context.chat_user.workspace_list) }} workspaces:
+Available workspaces for {{ context.chat_user.user_name }}:
 
-{% for ws in context.chat_user.workspace_list %}
-- **{{ ws.name }}**: {{ ws.description }}
+{% for workspace in context.chat_user.workspace_list %}
+  * **{{ workspace.name }}**: {{ workspace.description }}
+  {% if loop.last %}({{ loop.length }} total){% endif %}
 {% endfor %}
 
-{{ blocks/tools/workspace/path_syntax }}
-
-{% context.when_block(len(context.chat_user.workspace_list) > 1, "blocks/tools/workspace/multi_workspace_tips") %}
+{{ blocks/tools/workspace/usage_examples }}
 ```
 
-## Progressive Disclosure
+**Conditional blocks:**
 
-Progressive disclosure prevents duplicate instructions in prompts. The `PromptBuilder` tracks which blocks have been used:
+```markdown
+# Git Tools
 
-1. **Main Prompt Renders**: Agent instructions render first, all blocks are marked as "used"
-2. **Tool Instructions Render**: Each tool's instructions render next
-3. **Automatic Deduplication**: Blocks already used in main prompt are skipped
+{% if context.chat_user.has_git_config %}
+  Git is configured for: {{ context.chat_user.git_username }}
+{% else %}
+  ⚠️ Git not configured. Use `git config` to set up.
+{% endif %}
 
-### Example: Avoiding Duplication
+## Available Commands
 
-**Main Agent Template:**
+{% for cmd in git_commands %}
+  {{ loop.index }}. **{{ cmd.name }}** - {{ cmd.description }}
+{% endfor %}
+```
+
+**Loop variables available in `{% for %}` loops:**
+
+- `loop.index` - Current iteration (1-indexed)
+- `loop.index0` - Current iteration (0-indexed)  
+- `loop.first` - `True` if first iteration
+- `loop.last` - `True` if last iteration
+- `loop.length` - Total number of items
+
+**For complex formatting logic**, use helper functions:
+
+**Helper function in WorkspaceTools:**
+
+```python
+def extend_context(self, context: InteractionContext) -> None:
+    ns = context.get_or_create_namespace("workspace_tool")
+
+    def format_workspace_analysis(ctx) -> str:
+        """Complex formatting with filtering, sorting, custom logic"""
+        workspaces = context.chat_user.workspace_list
+        # Complex filtering and sorting
+        active = [ws for ws in workspaces if ws.is_active]
+        sorted_ws = sorted(active, key=lambda x: x.last_accessed, reverse=True)
+
+        # Custom formatting with icons and stats
+        return "\n".join(
+            f"{'🟢' if ws.is_active else '⚪'} **{ws.name}** - {ws.file_count} files"
+            for ws in sorted_ws
+        )
+
+    ns.format_workspace_analysis = MethodType(format_workspace_analysis, context)
+```
+
+Use in templates: `{{ context.workspace_tool.format_workspace_analysis() }}`
+
+**When to use each approach:**
+
+- **`{% for %}` loops**: Simple iteration and formatting
+- **Helper functions**: Complex logic (filtering, sorting, conditional formatting, external API calls)
+
+### Progressive Disclosure
+
+**The key feature**: Instruction blocks are automatically deduplicated to prevent repetition.
+
+#### How It Works
+
+1. **Main Prompt Renders**: Agent instructions render first
+2. **Blocks Are Tracked**: All referenced blocks are marked as "used"
+3. **Tool Instructions Render**: Each active tool source's instructions render
+4. **Automatic Deduplication**: Blocks already used don't render again
+
+#### Example
+
+**Agent Template:**
+
 ```jinja
 You are a coding assistant.
 
@@ -563,15 +731,17 @@ You are a coding assistant.
 {{ blocks/coding/quality_standards }}
 ```
 
-**Python Linter Tool:**
+**Tool Source:**
+
 ```python
 class PythonLinterTools(Toolset):
-    agent_instructions = "blocks/tools/linting/python_instructions"
+    agent_instructions = "blocks/tools/linting/python_guide"
 ```
 
-**`blocks/tools/linting/python_instructions.md`:**
+**`blocks/tools/linting/python_guide.md`:**
+
 ```markdown
-# Python Linting Instructions
+# Linting Tools
 
 {{ blocks/coding/python_style }}
 
@@ -580,100 +750,408 @@ When linting:
 - Run tests after fixes
 ```
 
-**Result**: The `blocks/coding/python_style` block appears only once (in the main prompt), even though the linter tool references it.
+**Result**: The `blocks/coding/python_style` block appears **only once** (in main prompt). The tool instructions show only the linting-specific guidance.
 
 ### Skip Blocks
 
-Use `{{ skip/blocks/path }}` to prevent a block from rendering without including it:
+Mark a block as "used" without rendering it:
 
-**Main Template:**
 ```jinja
-# Workspace Guidelines (written directly)
-- Always use UNC paths: //workspace/path
-- Check if paths exist before operations
+# Custom content here
+Use UNC paths: //workspace/path/to/file
 
-{{ skip/blocks/tools/workspace/path_guidelines }}
+{{ skip/blocks/tools/workspace/unc_paths }}
 ```
 
-**Tool Instructions:**
-```markdown
-{{ blocks/tools/workspace/path_guidelines }}  <!-- Won't render, already "used" -->
-{{ blocks/tools/workspace/examples }}          <!-- Will render -->
-```
+Tool instructions that reference `blocks/tools/workspace/unc_paths` will skip it.
 
-This allows you to include content directly in the main prompt while preventing tools from duplicating it.
+## The InteractionContext
 
-## Advanced Patterns
+**Location**: `//core/src/agent_c/agent_runtimes/models/interaction_context.py`
 
-### Wrapping External Code
+The `InteractionContext` is automatically injected into tools that declare a `context` parameter. It provides access to the entire interaction environment.
 
-Any Python function can become a tool:
+### Key Properties
 
 ```python
-from some_package import WeatherClient
-
-# Wrap an existing function
-weather_client = WeatherClient(api_key="...")
-get_weather = tool()(weather_client.get_current_conditions)
-
-# Agents now have the tool available
+context.interaction_id: str                     # Unique ID for this interaction
+context.chat_session: ChatSession               # The current session
+context.chat_user: ChatUser                     # The current user
+context.client_wants_cancel: threading.Event    # Cancel signal
+context.notifier: UserNotifier                  # Send events to UI
+context.tool_cache: ToolCache                   # Server-wide disk cache
+context.current_agent: CurrentAgentConfiguration # Current agent config
+context.machines: StateMachineOrchestrator      # State machines
+context.prompt_builder: PromptBuilder           # Template rendering
+context.tool_collection: ToolCollection         # Active tools
 ```
 
-### Tool Providers
-
-For tools requiring complex initialization:
+### The ChatUser
 
 ```python
-from agent_c.tools.provider import ToolProvider
+context.chat_user.user_id: str
+context.chat_user.user_name: str
+context.chat_user.email: Optional[str]
+context.chat_user.first_name: Optional[str]
+context.chat_user.last_name: Optional[str]
+context.chat_user.metadata: Dict[str, Any]      # Available in templates
+context.chat_user.workspace_list: List[BaseWorkspace]
+context.chat_user.workspaces: Dict[str, BaseWorkspace]
 
-class CustomToolProvider(ToolProvider):
-    def instantiate_source_for_user(self, user: ChatUser, 
-                                   source_class: Type[ToolSource]) -> ToolSource:
-        """Create a tool source instance with custom initialization."""
-        api_key = user.get_env("CUSTOM_API_KEY")
-        return source_class(api_key=api_key, user_id=user.user_id)
+# Get environment variable (user env or server env)
+context.chat_user.get_env(key_name: str, default: str = None) -> Optional[str]
+
+# In-memory cache (cleared when session ends)
+context.chat_user.tool_memcache(tool_name: str) -> Dict[str, Any]
+
+# Persistent configuration (saved with user record)
+context.chat_user.tool_config(tool_name: str) -> Dict[str, Any]
 ```
 
-Register the provider:
+### The ChatSession
 
 ```python
-user.tool_providers["custom"] = CustomToolProvider()
+context.chat_session.session_id: str
+context.chat_session.session_name: Optional[str]
+context.chat_session.is_clone_session: bool
+context.chat_session.active_workspace: BaseWorkspace
+context.chat_session.metadata: Dict[str, Any]
 ```
 
-Use in tools:
+### Sending Information to the UI
+
+#### Display Markdown
 
 ```python
-class CustomAPITools(Toolset):
-    provider = "custom"  # Will use CustomToolProvider
-    
-    def __init__(self, api_key: str, user_id: str):
-        super().__init__()
-        self.api_key = api_key
-        self.user_id = user_id
+await context.render_media_markdown(
+    """
+    # Analysis Results
+
+    Found 3 issues:
+    - Issue 1: Missing docstring
+    - Issue 2: Unused variable
+    - Issue 3: Line too long
+    """
+)
 ```
 
-### Multi-User Tools
-
-Tools support per-user instances:
+#### Display Media
 
 ```python
-class UserSpecificTools(Toolset):
-    multi_user = True  # Each user gets their own instance
-    
-    def __init__(self, user_id: str):
-        super().__init__()
-        self.cache = {}  # Per-user cache
-    
+await context.render_media(
+    content_type="image/png",
+    name="chart.png",
+    content_bytes=image_data,
+    sent_by_class=self.name,
+    sent_by_function="generate_chart"
+)
+```
+
+#### Send Error Toast
+
+```python
+context.send_tool_error(
+    tool_name=self.name,
+    error="API key is missing or invalid"
+)
+```
+
+#### Send Warning Toast
+
+```python
+await context.send_tool_warning(
+    tool_name=self.name,
+    error="Rate limit approaching (90% used)"
+)
+```
+
+#### Send System Message
+
+```python
+await context.send_system_message(
+    content="File processing complete. 142 files analyzed.",
+    severity="info"  # "info", "warning", or "error"
+)
+```
+
+### Caching Patterns
+
+#### Session Cache (In-Memory)
+
+```python
+@agentc_tool()
+async def expensive_operation(self, query: str, context: InteractionContext) -> str:
+    """Operation with session-level caching."""
+    cache = context.chat_user.tool_memcache(self.name)
+
+    if query in cache:
+        return cache[query]
+
+    result = await self._expensive_computation(query)
+    cache[query] = result
+    return result
+```
+
+#### User Configuration (Persistent)
+
+```python
+@agentc_tool()
+def set_preference(self, key: str, value: str, context: InteractionContext) -> str:
+    """Save a user preference."""
+    config = context.chat_user.tool_config(self.name)
+    config[key] = value
+    context.chat_user.touch()  # Mark for saving
+    return f"Preference saved: {key} = {value}"
+```
+
+#### Server-Wide Cache (Disk)
+
+```python
+@agentc_tool()
+async def fetch_external_data(self, resource_id: str, 
+                              context: InteractionContext) -> str:
+    """Fetch data with server-wide disk caching."""
+    cache_key = f"{context.chat_user.user_id}:resource:{resource_id}"
+
+    cached = context.tool_cache.get(cache_key)
+    if cached:
+        return cached
+
+    data = await self._fetch_from_api(resource_id)
+    context.tool_cache.set(cache_key, data, ttl=3600)  # 1 hour TTL
+    return data
+```
+
+## Dependencies
+
+### Declaring Dependencies
+
+Use `DependencySpec` to declare package requirements:
+
+```python
+from agent_c.agent_runtimes.models.dependency_spec import DependencySpec
+
+class HTTPTools(Toolset):
+    dependencies = [
+        DependencySpec(package="httpx", spec=">=0.27,<1"),
+        DependencySpec(package="selectolax", import_name="selectolax"),
+        DependencySpec(package="beautifulsoup4", import_name="bs4", spec=">=4.12"),
+    ]
+```
+
+**DependencySpec fields:**
+
+- `package`: pip package name
+- `import_name`: module to import (if different from package)
+- `spec`: version specifier (PEP 440)
+- `extras`: list of extras to install (e.g., `['http2']`)
+- `index_url`: custom PyPI index (optional)
+
+### Just-In-Time Imports
+
+Import dependencies only when needed:
+
+```python
+class ImageTools(Toolset):
+    dependencies = [
+        DependencySpec(package="pillow", import_name="PIL", spec=">=10.0")
+    ]
+
     @agentc_tool()
-    def store_data(self, key: str, value: str, context: InteractionContext) -> str:
-        """Store data for this user."""
-        self.cache[key] = value
-        return f"Stored {key}"
+    async def resize_image(self, path: str, width: int, height: int,
+                          context: InteractionContext) -> str:
+        """
+        Resize an image.
+
+        Args:
+            path: Path to the image file
+            width: Target width in pixels
+            height: Target height in pixels
+        """
+        try:
+            from PIL import Image
+        except ImportError:
+            await context.send_tool_error(
+                self.name,
+                "The 'pillow' package must be installed to use image tools"
+            )
+            return "Error: Missing dependency 'pillow'"
+
+        # Now use PIL
+        img = Image.open(path)
+        resized = img.resize((width, height))
+        resized.save(path)
+        return f"Resized {path} to {width}x{height}"
 ```
 
-### Tool Collections
+### Type Hints with External Types
 
-The `ToolCollection` manages active tools for a session:
+Use quotes for external types you're not instantiating:
+
+```python
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from httpx import AsyncClient
+    from anthropic import Anthropic
+
+class APITools(Toolset):
+    dependencies = [
+        DependencySpec(package="httpx", spec=">=0.27")
+    ]
+
+    @agentc_tool()
+    async def call_api(self, client: 'AsyncClient', url: str) -> str:
+        """
+        Make an API call.
+
+        Args:
+            client: HTTP client instance
+            url: URL to call
+        """
+        try:
+            import httpx
+        except ImportError:
+            return "Error: httpx not installed"
+
+        # Use the client
+        response = await client.get(url)
+        return response.text
+```
+
+This keeps your IDE happy while avoiding import errors if the package isn't installed.
+
+## Registries & Lifecycle
+
+### Understanding the Lifecycle
+
+```
+1. Class Definition
+   ↓
+2. __init_subclass__ (ToolSource auto-registers class)
+   ↓
+3. Decorator Creates ToolDescriptor
+   ↓
+4. __set_name__ (ToolDescriptor registers definition)
+   ↓
+5. User Requests Tool
+   ↓
+6. CallableToolRegistry.get_or_instantiate()
+   ↓
+7. Tool Source Instantiated (if needed)
+   ↓
+8. CallableTool Created
+   ↓
+9. Tool Called
+   ↓
+10. ToolCallResult Returned
+```
+
+### ToolDefRegistry Operations
+
+```python
+from agent_c.util.registries.tool_defs import ToolDefRegistry
+
+# Get a single tool definition
+tool_def = ToolDefRegistry.get("workspace_read")
+
+# Get multiple tool definitions
+tool_defs = ToolDefRegistry.get(["workspace_read", "workspace_write"])
+
+# Get all tools from a source
+source_tools = ToolDefRegistry.get_for_source("workspace")
+
+# Get tools from multiple sources
+multi_source_tools = ToolDefRegistry.get_for_source(["workspace", "git"])
+
+# List all tool names
+all_tools = ToolDefRegistry.tool_names()
+
+# List all source names
+all_sources = ToolDefRegistry.source_names()
+
+# Get all tool definitions
+all_defs = ToolDefRegistry.tool_defs()
+```
+
+### ToolSourceRegistry Operations
+
+```python
+from agent_c.util.registries.tool_source import ToolSourceRegistry
+
+# Get a tool source class by name
+WorkspaceToolsClass = ToolSourceRegistry.get("workspace")
+
+# Get multiple source classes
+source_classes = ToolSourceRegistry.get(["workspace", "git"])
+
+# Get by class name or type
+source_class = ToolSourceRegistry.get("WorkspaceTools")
+source_class = ToolSourceRegistry.get(WorkspaceTools)
+
+# List all registered names
+names = ToolSourceRegistry.list_names()
+
+# List all registered classes
+classes = ToolSourceRegistry.list_classes()
+```
+
+### CallableToolRegistry Operations
+
+```python
+from agent_c.util.registries.callable_tool import CallableToolRegistry
+
+# Get or instantiate a tool for a user
+tool = CallableToolRegistry.get_or_instantiate("workspace_read", chat_user)
+
+# Get or instantiate multiple tools
+tools = CallableToolRegistry.get_or_instantiate(
+    ["workspace_read", "workspace_write"],
+    chat_user
+)
+
+# Instantiate all tools from a source
+source_tools = CallableToolRegistry.get_or_instantiate_for_source(
+    "workspace",
+    chat_user,
+    providers=chat_user.tool_providers
+)
+
+# Instantiate multiple sources
+multi_source_tools = CallableToolRegistry.get_or_instantiate_for_source(
+    ["workspace", "git"],
+    chat_user,
+    providers=chat_user.tool_providers
+)
+
+# Directly instantiate a source (returns ToolSource instance)
+workspace_instance = CallableToolRegistry.instantiate_source(
+    "workspace",
+    chat_user,
+    providers=chat_user.tool_providers
+)
+
+# Check if a tool exists for a user
+exists = CallableToolRegistry.exists("workspace_read", chat_user)
+
+# Check if a source exists for a user
+source_exists = CallableToolRegistry.exists_source("workspace", chat_user)
+
+# Get tools from an already-instantiated source
+tools = CallableToolRegistry.get_source_tools("workspace", chat_user)
+
+# Clear a user's tools
+CallableToolRegistry.clear_registry(chat_user)
+
+# Clear a specific source for a user
+CallableToolRegistry.clear_source_registry("workspace", chat_user)
+```
+
+### ToolCollection
+
+**Location**: `//core/src/agent_c/tools/collection.py`
+
+Manages the active set of tools for a session:
 
 ```python
 from agent_c.tools.collection import ToolCollection
@@ -683,63 +1161,74 @@ collection = ToolCollection(
     tool_source_list=["workspace", "git"],
     tool_name_list=["calculate_distance"],
     user=chat_user,
-    tool_filter_fn=lambda name: not name.startswith("admin_")
+    tool_providers=chat_user.tool_providers,
+    tool_filter_fn=lambda name: not name.startswith("internal_")
 )
 
-# Refresh tools (instantiate sources, load tools)
+# Initialize tools
 collection.refresh_tools()
 
 # Access tools
 for tool in collection.tool_list:
-    print(tool.name)
+    print(f"{tool.name}: {tool.definition.description}")
 
 # Get schemas for a vendor
-schemas = collection.tool_schemas("openai")
+openai_schemas = collection.tool_schemas("openai")
+claude_schemas = collection.tool_schemas("claude")
 
-# Dynamically add/remove tools
+# Dynamically add/remove
 collection.equip_tool_source("http_tools")
-collection.remove_tool("dangerous_tool")
+collection.equip_tool("custom_calculator")
+collection.remove_tool("dangerous_operation")
+collection.remove_tool_source("experimental_tools")
+
+# Check what's equipped
+equipped_names = collection.equipped()
+missing_sources = collection.missing()
 ```
 
-### Caching and State
+## Advanced Patterns
 
-Tools should use the context for caching:
+### Tool Providers
+
+For tools requiring complex initialization (e.g., API credentials, user-specific setup):
 
 ```python
-class DataTools(Toolset):
-    @agentc_tool()
-    async def fetch_data(self, query: str, context: InteractionContext) -> str:
-        """Fetch data with caching."""
-        # User-specific in-memory cache (session lifetime)
-        cache = context.chat_user.tool_memcache(self.name)
-        
-        if query in cache:
-            return cache[query]
-        
-        # Fetch data
-        result = await self._fetch_from_api(query)
-        
-        # Cache it
-        cache[query] = result
-        return result
+from agent_c.tools.provider import ToolProvider
+
+class CustomAPIProvider(ToolProvider):
+    def instantiate_source_for_user(self, chat_user: ChatUser, 
+                                   source_class: Type[ToolSource]) -> ToolSource:
+        """Create a tool source with custom initialization."""
+        api_key = chat_user.get_env("CUSTOM_API_KEY")
+        user_id = chat_user.user_id
+
+        return source_class(api_key=api_key, user_id=user_id)
 ```
 
-For persistent configuration:
+Register the provider:
 
 ```python
-@agentc_tool()
-def set_preference(self, key: str, value: str, context: InteractionContext) -> str:
-    """Set a user preference."""
-    # Persistent per-user config (saved with user)
-    config = context.chat_user.tool_config(self.name)
-    config[key] = value
-    context.chat_user.touch()  # Mark for saving
-    return f"Set {key} = {value}"
+chat_user.tool_providers["custom_api"] = CustomAPIProvider()
 ```
+
+Use in tool source:
+
+```python
+class CustomAPITools(Toolset):
+    provider = "custom_api"  # Will use CustomAPIProvider
+
+    def __init__(self, api_key: str, user_id: str):
+        super().__init__()
+        self.api_key = api_key
+        self.user_id = user_id
+```
+
+When `CallableToolRegistry.instantiate_source()` encounters a source with `provider="custom_api"` and an `__init__` with required parameters, it will use the provider.
 
 ### From Swagger/OpenAPI
 
-Generate tools from a Swagger spec:
+Automatically generate tools from a Swagger/OpenAPI specification:
 
 ```python
 from bravado.client import SwaggerClient
@@ -758,6 +1247,8 @@ tools = CallableToolRegistry.from_swagger(
 )
 
 # All API operations are now available as tools
+for tool in tools:
+    print(f"Generated: {tool.name}")
 ```
 
 ### From WSDL (SOAP)
@@ -782,21 +1273,122 @@ tools = CallableToolRegistry.from_wsdl(
 # All SOAP operations are now available as tools
 ```
 
+### Wrapping Existing Functions
+
+Any Python function can become a tool:
+
+```python
+from some_package import existing_function
+from agent_c.tools import tool
+
+# Wrap it
+wrapped_tool = tool()(existing_function)
+
+# Now agents can call it
+```
+
+Or with a bound instance:
+
+```python
+from some_package import SomeClient
+
+client = SomeClient(api_key="...")
+
+# Wrap an instance method
+get_data_tool = tool()(client.get_data)
+```
+
+### Multi-User Tools
+
+Tools are per-user by default. For tools that need per-user state:
+
+```python
+class UserDataTools(Toolset):
+    multi_user = True  # Each user gets their own instance
+
+    def __init__(self):
+        super().__init__()
+        self.user_cache = {}  # Per-user cache
+
+    @agentc_tool()
+    def store_value(self, key: str, value: str, context: InteractionContext) -> str:
+        """Store a value for this user."""
+        user_id = context.chat_user.user_id
+        if user_id not in self.user_cache:
+            self.user_cache[user_id] = {}
+
+        self.user_cache[user_id][key] = value
+        return f"Stored {key} = {value}"
+
+    @agentc_tool()
+    def get_value(self, key: str, context: InteractionContext) -> str:
+        """Retrieve a stored value."""
+        user_id = context.chat_user.user_id
+        value = self.user_cache.get(user_id, {}).get(key)
+
+        if value is None:
+            return f"No value stored for key: {key}"
+        return f"{key} = {value}"
+```
+
+### Tool Dependencies Between Sources
+
+Tools can depend on other tool sources:
+
+```python
+class AdvancedGitTools(Toolset):
+    @agentc_tool()
+    async def analyze_repo(self, repo_path: str, context: InteractionContext) -> str:
+        """Analyze a git repository."""
+        # Get the basic git tools
+        git_tools = self.get_dependency("git", context)
+
+        # Use them
+        status = await git_tools.status(repo_path, context)
+        log = await git_tools.log(repo_path, context, limit=10)
+
+        # Analyze
+        analysis = self._perform_analysis(status, log)
+        return self._serialize(analysis)
+```
+
+With type safety:
+
+```python
+git_tools = self.get_dependency_as("git", GitTools, context)
+```
+
+### MCP (Model Context Protocol) Integration
+
+Tools can be registered with FastMCP:
+
+```python
+from agent_c.util.registries.callable_tool import CallableToolRegistry
+
+# Get a callable tool
+tool = CallableToolRegistry.get_or_instantiate("workspace_read", chat_user)
+
+# Register with MCP
+tool.register_with_fast_mcp(mcp_server, context=interaction_context)
+```
+
+The tool will be available to MCP clients with the same schema.
+
 ## Best Practices
 
 ### 1. Use Type Hints
 
-Type hints are essential for schema generation:
+Type hints are essential for automatic schema generation:
 
 ```python
-# Good
+# ✅ Good - Clear types
 @tool()
-def my_tool(city: str, days: int = 3) -> str:
+def search(query: str, limit: int = 10) -> str:
     pass
 
-# Bad - loses type information
+# ❌ Bad - No types
 @tool()
-def my_tool(city, days=3):
+def search(query, limit=10):
     pass
 ```
 
@@ -806,13 +1398,14 @@ The docstring becomes the agent's guide:
 
 ```python
 @tool()
-def search(self, query: str, limit: int = 10) -> str:
+def search(query: str, limit: int = 10) -> str:
     """
     Search for items matching the query.
-    
+
     Use this when the user asks to find or search for something.
-    Results are ranked by relevance.
-    
+    Results are ranked by relevance. Use a limit to control
+    the number of results returned.
+
     Args:
         query: The search term or phrase to look for
         limit: Maximum number of results to return (1-100)
@@ -821,33 +1414,39 @@ def search(self, query: str, limit: int = 10) -> str:
 
 ### 3. Handle Errors Gracefully
 
-Return error messages as strings:
+Return error messages as strings rather than raising exceptions:
 
 ```python
 @agentc_tool()
 async def get_data(self, id: str, context: InteractionContext) -> str:
+    """Get data by ID."""
     try:
         data = await self._fetch_data(id)
         return self._serialize(data)
     except NotFoundError:
         return f"No data found for ID: {id}"
     except APIError as e:
-        await context.send_tool_error(self.name, str(e))
-        return f"API error: {str(e)}"
+        await context.send_tool_error(self.name, f"API error: {str(e)}")
+        return f"API error occurred. Please try again later."
+    except Exception as e:
+        self.logger.exception(f"Unexpected error in get_data: {e}")
+        return "An unexpected error occurred"
 ```
 
-### 4. Use Appropriate Caching
+### 4. Use Caching Wisely
+
+Choose the right cache for your use case:
 
 - **User memcache**: Session-specific data (cleared when session ends)
-- **User tool_config**: Persistent user configuration
-- **Tool cache**: Server-wide disk cache (use with user_id prefix)
+- **User tool_config**: Persistent user settings
+- **Tool cache**: Server-wide disk cache (prefix keys with user_id)
 
 ### 5. Make Tools Atomic
 
 Each tool should do one thing well:
 
 ```python
-# Good - atomic operations
+# ✅ Good - Atomic operations
 @agentc_tool()
 def search_repos(self, query: str) -> str:
     """Search GitHub repositories."""
@@ -858,32 +1457,40 @@ def get_repo_details(self, owner: str, repo: str) -> str:
     """Get detailed information about a repository."""
     pass
 
-# Bad - too much in one tool
+# ❌ Bad - Too much in one tool
 @agentc_tool()
-def handle_github(self, action: str, **kwargs) -> str:
-    """Do various GitHub things."""
-    pass
+def github_operation(self, action: str, **kwargs) -> str:
+    """Do various GitHub things based on action."""
+    if action == "search":
+        # search logic
+    elif action == "get_repo":
+        # get repo logic
+    # ...
 ```
 
 ### 6. Don't Serialize Responses
 
-The tool system automatically converts responses to strings:
+The tool system automatically converts responses:
 
 ```python
-# Good - return structured data
+# ✅ Good - Return structured data
 @tool()
-def get_user_info(self, user_id: str) -> dict:
-    return {"id": user_id, "name": "Alice", "email": "alice@example.com"}
+def get_user_info(user_id: str) -> dict:
+    return {
+        "id": user_id,
+        "name": "Alice",
+        "email": "alice@example.com"
+    }
 
-# Bad - manual serialization
+# ❌ Bad - Manual serialization
 @tool()
-def get_user_info(self, user_id: str) -> str:
+def get_user_info(user_id: str) -> str:
     import json
     data = {"id": user_id, "name": "Alice"}
     return json.dumps(data)  # Unnecessary!
 ```
 
-The tool call system uses this logic:
+The system uses this logic:
 
 ```python
 def as_tool_result(v: Any) -> str:
@@ -897,37 +1504,77 @@ def as_tool_result(v: Any) -> str:
         return str(v)
 ```
 
+If you need custom serialization, use:
+
+```python
+from agent_c.serializers import get_default_serializer
+
+return get_default_serializer().serialize(data)
+```
+
 ### 7. Leverage Progressive Disclosure
 
 Put common instructions in the main prompt, let tools add specifics:
 
 ```python
-class CodeAnalysisTools(Toolset):
-    # References blocks already in main prompt
+# Main agent template includes common guidelines
+# blocks/coding/general_standards
+# blocks/coding/python_style
+
+class PythonLinterTools(Toolset):
+    # Tool-specific guidance only
     agent_instructions = """
-    {{ blocks/tools/analysis/specific_tips }}
-    
-    # Common guidelines already covered in main prompt:
-    {{ skip/blocks/coding/general_guidelines }}
-    {{ skip/blocks/coding/quality_standards }}
+    {{ blocks/tools/linting/specific_tips }}
+
+    # Common guidelines already in main prompt
+    {{ skip/blocks/coding/general_standards }}
+    {{ skip/blocks/coding/python_style }}
     """
 ```
 
-### 8. Document Dependencies
-
-Be explicit about what packages are needed:
+### 8. Document Dependencies Explicitly
 
 ```python
 class ImageTools(Toolset):
     dependencies = [
-        DependencySpec(package="pillow", import_name="PIL", spec=">=10.0"),
-        DependencySpec(package="numpy", spec=">=1.20,<2"),
+        DependencySpec(
+            package="pillow",
+            import_name="PIL",
+            spec=">=10.0",
+            extras=[]
+        ),
+        DependencySpec(
+            package="numpy",
+            spec=">=1.20,<2.0"
+        )
     ]
 ```
 
-### 9. Test Tool Schemas
+### 9. Use Just-In-Time Imports
 
-Verify your tools generate correct schemas:
+```python
+@agentc_tool()
+async def process_image(self, path: str, context: InteractionContext) -> str:
+    """Process an image file."""
+    try:
+        from PIL import Image
+        import numpy as np
+    except ImportError as e:
+        await context.send_tool_error(
+            self.name,
+            f"Missing dependency: {e.name}"
+        )
+        return f"Error: {e.name} not installed"
+
+    # Now use the imports
+    img = Image.open(path)
+    arr = np.array(img)
+    # ...
+```
+
+### 10. Test Your Schemas
+
+Verify schemas are generated correctly:
 
 ```python
 from agent_c.util.registries.tool_defs import ToolDefRegistry
@@ -935,33 +1582,99 @@ from agent_c.util.registries.tool_defs import ToolDefRegistry
 # Get the tool definition
 tool_def = ToolDefRegistry.get("my_tool")
 
-# Check the schema
+# Check schemas
+print("OpenAI Schema:")
 print(tool_def.schemas["openai"])
+
+print("\nClaude Schema:")
 print(tool_def.schemas["claude"])
 
-# Test as markdown
-print(f"{tool_def:md}")
+# View as markdown
+print(f"\n{tool_def:md}")
 ```
 
-### 10. Use Instruction Blocks Wisely
+### 11. Keep Methods Small
 
-Separate concerns:
-
-- **Agent instructions**: How/when to use the tool
-- **User instructions**: What the tool does for them
-- **Tool-specific blocks**: Detailed guidance per tool
+Break complex tools into smaller methods:
 
 ```python
-class DatabaseTools(Toolset):
-    # General source instructions
-    agent_instructions = "blocks/tools/database/agent_instructions"
-    user_instructions = "blocks/tools/database/user_instructions"
-    
-    # Specific tool instructions
-    @agentc_tool(block="blocks/tools/database/query_tips")
-    def query(self, sql: str) -> str:
-        """Execute a SQL query."""
-        pass
+class DataAnalysisTools(Toolset):
+    @agentc_tool()
+    async def analyze_dataset(self, path: str, context: InteractionContext) -> str:
+        """Analyze a dataset and provide insights."""
+        data = await self._load_data(path, context)
+        stats = self._calculate_statistics(data)
+        insights = self._generate_insights(stats)
+        visualization = await self._create_visualization(data, context)
+
+        return self._serialize({
+            "statistics": stats,
+            "insights": insights,
+            "visualization_path": visualization
+        })
+
+    async def _load_data(self, path: str, context: InteractionContext):
+        """Helper: Load data from path."""
+        # Implementation
+
+    def _calculate_statistics(self, data):
+        """Helper: Calculate descriptive statistics."""
+        # Implementation
+
+    def _generate_insights(self, stats):
+        """Helper: Generate insights from statistics."""
+        # Implementation
+
+    async def _create_visualization(self, data, context):
+        """Helper: Create and save visualization."""
+        # Implementation
+```
+
+### 12. Use Meaningful Names
+
+```python
+# ✅ Good names
+@agentc_tool()
+async def search_user_by_email(self, email: str) -> str:
+    """Search for a user by their email address."""
+    pass
+
+# ❌ Vague names
+@agentc_tool()
+async def do_thing(self, input: str) -> str:
+    """Do a thing."""
+    pass
+```
+
+### 13. Provide Rich Context in Blocks
+
+Guide the agent on when and how to use your tools:
+
+```markdown
+# GitHub Tools Usage
+
+## When to Use
+
+Use GitHub tools when:
+- User asks about repositories, issues, or pull requests
+- User mentions GitHub URLs
+- User asks to search code or repositories
+
+## Do NOT Use When
+
+- User is asking general programming questions (no GitHub needed)
+- Information is already in the conversation history
+- User hasn't provided authentication
+
+## Authentication
+
+{{ context.iff(github_authenticated, "✓ API access enabled", "⚠ No API key configured") }}
+
+## Best Practices
+
+- Always search before requesting specific repository details
+- Use pagination for large result sets
+- Respect rate limits - check before making many calls
 ```
 
 ## Summary
@@ -969,16 +1682,19 @@ class DatabaseTools(Toolset):
 The Agent C tool system provides:
 
 - **Automatic schema generation** from type hints and docstrings
-- **Multi-user support** with per-user instances and caching
+- **Three-tier registry system** for global definitions and per-user instances
+- **Multi-user support** with isolated configurations and caching
 - **Dependency management** with graceful degradation
 - **Instruction block integration** with progressive disclosure
-- **Registry system** for organized tool management
-- **Advanced patterns** for wrapping external code
+- **Rich context access** for user, session, and workspace information
+- **Flexible execution** supporting async, sync, and task-based patterns
+- **External API integration** via Swagger/OpenAPI and WSDL
+- **Provider pattern** for complex initialization scenarios
 
-By following these patterns and best practices, you can create professional, maintainable tools that integrate seamlessly with the Agent C framework.
+By following the patterns and best practices in this guide, you can create professional, maintainable tools that integrate seamlessly with the Agent C framework.
 
 ## See Also
 
 - [Advanced Prompt Rendering Guide](../prompt_rendering/advanced_rendering_guide.md) - Template system and instruction blocks
 - [State Machines Documentation](../prompt_rendering/state_machines.md) - Dynamic behavior control
-- [Workspace Tools](../../tools/src/agent_c_tools/tools/workspace/README.md) - Reference implementation example
+- [Workspace Tools README](../../tools/src/agent_c_tools/tools/workspace/README.md) - Reference implementation
