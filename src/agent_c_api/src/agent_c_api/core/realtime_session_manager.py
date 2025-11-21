@@ -85,14 +85,11 @@ class RealtimeSessionManager:
         """
         # Adapt the runtime factory for the user if not already set
         # this will create a per-user runtime cache, if not already present
-        self.runtime_factory.adapt_for_user(user)
-        if not user.runtime_factory:
-            user.runtime_factory = RuntimeFactoryUserAdapter(user=user, runtime_factory=self.runtime_factory, agent_config_loader= self.agent_config_loader)
+        adapter = RuntimeFactoryUserAdapter(user=user, runtime_factory=self.runtime_factory, agent_config_loader= self.agent_config_loader)
+        user.runtime_factory = adapter
 
         if not user.workspace_list:
             user.workspace_list = self.workspace_loader.load_user_workspaces(user.user_id)
-
-
 
 
     async def create_realtime_session(self, user: 'ChatUser', session_id: Optional[str] = None,
