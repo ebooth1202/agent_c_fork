@@ -65,7 +65,7 @@ class BaseAgentRuntime(AbstractAgentRuntime, AsyncObservableMixin):
 
     @staticmethod
     async def _raise_event( context: AbstractInteractionContext, event):
-        await context.runtime_callback(event)
+        await context.send_event(event)
 
     async def _log_internal_error(self, context: AbstractInteractionContext, error_type, error_message, _=None):
         """
@@ -84,7 +84,7 @@ class BaseAgentRuntime(AbstractAgentRuntime, AsyncObservableMixin):
             self.logger.exception(f"Failed to log internal error as event: {e}")
             self.logger.error(f"Original error - {error_type}: {error_message}")
 
-    async def _raise_system_event(context: AbstractInteractionContext, content: str, severity: str = "error"):
+    async def _raise_system_event(self, context: AbstractInteractionContext, content: str, severity: str = "error"):
         """
         Raise a system event to the event stream.
         """
