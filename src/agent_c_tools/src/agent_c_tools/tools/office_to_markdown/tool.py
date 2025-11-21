@@ -1,18 +1,18 @@
 """Office to Markdown conversion tool for Agent C."""
 
-import json
 import logging
-import threading
+from typing import Optional, TYPE_CHECKING
 
-import yaml
-from typing import Optional
-
+from agent_c.agent_runtimes.models.dependency_spec import DependencySpec
+from agent_c.agent_runtimes.models.interaction_context import InteractionContext
+from agent_c.tools.base_workspace import WorkspacePath
 from agent_c.tools.tool_set import Toolset
-from agent_c.tools.json_schema import json_schema
+from agent_c.tools.tool_decorator import agentc_tool
+
+if TYPE_CHECKING:
+    from .business_logic.office_converter import OfficeToMarkdownConverter
+
 from ..workspace.tool import WorkspaceTools
-from ...helpers.path_helper import create_unc_path, ensure_file_extension, os_file_system_path
-from ...helpers.validate_kwargs import validate_required_fields
-from .business_logic.office_converter import OfficeToMarkdownConverter
 
 logger = logging.getLogger(__name__)
 
@@ -24,185 +24,197 @@ class OfficeToMarkdownTools(Toolset):
     version control, and integration with other text-based workflows.
     """
     
+    dependencies = [
+        DependencySpec(package="markitdown", spec=">=0.0.1"),
+    ]
+    
     def __init__(self, **kwargs):
         super().__init__(**kwargs, name="office_to_markdown")
-        self.workspace_tool: Optional[WorkspaceTools] = None
-        self.converter: Optional[OfficeToMarkdownConverter] = None
-        
-    async def post_init(self):
-        """Initialize dependencies after tool chest is available."""
-        self.workspace_tool = self.tool_chest.available_tools.get("WorkspaceTools")
-        self.converter = OfficeToMarkdownConverter()
     
-    def _format_response(self, success: bool, message: str = None, **additional_data) -> str:
-        """Return consistent YAML response format."""
-        response = {"success": success}
-        if message:
-            response["message"] = message
-        response.update(additional_data)
-        return yaml.dump(response, default_flow_style=False, sort_keys=False, allow_unicode=True)
+    def _get_converter(self, context: InteractionContext) -> 'OfficeToMarkdownConverter':
+        """Get or create converter instance (cached per user)."""
+        cache = context.chat_user.tool_memcache(self.name)
+        if 'converter' not in cache:
+            try:
+                from .business_logic.office_converter import OfficeToMarkdownConverter
+                cache['converter'] = OfficeToMarkdownConverter()
+            except ImportError as e:
+                raise ImportError(
+                    f"Failed to import OfficeToMarkdownConverter. "
+                    f"The 'markitdown' package may not be installed: {e}"
+                )
+        return cache['converter']
     
-    @json_schema(
-        description="Convert office files (docx, pptx, xlsx, pdf, html) to markdown format using MarkItDown library",
-        params={
-            "input_workspace": {
-                "type": "string",
-                "description": "Source workspace name containing the office file",
-                "required": True
-            },
-            "input_path": {
-                "type": "string",
-                "description": "Source file path within workspace (e.g., 'documents/report.docx')",
-                "required": True
-            },
-            "output_workspace": {
-                "type": "string",
-                "description": "Output workspace name (defaults to input_workspace if not specified)",
-                "required": False
-            },
-            "output_path": {
-                "type": "string",
-                "description": "Output markdown file path within workspace (e.g., 'converted/report.md')",
-                "required": True
-            }
-        }
-    )
-    async def convert_office_to_markdown(self, **kwargs) -> str:
+    @agentc_tool()
+    async def convert_office_to_markdown(
+        self,
+        context: InteractionContext,
+        input_workspace: str,
+        input_path: str,
+        output_path: str,
+        output_workspace: Optional[str] = None
+    ) -> dict:
         """
         Convert an office file to markdown format.
         
-        This method provides a clean interface for office document conversion,
-        handling file I/O through workspace tools and delegating the actual
-        conversion logic to the business logic layer.
+        Supports Word documents (.docx, .doc), PowerPoint presentations (.pptx, .ppt),
+        Excel spreadsheets (.xlsx, .xls), PDF files, and HTML files. The converted
+        markdown is written to the specified output location.
         
         Args:
-            **kwargs: Keyword arguments containing:
-                - input_workspace: Source workspace name
-                - input_path: Source file path within workspace
-                - output_workspace: Output workspace (optional, defaults to input_workspace)
-                - output_path: Output markdown file path
-                
-        Returns:
-            YAML-formatted response with success status and operation details
+            input_workspace: Source workspace name containing the office file
+            input_path: Source file path within workspace (e.g., 'documents/report.docx')
+            output_path: Output markdown file path within workspace (e.g., 'converted/report.md')
+            output_workspace: Output workspace name (defaults to input_workspace if not specified)
         """
         try:
-            # Validate required fields
-            success, message = validate_required_fields(
-                kwargs=kwargs, 
-                required_fields=['input_workspace', 'input_path', 'output_path']
-            )
-            if not success:
-                return self._format_response(False, message)
+            # Get converter instance
+            try:
+                converter = self._get_converter(context)
+            except ImportError as e:
+                await context.send_tool_error(
+                    self.name,
+                    f"Missing required package: {e}\n\nPlease install markitdown to use this tool."
+                )
+                return {
+                    "success": False,
+                    "error": "Missing required dependency: markitdown"
+                }
             
-            # Extract parameters with workspace defaulting
-            input_workspace = kwargs.get('input_workspace')
-            output_workspace = kwargs.get('output_workspace', input_workspace)
-            input_path = kwargs.get('input_path')
-            output_path = kwargs.get('output_path')
-            tool_context=kwargs.get('tool_context', {})
-            client_wants_cancel: threading.Event = tool_context['client_wants_cancel']
-
-
-            # Create UNC path and get OS path for tool
-            input_unc_path = create_unc_path(input_workspace, input_path)
-            file_system_path = os_file_system_path(self.workspace_tool, input_unc_path)
-
-            # Delegate to business logic for conversion to markdown
+            # Default output workspace to input workspace
+            if not output_workspace:
+                output_workspace = input_workspace
+            
+            # Get workspace tools
+            workspace_tool = self.get_dependency_as("workspace", WorkspaceTools, context)
+            if workspace_tool is None:
+                await context.send_tool_error(self.name, "Workspace tools not available")
+                return {"success": False, "error": "Workspace tools not available"}
+            
+            # Create UNC paths
+            input_unc_path = f"//{input_workspace}/{input_path.lstrip('/')}"
+            output_unc_path = f"//{output_workspace}/{output_path.lstrip('/')}"
+            
+            # Ensure output has .md extension
+            if not output_unc_path.lower().endswith('.md'):
+                output_unc_path += '.md'
+            
+            # Resolve input file path
+            input_ws_path = WorkspacePath(input_unc_path, context)
+            if input_ws_path.error_message:
+                await context.send_tool_error(self.name, input_ws_path.error_message)
+                return {"success": False, "error": input_ws_path.error_message}
+            
+            file_system_path = input_ws_path.os_path(mkdirs=False)
+            if not file_system_path:
+                error_msg = f"Could not resolve path: {input_unc_path}"
+                await context.send_tool_error(self.name, error_msg)
+                return {"success": False, "error": error_msg}
+            
+            # Check for cancellation before conversion
+            if context.client_wants_cancel.is_set():
+                return {"success": False, "error": "Operation cancelled by user"}
+            
+            # Perform conversion
             logger.info(f"Converting office file: {input_unc_path}")
-            result = self.converter.convert_file_to_markdown(file_system_path)
+            result = converter.convert_file_to_markdown(file_system_path)
             
             if not result.success:
-                return self._format_response(False, result.error_message, 
-                                           input_file=input_unc_path,
-                                           file_type=result.file_type)
+                await context.send_tool_error(
+                    self.name,
+                    f"Conversion failed: {result.error_message}"
+                )
+                return {
+                    "success": False,
+                    "error": result.error_message,
+                    "input_file": input_unc_path,
+                    "file_type": result.file_type
+                }
             
-            # Prepare output path with .md extension
-            output_path = ensure_file_extension(output_path, 'md')
-            output_unc_path = create_unc_path(output_workspace, output_path)
+            # Check for cancellation before writing
+            if context.client_wants_cancel.is_set():
+                return {"success": False, "error": "Operation cancelled by user"}
             
             # Write converted markdown content
-            if client_wants_cancel.is_set():
-                await self._render_media_markdown("**Processing cancelled by user**", 'convert_office_to_markdown',tool_context=tool_context)
-                return self._format_response(
-                    True,
-                    "User cancelled operation before file was written.",
+            write_result = await workspace_tool.write(
+                path=output_unc_path,
+                data=result.markdown_content,
+                mode="write"
+            )
+            
+            # Check if write succeeded (write returns error dict or success string)
+            if isinstance(write_result, dict) and 'error' in write_result:
+                await context.send_tool_error(
+                    self.name,
+                    f"Failed to write output file: {write_result['error']}"
                 )
-            else:
-                write_result = await self.workspace_tool.write(
-                    path=output_unc_path,
-                    data=result.markdown_content,
-                    mode="write"
+                return {
+                    "success": False,
+                    "error": f"Write failed: {write_result['error']}",
+                    "input_file": input_unc_path
+                }
+            
+            # Get OS path for output to display in UI
+            output_ws_path = WorkspacePath(output_unc_path, context)
+            output_file_system_path = output_ws_path.os_path(mkdirs=False) if not output_ws_path.error_message else None
+            
+            # Send success notification with link to file
+            if output_file_system_path:
+                await context.render_media_markdown(
+                    f"**Office file converted to markdown**\n\n"
+                    f"- Input: `{input_unc_path}`\n"
+                    f"- Output: `{output_unc_path}`\n"
+                    f"- File type: `{result.file_type}`\n"
+                    f"- Size: {len(result.markdown_content):,} characters\n\n"
+                    f"[Open converted file](file://{output_file_system_path})",
+                    sent_by_class=self.__class__.__name__,
+                    sent_by_function='convert_office_to_markdown'
                 )
-
-                # Check for write errors - write_result can be either:
-                # 1. JSON string with error: {"error": "message"} 
-                # 2. Plain string for success
-                try:
-                    # Try to parse as JSON first to check for structured error response
-                    write_data = json.loads(write_result)
-                    if isinstance(write_data, dict) and 'error' in write_data:
-                        return self._format_response(False, f"Failed to write output file: {write_data['error']}",
-                                                   input_file=input_unc_path)
-                except (json.JSONDecodeError, TypeError):
-                    # Not JSON, so it's a plain string success message
-                    pass
-
-                # Get OS path for media event
-                output_file_system_path = os_file_system_path(self.workspace_tool, output_unc_path)
-
-                # Raise media event for successful conversion
-                if output_file_system_path:
-                    await self._raise_render_media(
-                        sent_by_class=self.__class__.__name__,
-                        sent_by_function='convert_office_to_markdown',
-                        content_type="text/html",
-                        content=f"<p>Office file converted to markdown: <a href='file://{output_file_system_path}'>{output_path}</a></p>",
-                        tool_context=tool_context
-                    )
-
-                logger.info(f"Successfully converted {input_unc_path} to {output_unc_path}")
-
-                return self._format_response(
-                    True,
-                    "Office file converted to markdown successfully",
-                    input_file=input_unc_path,
-                    output_file=output_unc_path,
-                    file_type=result.file_type,
-                    os_path=output_file_system_path,
-                    write_result=write_result
-                )
+            
+            logger.info(f"Successfully converted {input_unc_path} to {output_unc_path}")
+            
+            return {
+                "success": True,
+                "message": "Office file converted to markdown successfully",
+                "input_file": input_unc_path,
+                "output_file": output_unc_path,
+                "file_type": result.file_type,
+                "content_length": len(result.markdown_content),
+                "metadata": result.conversion_metadata
+            }
             
         except Exception as e:
             logger.exception("Error in convert_office_to_markdown")
-            return self._format_response(False, f"Unexpected error: {str(e)}")
+            await context.send_tool_error(self.name, f"Unexpected error: {str(e)}")
+            return {"success": False, "error": f"Unexpected error: {str(e)}"}
     
-    @json_schema(
-        description="Get information about supported file types and converter capabilities",
-        params={}
-    )
-    async def get_conversion_info(self, **kwargs) -> str:
+    @agentc_tool()
+    async def get_conversion_info(self, context: InteractionContext) -> dict:
         """
         Get information about the office to markdown converter capabilities.
         
-        Returns:
-            YAML-formatted response with converter information and supported file types
+        Returns details about supported file types, extensions, and MIME types
+        that can be converted to markdown format.
         """
         try:
-            if not self.converter:
-                return self._format_response(False, "Converter not initialized")
+            converter = self._get_converter(context)
+            info = converter.get_conversion_info()
             
-            info = self.converter.get_conversion_info()
-            
-            return self._format_response(
-                True,
-                "Converter information retrieved successfully",
+            return {
+                "success": True,
                 **info
-            )
+            }
             
+        except ImportError as e:
+            await context.send_tool_error(
+                self.name,
+                f"Missing required package: {e}\n\nPlease install markitdown to use this tool."
+            )
+            return {
+                "success": False,
+                "error": "Missing required dependency: markitdown"
+            }
         except Exception as e:
             logger.exception("Error in get_conversion_info")
-            return self._format_response(False, f"Error retrieving converter info: {str(e)}")
-
-
-# Register the toolset
-Toolset.register(OfficeToMarkdownTools, required_tools=['WorkspaceTools'])
+            await context.send_tool_error(self.name, f"Error retrieving converter info: {str(e)}")
+            return {"success": False, "error": f"Error retrieving converter info: {str(e)}"}

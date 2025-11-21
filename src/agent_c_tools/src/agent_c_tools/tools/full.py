@@ -35,6 +35,7 @@ from .toolbelt.tool import ToolbeltTools
 from .microsoft_stream.tool import MicrosoftStreamTools
 from .ace_proto import AceProtoTools
 from .json_explorer import JsonExplorerTools, JsonEditorTools
+from .office_to_markdown import OfficeToMarkdownTools
 
 __all__ = [
     # Essential Tools for good agents
@@ -110,5 +111,8 @@ __all__ = [
 
     # Whitelisted Dynamic Command Toolset
     'DynamicCommandTools',
+
+    # Office Tools
+    'OfficeToMarkdownTools',
 
 ]
