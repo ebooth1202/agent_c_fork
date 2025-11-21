@@ -138,8 +138,6 @@ class RealtimeBridge(ClientEventHandler, UserNotifier, AbstractBlockLoader, HeyG
         await self.send_event(SystemMessageEvent(content=f"Chat Session {session_id} deleted", session_id=self.chat_session.session_id,
                                                  severity="info", role="system"))
 
-
-
     async def reload_agents(self) -> None:
         self.ui_session_manager.agent_config_loader.load_agents()
         self.chat_session.update_agent_config(self.ui_session_manager.agent_config_loader.duplicate(self.chat_session.agent_config.key))
@@ -171,8 +169,8 @@ class RealtimeBridge(ClientEventHandler, UserNotifier, AbstractBlockLoader, HeyG
         self.chat_session.chat_user = self.chat_user
         self.chat_session.update_agent_config(self.ui_session_manager.agent_config_loader.duplicate(self.chat_session.agent_config.key))
 
-        if 'BridgeTools' not in self.chat_session.agent_config.tools:
-            self.chat_session.agent_config.tools.append('BridgeTools')
+        if 'AgentCTools' not in self.chat_session.agent_config.tool_source_names:
+            self.chat_session.agent_config.tool_source_names.append('AgentCTools')
 
         self.logger.info(f"RealtimeBridge resumed chat session {self.chat_session.session_id} with {len(self.chat_session.agent_config.tools)} tools")
         await self.send_chat_session()
@@ -291,8 +289,8 @@ class RealtimeBridge(ClientEventHandler, UserNotifier, AbstractBlockLoader, HeyG
 
         session_id = f"{self.chat_session.user_id}-{MnemonicSlugs.generate_slug(2)}"
         self.chat_session =  await self._get_or_create_chat_session(session_id=session_id, agent_key=agent_key)
-        if 'BridgeTools' not in self.chat_session.agent_config.tools:
-            self.chat_session.agent_config.tools.append('BridgeTools')
+        if 'AgentCTools' not in self.chat_session.agent_config.tool_source_names:
+            self.chat_session.agent_config.tool_source_names.append('AgentCTools')
         await self.send_chat_session()
         workspace = self.chat_session.active_workspace
         if workspace:
@@ -406,8 +404,8 @@ class RealtimeBridge(ClientEventHandler, UserNotifier, AbstractBlockLoader, HeyG
                 await self.send_system_message(f"Active workspace set to {workspace.name}", severity="info")
 
 
-            if 'BridgeTools' not in self.chat_session.agent_config.tools:
-                self.chat_session.agent_config.tools.append('BridgeTools')
+            if 'AgentCTools' not in self.chat_session.agent_config.tool_source_names:
+                self.chat_session.agent_config.tool_source_names.append('AgentCTools')
 
             await self.send_event(AgentConfigurationChangedEvent(agent_config=self.chat_session.agent_config))
             self.logger.debug(f"RealtimeBridge {self.chat_session.session_id}: Agent set to {agent_key}")
@@ -767,7 +765,10 @@ class RealtimeBridge(ClientEventHandler, UserNotifier, AbstractBlockLoader, HeyG
             chat_session.update_agent_config( self.ui_session_manager.agent_config_loader.duplicate(agent_key))
 
         self.chat_session = chat_session
-        chat_session.chat_user = self.chat_user
+        self.chat_session.chat_user = self.chat_user
+
+        if 'AgentCTools' not in self.chat_session.agent_config.tool_source_names:
+            self.chat_session.agent_config.tool_source_names.append('AgentCTools')
 
         workspace = chat_session.active_workspace
         if workspace is not None:

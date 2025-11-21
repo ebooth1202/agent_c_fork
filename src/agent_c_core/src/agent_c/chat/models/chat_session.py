@@ -12,6 +12,7 @@ from agent_c.agent_runtimes.models.agent_config import CurrentAgentConfiguration
 
 from .chat_session_index import ChatSessionIndexEntry, ChatSessionQueryResponse
 from .chat_session_mixins.sub_sessions import ChatSubsessionMixin
+from ...agent_runtimes.agent_memory_provider import AgentMemoryProvider
 from ...state_machines.models.toggle_machine import ToggleMachine
 from ...state_machines.registry import StateMachineRegistry
 
@@ -21,7 +22,7 @@ if TYPE_CHECKING:
     from agent_c.tools.base_workspace import BaseWorkspace
 
 
-class ChatSession(UpdatableModel, ChatSubsessionMixin):
+class ChatSession(UpdatableModel, ChatSubsessionMixin, AgentMemoryProvider):
     """
     Represents a session object with a unique identifier, metadata,
     and other attributes.

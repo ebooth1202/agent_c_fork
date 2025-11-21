@@ -725,6 +725,493 @@ Current help level: {{ context.machines.help_level.state }}
 {{ "Onboarding complete!" if context.machines.onboarding.state == 'completed' else "" }}
 ```
 
+## Toggles: User-Controlled Content Visibility
+
+Toggles are specialized state machines that provide a simple way to show or hide sections of your prompt. They help manage context window usage by allowing agents to collapse detailed information when it's not needed.
+
+### What Are Toggles?
+
+Toggles are state machines with just two states:
+- **open**: Content is visible in the prompt
+- **closed**: Content is hidden, saving context window space
+
+Unlike general state machines, toggles come with pre-built agent tools (`toggle`, `toggle_open`, `toggle_closed`) that allow the agent to control visibility dynamically during a conversation.
+
+### Why Use Toggles?
+
+Toggles are ideal for:
+
+- **Context Window Management**: Hide verbose debug information until needed
+- **Progressive Disclosure**: Start with minimal information, expand on request
+- **Optional Details**: Provide detailed explanations without cluttering the prompt
+- **User-Controlled Verbosity**: Let the agent adapt detail level based on user needs
+- **Temporary Information**: Show hints or examples initially, then hide them
+
+### Creating Toggles
+
+Toggles are created automatically when first referenced in templates. No explicit configuration needed!
+
+#### `toggle(name, default='closed')`
+
+Check the current state of a toggle, creating it if it doesn't exist:
+
+```jinja
+{% if toggle('debug_info') == 'open' %}
+  ## Debug Information
+  
+  Current token count: {{ token_count }}
+  Active tools: {{ tool_names }}
+  Session state: {{ session_state }}
+{% endif %}
+
+{% if toggle('verbose_examples', default='open') == 'open' %}
+  ## Detailed Examples
+  
+  {{ blocks/examples/comprehensive_guide }}
+{% endif %}
+```
+
+The toggle is created on first use with the specified `default` state.
+
+### Agent Tools for Toggles
+
+The agent has access to three tools for controlling toggles:
+
+#### `toggle(name)`
+
+Flip the toggle between open and closed:
+
+```python
+# Agent call: toggle('debug_info')
+# If was 'closed' -> now 'open'
+# If was 'open' -> now 'closed'
+```
+
+#### `toggle_open(name)`
+
+Force a toggle to the 'open' state:
+
+```python
+# Agent call: toggle_open('verbose_mode')
+# Always results in state = 'open'
+```
+
+#### `toggle_closed(name)`
+
+Force a toggle to the 'closed' state:
+
+```python
+# Agent call: toggle_closed('verbose_mode')
+# Always results in state = 'closed'
+```
+
+### Template Helpers for Toggles
+
+#### `toggle_open(name, close_after=0)`
+
+Explicitly open a toggle from within a template:
+
+```jinja
+{{ toggle_open('debug_info') }}
+
+{# Now debug_info toggle is open #}
+```
+
+The optional `close_after` parameter can automatically close the toggle after a certain number of agent completions (0 = indefinite).
+
+#### `toggle_close(name)`
+
+Explicitly close a toggle from within a template:
+
+```jinja
+{{ toggle_close('debug_info') }}
+
+{# Now debug_info toggle is closed #}
+```
+
+#### `include_for_toggle(toggle_name, open_block, closed_block=None)`
+
+Include different blocks based on toggle state:
+
+```jinja
+{{ include_for_toggle('help_mode',
+                     open_block='help/detailed_instructions',
+                     closed_block='help/brief_instructions') }}
+
+{# If closed_block omitted, nothing renders when toggle is closed #}
+{{ include_for_toggle('debug_info', open_block='debug/verbose_context') }}
+```
+
+### Collapsible Sections
+
+Collapsible sections are the most common use of toggles - they provide content with built-in instructions for the agent.
+
+#### `collapsible_section(toggle_name, block_key, collapsed_message, start_state='open')`
+
+Create a collapsible block section with agent instructions:
+
+```jinja
+{{ collapsible_section('debug_info',
+                       'debug/verbose_context',
+                       'Debug information available',
+                       start_state='closed') }}
+```
+
+**When toggle is open:**
+```markdown
+<contents of blocks/debug/verbose_context>
+
+*Use `toggle(debug_info)` to hide this info and save context space.*
+```
+
+**When toggle is closed:**
+```markdown
+Debug information available - *Use `toggle(debug_info)` to display.*
+```
+
+#### `collapsible(toggle_name, content, message, start_state='closed')`
+
+Create a collapsible section with inline content instead of a block:
+
+```jinja
+{{ collapsible('api_details',
+               'API Endpoint: https://api.example.com\nRate Limit: 100/hour\nAuthentication: Bearer token',
+               'API configuration details available',
+               start_state='closed') }}
+```
+
+#### `expandable_section(toggle_name, template_name, collapsed_message, start_state='closed')`
+
+Alias for `collapsible_section` with `start_state='closed'` as default:
+
+```jinja
+{# These are equivalent #}
+{{ expandable_section('advanced_tips', 'help/expert_guidance', 'Expert tips available') }}
+{{ collapsible_section('advanced_tips', 'help/expert_guidance', 'Expert tips available', start_state='closed') }}
+```
+
+### Practical Examples
+
+#### Example 1: Collapsible Debug Information
+
+**Agent Template:**
+```jinja
+You are a helpful coding assistant.
+
+{{ blocks/coding/core_instructions }}
+
+{{ collapsible_section('debug_mode',
+                       'debug/verbose_context',
+                       'Verbose debug information available (use toggle to show)',
+                       start_state='closed') }}
+```
+
+**`blocks/debug/verbose_context.md`:**
+```markdown
+## Debug Context
+
+- Session ID: {{ context.chat_session.session_id }}
+- User: {{ context.chat_user.user_name }}
+- Active workspace: {{ context.chat_session.active_workspace.name }}
+- Tool count: {{ len(context.tool_collection.tool_list) }}
+- Current agent: {{ context.current_agent.name }}
+```
+
+**User Flow:**
+1. Initially, prompt shows: "Verbose debug information available (use toggle to show)"
+2. Agent calls: `toggle('debug_mode')`
+3. Now prompt shows full debug context + hide instruction
+4. Agent can call `toggle('debug_mode')` again to hide
+
+#### Example 2: Progressive Help System
+
+**Agent Template:**
+```jinja
+You are a data analysis assistant.
+
+## Core Capabilities
+{{ blocks/data/core_features }}
+
+## Additional Resources
+
+{{ collapsible_section('basic_examples',
+                       'examples/basic_usage',
+                       'Basic usage examples available',
+                       start_state='open') }}
+
+{{ collapsible_section('advanced_examples',
+                       'examples/advanced_patterns',
+                       'Advanced usage examples available',
+                       start_state='closed') }}
+
+{{ collapsible_section('troubleshooting',
+                       'help/common_issues',
+                       'Troubleshooting guide available',
+                       start_state='closed') }}
+```
+
+**Result:** 
+- Basic examples shown by default
+- Agent can hide basics and show advanced examples when user is ready
+- Troubleshooting available on demand
+
+#### Example 3: Conditional Detail Level
+
+**Agent Template:**
+```jinja
+You are a SQL query assistant.
+
+{% if toggle('detailed_mode') == 'open' %}
+  ## Detailed SQL Guidelines
+  
+  {{ blocks/sql/detailed_best_practices }}
+  {{ blocks/sql/performance_tips }}
+  {{ blocks/sql/security_considerations }}
+  
+  *Use `toggle(detailed_mode)` to switch to brief mode and save context.*
+{% else %}
+  ## SQL Guidelines
+  
+  {{ blocks/sql/brief_guidelines }}
+  
+  *Use `toggle(detailed_mode)` for detailed best practices, performance tips, and security info.*
+{% endif %}
+```
+
+**User Flow:**
+1. Starts in brief mode (default='closed')
+2. User asks complex question
+3. Agent calls `toggle_open('detailed_mode')` to access detailed guidelines
+4. Later, agent calls `toggle_closed('detailed_mode')` to conserve tokens
+
+#### Example 4: Multi-Level Progressive Disclosure
+
+**Agent Template:**
+```jinja
+You are a Python development assistant.
+
+{{ blocks/python/core_instructions }}
+
+## Additional Information
+
+{{ collapsible_section('style_guide',
+                       'python/pep8_summary',
+                       'PEP 8 style guide summary available') }}
+
+{{ collapsible_section('type_hints',
+                       'python/typing_guide',
+                       'Type hints and annotations guide available') }}
+
+{{ collapsible_section('async_patterns',
+                       'python/async_best_practices',
+                       'Async/await patterns and best practices available') }}
+
+{{ collapsible_section('testing_tips',
+                       'python/testing_guide',
+                       'Unit testing guidance available') }}
+```
+
+**Result:** Each topic can be expanded independently, letting the agent access only what's needed for the current task.
+
+### Toggle Naming Conventions
+
+Internal toggle names are automatically prefixed:
+
+**Your reference:** `toggle('debug_info')`  
+**Internal machine name:** `toggle_debug_info_machine`
+
+This is handled automatically - you don't need to include the prefix in your templates.
+
+### Toggle State Persistence
+
+Toggles persist throughout a chat session:
+
+- State survives across multiple agent turns
+- State is specific to the session (different sessions have independent toggle states)
+- State is saved with the session
+- Cloned sessions inherit toggle states from their parent at clone time
+
+### Best Practices
+
+#### 1. Start with Sensible Defaults
+
+Use `start_state='open'` for essential information, `start_state='closed'` for optional details:
+
+```jinja
+{# Critical info - show by default #}
+{{ collapsible_section('workspace_guide', 'workspace/quick_start', 'Workspace guide', start_state='open') }}
+
+{# Optional details - hide by default #}
+{{ collapsible_section('advanced_config', 'config/advanced_options', 'Advanced options available', start_state='closed') }}
+```
+
+#### 2. Provide Clear Collapsed Messages
+
+Make it obvious what content is available:
+
+```jinja
+{# Good - specific #}
+{{ collapsible_section('git_workflow', 'git/branching_strategy', 'Git branching and merge strategy available') }}
+
+{# Bad - vague #}
+{{ collapsible_section('git_workflow', 'git/branching_strategy', 'More info available') }}
+```
+
+#### 3. Group Related Toggles
+
+Organize multiple collapsible sections logically:
+
+```jinja
+## Reference Documentation
+
+{{ collapsible_section('api_reference', 'api/endpoints', 'API endpoint reference') }}
+{{ collapsible_section('data_models', 'api/models', 'Data model schemas') }}
+{{ collapsible_section('auth_guide', 'api/authentication', 'Authentication guide') }}
+```
+
+#### 4. Use Descriptive Toggle Names
+
+Choose names that make sense when the agent calls the tool:
+
+```jinja
+{# Good - clear intent #}
+{{ collapsible_section('debug_mode', ...) }}
+{{ collapsible_section('verbose_examples', ...) }}
+{{ collapsible_section('advanced_features', ...) }}
+
+{# Bad - unclear #}
+{{ collapsible_section('thing1', ...) }}
+{{ collapsible_section('extra', ...) }}
+```
+
+#### 5. Don't Overuse Toggles
+
+Not everything needs to be collapsible. Use toggles for:
+- ✅ Verbose debug information
+- ✅ Detailed examples that might not always be needed
+- ✅ Advanced features for experienced users
+- ✅ Reference material that's useful but not always essential
+
+Don't use toggles for:
+- ❌ Critical instructions the agent always needs
+- ❌ Information that's already concise
+- ❌ Content that would be harder to understand without context
+
+#### 6. Consider Token Economics
+
+Toggling is most valuable when:
+- The hidden content is substantial (50+ tokens)
+- The content is needed situationally, not constantly
+- The collapsed message is much shorter than the full content
+
+```jinja
+{# Good use - 300 token reference vs. 10 token collapsed message #}
+{{ collapsible_section('sql_reference', 'sql/function_reference', 'SQL function reference (100+ functions)') }}
+
+{# Questionable - 20 token content vs. 15 token collapsed message #}
+{{ collapsible_section('small_note', 'notes/brief', 'Brief note available') }}
+```
+
+#### 7. Test Toggle Behavior
+
+Verify that:
+- Collapsed messages are clear and actionable
+- Expanded content is complete and useful
+- Agent can successfully toggle back and forth
+- Default states make sense for typical workflows
+
+### Toggles vs. Conditional Rendering
+
+When should you use toggles instead of other conditional techniques?
+
+**Use Toggles when:**
+- Content visibility should be **agent-controlled** during conversation
+- You want to **start hidden** but make content **available on request**
+- The agent needs to **toggle back and forth** between states
+
+```jinja
+{# Toggle - agent controls during conversation #}
+{{ collapsible_section('debug_info', 'debug/context', 'Debug info available') }}
+```
+
+**Use State Machines when:**
+- You need **more than two states**
+- State transitions follow **complex logic**
+- State affects **multiple aspects** of behavior
+
+```jinja
+{# State machine - complex multi-state behavior #}
+{% context.machine_state_block('help_level', 'help/', '_mode') %}
+```
+
+**Use Conditional Blocks when:**
+- Visibility depends on **user properties** or **configuration**
+- Content should appear based on **external conditions**
+- No need for **runtime toggling**
+
+```jinja
+{# Conditional - based on user property #}
+{% context.when_block(context.chat_user.groups.contains('admin'), 'blocks/admin/features') %}
+```
+
+### Troubleshooting Toggles
+
+#### Toggle Not Working
+
+**Problem**: Agent calls `toggle('my_toggle')` but content doesn't appear
+
+**Solutions**:
+- Verify toggle name matches: `toggle('debug_info')` must match template reference
+- Check the toggle condition: `{% if toggle('debug_info') == 'open' %}`
+- Ensure default state is correct: `toggle('debug_info', default='closed')`
+
+#### Content Always Visible
+
+**Problem**: Collapsible section never hides
+
+**Solutions**:
+- Check that toggle name is consistent across references
+- Verify agent is actually calling the toggle tool
+- Look for typos in toggle names (case-sensitive)
+
+#### Unclear When to Use toggle vs. toggle_open/toggle_closed
+
+- `toggle(name)` - **Flip** between states (most common for agent use)
+- `toggle_open(name)` - **Force open** (useful when you want to ensure visibility)
+- `toggle_closed(name)` - **Force closed** (useful when you want to ensure hiding)
+
+**Agent typically uses:** `toggle(name)` to flip state based on user request  
+**Template might use:** `toggle_open(name)` to ensure initial state
+
+### Advanced: Conditional Toggle Creation
+
+You can conditionally create toggles based on context:
+
+```jinja
+{% if context.chat_user.groups.contains('developer') %}
+  {{ collapsible_section('api_internals',
+                         'api/implementation_details',
+                         'API implementation details available',
+                         start_state='closed') }}
+{% endif %}
+```
+
+The toggle only exists if the user is in the 'developer' group.
+
+### Summary
+
+Toggles provide an elegant solution for managing context window usage:
+
+- **Simple state machines** with just open/closed states
+- **Agent-controlled** visibility during conversation
+- **Automatic creation** on first reference
+- **Built-in tools** (`toggle`, `toggle_open`, `toggle_closed`) for agent use
+- **Helper functions** (`collapsible_section`, `collapsible`) for easy implementation
+- **Session-persistent** state
+- **Token-efficient** progressive disclosure
+
+Use toggles whenever you want to give the agent control over how much detail appears in its prompt, allowing it to adapt to the current conversation needs dynamically.
+
 ## Clone vs Prime Sessions
 
 Clone sessions are focused sub-conversations. The context provides helpers for different behavior in each:
