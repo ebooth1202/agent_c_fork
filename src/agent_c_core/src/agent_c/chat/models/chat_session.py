@@ -13,6 +13,7 @@ from agent_c.agent_runtimes.models.agent_config import CurrentAgentConfiguration
 from .chat_session_index import ChatSessionIndexEntry, ChatSessionQueryResponse
 from .chat_session_mixins.sub_sessions import ChatSubsessionMixin
 from ...state_machines.models.toggle_machine import ToggleMachine
+from ...state_machines.registry import StateMachineRegistry
 
 if TYPE_CHECKING:
     from agent_c.chat.models.user import ChatUser
@@ -216,24 +217,32 @@ class ChatSession(UpdatableModel, ChatSubsessionMixin):
 
         self.trigger("active_workspace_changed", old_ws, workspace)
 
-    def on_machine_added(self, template: StateMachineTemplate, name: Optional[str] = None) -> None:
+    def on_machine_added(self, template: StateMachineTemplate, instance_name: Optional[str] = None) -> None:
         """
         Callback for when a state machine is added to the orchestrator by an external source.
         This ensures that we store it in our model collection
         """
-        if name is None:
-            name = template.name
 
-        if name in self.state_machine_templates and name in self.machine_orchestrator.machines:
+
+        if instance_name is None:
+            if isinstance(template, str):
+                instance_name = template
+            else:
+                instance_name = template.name
+
+        if instance_name in self.state_machine_templates and instance_name in self.machine_orchestrator.machines:
             return
 
-        if name not in self.state_machines:
-            self.state_machines[name] = template
+        if isinstance(template, str):
+            instance = StateMachineRegistry.create(template)
 
-        if name not in self.machine_orchestrator.machines:
-            self.machine_orchestrator.add_machine(name, template)
+        if instance_name not in self.state_machines:
+            self.state_machines[instance_name] = template.template
 
-        self.trigger("state_machine_added", name, template, self.machine_orchestrator.machines[name])
+        if instance_name not in self.machine_orchestrator.machines:
+            self.machine_orchestrator.add_machine(instance_name, instance)
+
+        self.trigger("state_machine_added", instance_name, template, self.machine_orchestrator.machines[name])
 
     def get_toggle_state(self, name: str, default: Optional[Literal['open', 'closed']] = 'closed') -> str:
         """
@@ -285,7 +294,7 @@ class ChatSession(UpdatableModel, ChatSubsessionMixin):
         machine_instance = self.machines.get_machine(machine_name)
         return machine_instance.current_state
 
-    def set_toggle_open(self, name: str, open_for: int = 0) -> None:
+    def toggle_open(self, name: str, open_for: int = 0) -> None:
         """
         Force a toggle to the 'open' state.
 
@@ -313,7 +322,7 @@ class ChatSession(UpdatableModel, ChatSubsessionMixin):
             # Register a listener to close the toggle after the specified duration
             self.on('completion_started', close_after_countdown)
 
-    def set_toggle_closed(self, name: str) -> None:
+    def toggle_closed(self, name: str) -> None:
         """
         Force a toggle to the 'closed' state.
 
@@ -329,7 +338,7 @@ class ChatSession(UpdatableModel, ChatSubsessionMixin):
         machine_instance = self.machines.get_machine(machine_name)
         machine_instance.force_close()
 
-    def toggle_switch(self, name: str) -> str:
+    def toggle(self, name: str) -> str:
         """
         Toggle a machine's state and return the new state.
 
