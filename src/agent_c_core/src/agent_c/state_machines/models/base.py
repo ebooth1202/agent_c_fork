@@ -1,9 +1,10 @@
-from pydantic import BaseModel, Field,  field_validator, model_serializer
+from pydantic import BaseModel, Field, field_validator, model_serializer, ConfigDict
 from typing import List, Optional, Any, Union, Dict
 from transitions import Machine
 from transitions.extensions import HierarchicalMachine
 
 from agent_c.models.async_observable import AsyncObservableModel
+from agent_c.state_machines.registry import StateMachineRegistry
 from agent_c.util import to_snake_case
 
 
@@ -25,6 +26,7 @@ class TransitionConfig(BaseModel):
 
 
 class StateMachineTemplate(AsyncObservableModel):
+    model_config = ConfigDict(arbitrary_types_allowed=True)
     name: str = Field(...,
                       description="Name of the state machine template, used for registration and lookup, "
                                   "Will be converted to snake case for normalization."
@@ -95,3 +97,8 @@ class StateMachineTemplate(AsyncObservableModel):
         )
 
         return self.machine
+
+    def __init_subclass__(cls, **kwargs):
+        """Auto-register state machine templates when they're defined"""
+        super().__init_subclass__(**kwargs)
+        StateMachineRegistry.register_machine_template(cls())
