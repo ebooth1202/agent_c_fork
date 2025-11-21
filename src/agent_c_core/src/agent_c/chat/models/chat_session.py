@@ -1,7 +1,7 @@
 from copy import copy
 from datetime import datetime
 from pydantic import Field, computed_field, field_serializer, field_validator, ConfigDict
-from typing import Optional, Dict, Any, List, TYPE_CHECKING, Union
+from typing import Optional, Dict, Any, List, TYPE_CHECKING, Union, Type
 
 from agent_c.interfaces.sub_session_mixin import SubsessionMixin
 from agent_c.models.base import UpdatableModel
@@ -11,7 +11,7 @@ from agent_c.util.slugs import MnemonicSlugs
 from agent_c.agent_runtimes.models.agent_config import CurrentAgentConfiguration
 
 from .chat_session_index import ChatSessionIndexEntry, ChatSessionQueryResponse
-
+from .chat_session_mixins.sub_sessions import ChatSubsessionMixin
 
 if TYPE_CHECKING:
     from agent_c.chat.models.user import ChatUser
@@ -19,12 +19,12 @@ if TYPE_CHECKING:
     from agent_c.tools.base_workspace import BaseWorkspace
 
 
-class ChatSession(UpdatableModel, SubsessionMixin):
+class ChatSession(UpdatableModel, ChatSubsessionMixin):
     """
     Represents a session object with a unique identifier, metadata,
     and other attributes.
 
-    Events Emitted:
+    Observable Events Emitted
     - Can emit events via UpdatableModel for any field assignments. i.e. 'session_name_changed(old_val, new_val)'-
     - state_machine_added(name, template, machine) - Emitted when a state machine is added to the session.
     - active_workspace_changed(old_workspace, new_workspace) - Emitted when the active workspace is changed.
@@ -49,6 +49,8 @@ class ChatSession(UpdatableModel, SubsessionMixin):
     __chat_user: Optional['ChatUser'] = None
     state_machine_templates: Dict[str, StateMachineTemplate] = Field(default_factory=dict, description="List of state machine templates associated with the session")
     machine_orchestrator: Optional[StateMachineOrchestrator] = Field(None, description="Orchestrator managing state machines for the session", exclude=True)
+    machine_instances: Dict[str, Any] = Field(default_factory=dict, description="Instances of state machines in the session", exclude=True)
+
 
     def model_post_init(self, __context: Any) -> None:
         super().model_post_init(__context)
@@ -84,117 +86,20 @@ class ChatSession(UpdatableModel, SubsessionMixin):
             self.active_workspace = agent_default_ws
 
     @property
+    def session_class(self) -> Type['ChatSession']:
+        """So that the subsession mixin can get the correct class type"""
+        return ChatSession
+
+    @property
     def machines(self) -> StateMachineOrchestrator:
         """
         Returns the state machine orchestrator for this session,
         creating one if it doesn't exist.
         """
         if self.machine_orchestrator is None:
-            self.machine_orchestrator = StateMachineOrchestrator(templates=self.machine_templates)
-
-            for template in self.machine_templates:
-                self.machine_orchestrator.add_machine(template.name, template)
+            self.machine_orchestrator = StateMachineOrchestrator(templates=self.machine_templates, instances=self.machine_instances)
 
         return self.machine_orchestrator
-
-    @property
-    def csm(self) -> 'ChatSessionManager':
-        from agent_c.chat.session_manager import ChatSessionManager
-        return ChatSessionManager.instance()
-
-    async def get_sub_session(self, session_id: str) -> Optional['ChatSession']:
-        """
-        Loads and returns the parent session if this is a sub-session.
-        """
-        return await self.csm.get_session(session_id, user_id=self.user_id)
-
-    async def load_subsessions(self) -> List['ChatSession']:
-        """
-        Loads and returns all sub-sessions linked to this session.
-        """
-        subsessions = []
-        for sub_id in self.sub_session_ids:
-            sub_session = await self.csm.get_session(sub_id, user_id=self.user_id)
-            if sub_session:
-                await sub_session.load_subsessions()
-                subsessions.append(sub_session)
-
-        return subsessions
-
-    @property
-    def sub_sessions(self) -> List['ChatSession']:
-        """
-        Synchronous version to load and return all sub-sessions linked to this session.
-        """
-        subsessions = []
-        for sub_id in self.sub_session_ids:
-            sub_session = self.csm.get_session_from_cache(sub_id, user_id=self.user_id)
-            if sub_session:
-                subsessions.append(sub_session)
-
-        return subsessions
-
-    def sub_session_of_type(self, sub_session_type: str) -> List['ChatSession']:
-        """
-        Returns all sub-sessions of a specific type linked to this session.
-        """
-        return [s for s in self.sub_sessions if s.sub_session_type == sub_session_type]
-
-    def new_subsession(self, sub_session_type: str, new_agent_config: Optional[CurrentAgentConfiguration] = None, session_id: Optional[str] = None,
-                       new_session_name: Optional[str] = None) -> 'ChatSession':
-        """
-        Creates a new sub-session linked to this session.
-        """
-        if new_agent_config is None:
-            new_agent_config = copy(self.agent_config)
-
-        if session_id is None:
-            session_id = f"{self.user_id}-sub-{MnemonicSlugs.generate_slug(2)}"
-
-        if new_session_name is None:
-            new_session_name = f"Chat with {new_agent_config.name if new_agent_config else 'Clone'}"
-
-        new_meta = copy(self.metadata)
-        new_meta["parent_session_id"] = self.session_id
-        new_meta["parent_agent_key"] = self.agent_config.key if self.agent_config else None
-        new_meta["user_session_id"] = self.user_session_id
-        new_meta["sub_session_type"] = sub_session_type
-
-        sub_session = ChatSession(
-            session_id=session_id,
-            session_name=new_session_name,
-            user_id=self.user_id,
-            agent_config=new_agent_config,
-            metadata=new_meta
-        )
-
-        self.trigger("subsession_created", sub_session)
-        return sub_session
-
-    def on_subsession_saved(self, subsession: 'ChatSession') -> None:
-        """
-        Callback when a sub-session is saved to update the parent session's sub-session list.
-        """
-        ids = self.sub_session_ids
-        if subsession.session_id not in ids:
-            ids.append(subsession.session_id)
-            self.metadata["sub_session_ids"] = ids
-            self.touch()
-            self.trigger('subsession_saved', subsession)
-
-    async def on_released(self) -> None:
-        self.trigger("session_being_released", self)
-        for session in self.sub_sessions:
-            await self.csm.release_session(session.session_id, user_id=session.user_id)
-
-        self.trigger("session_released", self)
-
-    async def on_delete(self) -> None:
-        self.trigger("session_being_deleted", self)
-        for session in self.sub_sessions:
-            await self.csm.delete_session(session.session_id, user_id=session.user_id)
-
-        self.parent_session.remove_sub_session_id(self.session_id)
 
     def set_saved(self) -> None:
         super().set_saved()
