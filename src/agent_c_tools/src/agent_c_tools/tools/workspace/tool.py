@@ -496,7 +496,7 @@ class WorkspaceTools(Toolset):
         Run `grep -n`  over files in workspaces using UNC-style path
         
         Args:
-            paths (List[str]): UNC-style paths (//WORKSPACE/path) to grep, wildcards ARE supported
+            paths (List[str]): A List of UNC-style paths (//WORKSPACE/path) to grep, wildcards ARE supported
             pattern (str): Grep pattern to search for
             ignore_case (bool): Set to true to ignore case
             recursive (bool): Set to true to recursively search subdirectories
@@ -508,6 +508,8 @@ class WorkspaceTools(Toolset):
         errors = []
         queue = {}
         results = []
+        if isinstance(paths, str):
+            paths = [paths]
 
         for path in paths:
             unc_path = WorkspacePath(path, context)
