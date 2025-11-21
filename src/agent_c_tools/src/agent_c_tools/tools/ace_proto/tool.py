@@ -34,7 +34,7 @@ class AceProtoTools(Toolset):
     All analysis results are automatically saved to the code_explorer folder for future reference.
     """
     name: str = "agent_code_explorer"
-    use_prefix: bool = False
+    prefix_tool_names: bool = False
     
     dependencies = [
         DependencySpec(package="ts-tool", import_name="ts_tool", spec=">=0.1.0")

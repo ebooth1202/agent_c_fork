@@ -70,6 +70,11 @@ def create_application(router: APIRouter, **kwargs) -> FastAPI:
         lifespan_app.state.block_loader = InstructionBlockLoader()
         lifespan_app.state.block_loader.load_blocks()
 
+        logger.info(f"🔧 Discovering state machines:")
+        from agent_c.state_machines.loader import StateMachineLoader
+        lifespan_app.state.machine_loader = StateMachineLoader()
+        lifespan_app.state.machine_loader.load_machines()
+
         logger.info(f"🔧 Initializing Runtime Factory:")
         from agent_c.agent_runtimes.runtimes.runtime_factory import RuntimeFactory
         lifespan_app.state.runtime_factory = RuntimeFactory(model_configs=lifespan_app.state.model_configs,

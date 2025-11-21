@@ -1,5 +1,10 @@
-from agent_c.state_machines.models.base import StateMachineTemplate
+from transitions import Machine
+from transitions.extensions import HierarchicalMachine
 
+from agent_c.state_machines.models.base import StateMachineTemplate
+from typing import TypeAlias
+
+StateMachine: TypeAlias = 'HierarchicalMachine | Machine'
 
 class StateMachineInstance:
     """Wrapper for a state machine instance with its model"""
@@ -15,10 +20,16 @@ class StateMachineInstance:
         })()
 
         # Build the actual state machine
-        self.machine = template.build(self.model)
+        self.machine: StateMachine = template.build(self.model)
         self.model._machine_ref = self.machine
 
     def __getattr__(self, name):
+        try:
+            # First, try to get the attribute from the instance itself
+            return super().__getattribute__(name)
+        except AttributeError:
+            pass
+
         if name.startswith('_'):
             raise AttributeError(f"{type(self).__name__!r} object has no attribute {name!r}")
 

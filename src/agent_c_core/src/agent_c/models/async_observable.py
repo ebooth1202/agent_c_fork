@@ -2,15 +2,18 @@ import time
 from contextlib import contextmanager, asynccontextmanager
 from typing import Any, Generator, AsyncGenerator, Optional
 
-from pydantic import Field
+from botocore.config import Config
+from pydantic import Field, ConfigDict
 
-from agent_c.models.base import BaseModel
+from pydantic import BaseModel
 from agent_c.util.observable.async_observable_mixin import AsyncObservableMixin
+
 
 class AsyncObservableModel(AsyncObservableMixin, BaseModel):
     """
     Base class for Pydantic models with observable fields.
     """
+    model_config = ConfigDict( arbitrary_types_allowed=True )
     changed_at: Optional[float] = Field(None, description="Times of the last change to the model.", exclude=True)
 
     def model_post_init(self, __context: Any) -> None:

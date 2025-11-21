@@ -1,3 +1,4 @@
+from .agentc import AgentCTools
 from .workspace import WorkspaceTools, LocalStorageWorkspace
 from .web_search import WebSearchTools
 from .web_search import WikipediaTools, HackerNewsTools, TavilyResearchTools
@@ -39,6 +40,7 @@ from .office_to_markdown import OfficeToMarkdownTools
 
 __all__ = [
     # Essential Tools for good agents
+    'AgentCTools',
     'MemoryTools',
     'ThinkTools',
     'MarkdownToHtmlReportTools',

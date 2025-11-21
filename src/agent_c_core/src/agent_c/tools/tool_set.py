@@ -23,7 +23,7 @@ class Toolset(ToolSource):
     provider: str = "agent_c"
 
     # Subclasses can define these
-    use_prefix: bool = True
+    prefix_tool_names: bool = True
     tool_role: str = "assistant"
     needed_keys: Optional[List[str]] = []
     missing_keys: Optional[List[str]] = []
@@ -162,7 +162,7 @@ class Toolset(ToolSource):
                                               foreign_content=foreign_content,
                                               **context.event_opts)
 
-        await context.notifier.send_event(render_media_event)
+        await context.send_event(render_media_event)
 
     @staticmethod
     async def send_event(event: BaseEvent, context: AbstractInteractionContext) -> None:
@@ -173,7 +173,7 @@ class Toolset(ToolSource):
             event (BaseEvent): The event to be sent.
             context (InteractionContext): The interaction context.
         """
-        await context.notifier.send_event(event)
+        await context.send_event(event)
 
     async def post_init(self) -> None:
         """
