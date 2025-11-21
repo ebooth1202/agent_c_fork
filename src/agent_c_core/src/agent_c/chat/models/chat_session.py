@@ -317,5 +317,12 @@ class ChatSession(UpdatableModel, SubsessionMixin):
         self._active_workspace = workspace
         self.metadata["active_workspace"] = workspace.name
 
+    def on_machine_added(self, template: StateMachineTemplate) -> None:
+        """
+        Callback for when a state machine is added to the orchestrator by an external source.
+        This ensures that we store it in our model collection
+        """
+        if template.name not in self.state_machines:
+            self.state_machines[template.name] = template
 
 
