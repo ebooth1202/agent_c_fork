@@ -27,6 +27,7 @@ class TransitionConfig(BaseModel):
 
 class StateMachineTemplate(AsyncObservableModel):
     model_config = ConfigDict(arbitrary_types_allowed=True)
+    _register: bool = True
     name: str = Field(...,
                       description="Name of the state machine template, used for registration and lookup, "
                                   "Will be converted to snake case for normalization."
@@ -101,4 +102,5 @@ class StateMachineTemplate(AsyncObservableModel):
     def __init_subclass__(cls, **kwargs):
         """Auto-register state machine templates when they're defined"""
         super().__init_subclass__(**kwargs)
-        StateMachineRegistry.register_machine_template(cls())
+        if cls.register:
+            StateMachineRegistry.register_machine_template(cls(name='default'))

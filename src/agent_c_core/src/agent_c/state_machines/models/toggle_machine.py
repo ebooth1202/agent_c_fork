@@ -9,7 +9,7 @@ class ToggleMachine(StateMachineTemplate):
     Has two states: 'open' and 'closed' with transitions to toggle between them.
     Automatically configured with standard toggle transitions.
     """
-
+    _register: bool = False
     def __init__(
             self,
             name: str,
