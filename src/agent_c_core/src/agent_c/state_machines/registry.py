@@ -24,14 +24,18 @@ class StateMachineRegistry:
         cls._registry[template.name] = template
 
     @classmethod
-    def create(cls, name: Union[str, 'StateMachineTemplate']) -> Optional['StateMachineInstance']:
+    def create(cls, instance_name: str,  name: Union[str, 'StateMachineTemplate']) -> Optional['StateMachineInstance']:
         """Create a state machine instance for a template by name"""
         if cls._instance_class is None:
             raise ValueError("Instance class not set for StateMachineRegistry")
 
+        if isinstance(name, StateMachineTemplate):
+            template = name
+            return cls._instance_class(instance_name, template)
+
         if name in cls._registry:
             template = cls._registry[name]
-            return cls._instance_class(name, template)
+            return cls._instance_class(instance_name, template)
         else:
             return None
 
