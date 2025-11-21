@@ -55,7 +55,14 @@ class AgentConfigurationV1(AgentConfigurationBase):
 
 
 class AgentConfigurationV2(AgentConfigurationBase, RenderVariableProvider):
-    """Version 2 of the Agent Configuration - example with new fields"""
+    """Version 2 of the Agent Configuration - example with new fields
+
+        Events emitted:
+            - state_machine_added(item, index): Emitted when a state machine is added.
+            - state_machine_removed(item, index): Emitted when a state machine is removed.
+            - state_machine_set(old, new, index): Emitted when a state machine is set
+            - state_machine_extended(item, start_index, end_index): Emitted when state machines are extended.
+    """
 
     @property
     def description(self) -> str:
@@ -163,6 +170,35 @@ class AgentConfigurationV2(AgentConfigurationBase, RenderVariableProvider):
         data["agent_name"] = self.short_name
         data["agent_key"] = self.key
 
+    def on_state_machine_added(self, item, index: int) -> None:
+        """
+        Callback when a state machine is added to the agent.
+        This can be used to ensure that the context bag has sections for the new state machine.
+        """
+        self.trigger('state_machine_added', item, index)
+
+    def on_state_machine_removed(self, item, index: int) -> None:
+        """
+        Callback when a state machine is removed from the agent.
+        This can be used to ensure that the context bag has sections for the removed state machine.
+        """
+        self.trigger('state_machine_removed', item, index)
+
+    def on_state_machine_set(self, old, new, index: int) -> None:
+        """
+        Callback when a state machine is set in the agent.
+        This can be used to ensure that the context bag has sections for the new state machine.
+        """
+        self.trigger('state_machine_set', old, new, index)
+
+    def on_state_machine_extended(self, _the_list,  start_index: int, end_index: int) -> None:
+        """
+        Callback when state machines are extended in the agent.
+        This can be used to ensure that the context bag has sections for the new state machines.
+        """
+        for index in range(start_index, end_index + 1):
+            state_machine_name = self.state_machines[index]
+            self.trigger('state_machine_extended', state_machine_name, index)
 
 
 # Union type for all versions
