@@ -39,14 +39,13 @@ class ChatUser(UpdatableModel, AgentMemoryProvider, AbstractEnvProvider, Metadat
     _workspaces: Dict[str, Any] = {}
     _tool_memcache: Dict[str, Dict[str, Any]] = {}
     _tool_provider_cache: Dict[str, Any] = {}
+    _runtime_factory: Optional['RuntimeFactoryUserAdapter'] = None
 
     @property
     def runtime_factory(self) -> Optional['RuntimeFactoryUserAdapter']:
-        """Get the runtime factory for this user."""
-        if not hasattr(self, '_runtime_factory'):
-            self._runtime_factory = None
-
+        """Get the runtime cache for this user."""
         return self._runtime_factory
+
 
     @runtime_factory.setter
     def runtime_factory(self, value: Optional['RuntimeFactoryUserAdapter']) -> None:
