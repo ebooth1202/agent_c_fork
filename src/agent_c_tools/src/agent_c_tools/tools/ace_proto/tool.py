@@ -8,16 +8,17 @@ import re
 from typing import Optional, Tuple, TYPE_CHECKING
 from datetime import datetime
 
-from agent_c.tools import Toolset, json_schema
+from agent_c.tools import Toolset
+from agent_c.tools.tool_decorator import agentc_tool
+from agent_c.agent_runtimes.models.dependency_spec import DependencySpec
 from agent_c.util.uncish_path import UNCishPath
 from agent_c_tools.helpers.token_helper import is_content_too_large
-from agent_c_tools.helpers.validate_kwargs import validate_required_fields
-from agent_c_tools.tools.workspace.tool import WorkspaceTools
 
 if TYPE_CHECKING:
     from agent_c.agent_runtimes.models.interaction_context import InteractionContext
+    from agent_c_tools.tools.workspace.tool import WorkspaceTools
 
-# Import ACE Proto API1
+# Import ACE Proto API with just-in-time import pattern
 try:
     from ts_tool import api as ace_proto
 except ImportError:
@@ -34,7 +35,10 @@ class AceProtoTools(Toolset):
     """
     name: str = "agent_code_explorer"
     use_prefix: bool = False
-    required_tools = ["WorkspaceTools"]
+    
+    dependencies = [
+        DependencySpec(package="ts-tool", import_name="ts_tool", spec=">=0.1.0")
+    ]
 
     def __init__(self, **kwargs):
         """Initialize the ACE Proto toolset.
@@ -43,26 +47,45 @@ class AceProtoTools(Toolset):
             **kwargs: Keyword arguments passed to parent Toolset class.
         """
         super().__init__(**kwargs)
+        
+        # Get workspace tools dependency
+        self.workspace_tools: Optional['WorkspaceTools'] = None
 
         # Verify ACE Proto is available
         if ace_proto is None:
             self.valid = False
             self.logger.error("ACE Proto (ts_tool) is not installed. This toolset will not function.")
 
-
     # ===== Helper Methods =====
 
-    def _validate_and_parse_path(self, path: str, context: 'InteractionContext') -> Tuple[Optional[str], Optional[str], Optional[str]]:
+    def _get_workspace_tools(self, context: 'InteractionContext') -> Optional['WorkspaceTools']:
+        """Get workspace tools instance lazily.
+        
+        Args:
+            context: Tool context for the operation
+            
+        Returns:
+            WorkspaceTools instance or None if not available
+        """
+        if self.workspace_tools is None:
+            self.workspace_tools = self.get_dependency_as("WorkspaceTools", WorkspaceTools, context)
+        return self.workspace_tools
+
+    def _validate_and_parse_path(
+        self, 
+        path: str, 
+        context: 'InteractionContext'
+    ) -> Tuple[Optional[str], Optional[str], Optional[str]]:
         """Validate UNC path and extract workspace name and relative path.
         
         Args:
-            unc_path: UNC-style path like //workspace/src/file.py
+            path: UNC-style path like //workspace/src/file.py
+            context: Tool context for the operation
             
         Returns:
-            Tuple of (error_message, workspace_name, relative_path)
-            If error_message is not None, other values should be ignored
+            Tuple of (error_message, workspace_name, relative_path).
+            If error_message is not None, other values should be ignored.
         """
-        # Use WorkspaceTools validation method
         unc_path = UNCishPath(path)
         if unc_path.source not in context.chat_user.workspaces:
             return f"Workspace '{unc_path.source}' is not accessible.", None, None
@@ -143,11 +166,15 @@ class AceProtoTools(Toolset):
         Raises:
             Exception: If file cannot be read
         """
-        result = await self.workspace_tools.read(
+        ws_tools = self._get_workspace_tools(context)
+        if ws_tools is None:
+            raise Exception("Workspace tools not available")
+            
+        result = await ws_tools.read(
             path=file_path,
             context=context,
             encoding='utf-8',
-            token_limit=25000000 # We're doing in effect internal reads
+            max_tokens=25000000  # Internal reads
         )
         
         # Check if result is an error
@@ -155,66 +182,6 @@ class AceProtoTools(Toolset):
             raise Exception(result)
         
         return result
-
-    async def _read_file_lines(
-        self,
-        file_path: str,
-        start_line: int,
-        end_line: int,
-        context: 'InteractionContext'
-    ) -> str:
-        """Read specific lines from a file via workspace tools.
-        
-        Args:
-            file_path: UNC path to file
-            start_line: Starting line (0-based)
-            end_line: Ending line (0-based, inclusive)
-            context: Tool context for the operation
-            
-        Returns:
-            File content as string
-            
-        Raises:
-            Exception: If file cannot be read
-        """
-        result = await self.workspace_tools.read_lines(
-            path=file_path,
-            start_line=start_line,
-            end_line=end_line,
-            context=context
-        )
-        
-        # Check if result is an error
-        if result.startswith('Error:') or result.startswith('ERROR:'):
-            raise Exception(result)
-        
-        return result
-
-    async def _ensure_directory(
-        self,
-        dir_path: str,
-        _: str,
-        context: 'InteractionContext'
-    ) -> None:
-        """Ensure directory exists, create if it doesn't.
-        
-        Args:
-            dir_path: UNC path to directory
-            context: Tool context for the operation
-        """
-        # Check if directory exists using workspace tools
-        result = await self.workspace_tools.is_directory(
-            path=dir_path,
-            context=context
-        )
-        
-        # If it's not a directory (doesn't exist or is a file), we need to create it
-        # The is_directory tool returns "True" or "False" as a string
-        if result.strip().lower() != "true":
-            # Create the directory by writing a dummy file and removing it
-            # Actually, workspace tools should handle directory creation automatically
-            # when writing files to non-existent directories
-            pass
 
     async def _save_analysis(
         self,
@@ -235,7 +202,16 @@ class AceProtoTools(Toolset):
         Raises:
             Exception: If file cannot be written
         """
-        result = await self.workspace_tools.write(context=context, path=location, data=content, mode='write')
+        ws_tools = self._get_workspace_tools(context)
+        if ws_tools is None:
+            raise Exception("Workspace tools not available")
+            
+        result = await ws_tools.write(
+            context=context,
+            path=location,
+            data=content,
+            mode='write'
+        )
 
         # Check if result indicates an error
         if 'error' in result.lower():
@@ -261,71 +237,46 @@ class AceProtoTools(Toolset):
             return f"Analysis saved to {save_path}"
 
     # ===== Tool Methods =====
-    @json_schema(
-        description="Analyze a source code file and extract complete structure including all classes, functions, methods, and variables with full details. Results are saved for future reference.",
-        params={
-            "file_path": {
-                "type": "string",
-                "description": "UNC path to the source file to analyze (e.g., //workspace/src/mycode.py)",
-                "required": True
-            },
-            "compact": {
-                "type": "boolean",
-                "description": "If True, generates a more compact analysis. Defaults to False for full detail.",
-                "required": False,
-                "default": False
-            },
-            "language": {
-                "type": "string",
-                "description": "Optional programming language override. If not provided, language will be auto-detected.",
-                "required": False
-            },
-            "save_location": {
-                "type": "string",
-                "description": "Optional UNC path where analysis should be saved. If not provided, saves to //workspace/code_explorer/{filename}_analyze.md",
-                "required": False
-            },
-            "return_analysis": {
-                "type": "boolean",
-                "description": "If True (default), returns full analysis markdown. If False, only returns the save location path.",
-                "required": False,
-                "default": True
-            }
-        }
-    )
-    async def explore_code_file(self, context: 'InteractionContext', **kwargs) -> str:
-        # FYI, ace_proto.explore_code() and ace_proto.get_code_context() are the same with different default styles.,
-        """Get the complete code context from a code file.
-
+    @agentc_tool()
+    async def explore_code_file(
+        self,
+        context: 'InteractionContext',
+        file_path: str,
+        compact: bool = False,
+        language: Optional[str] = None,
+        save_location: Optional[str] = None,
+        return_analysis: bool = True
+    ) -> str:
+        """
+        Analyze a source code file and extract complete structure including all classes, 
+        functions, methods, and variables with full details. Results are saved for future reference.
+        
         Performs comprehensive analysis of a source code file, extracting all classes,
-        functions, methods, and variables. Results include signatures,
-        documentation, and line numbers.
-
+        functions, methods, and variables. Results include signatures, documentation, and line numbers.
+        
+        Args:
+            file_path: UNC path to the source file to analyze (e.g., //workspace/src/mycode.py)
+            compact: If True, generates a more compact analysis. Defaults to False for full detail.
+            language: Optional programming language override. If not provided, language will be auto-detected.
+            save_location: Optional UNC path where analysis should be saved. If not provided, 
+                saves to //workspace/code_explorer/{filename}_explore.md
+            return_analysis: If True (default), returns full analysis markdown. 
+                If False, only returns the save location path.
+                
         Returns:
             Markdown analysis or save path, depending on return_analysis parameter
         """
         try:
-            # Extract parameters
-            file_path = kwargs.get("file_path")
-            language = kwargs.get("language")
-            save_location = kwargs.get("save_location")
-            compact = kwargs.get("compact", False)
-            return_analysis = kwargs.get("return_analysis", True)
-
-            # Validate required params
-            success, message = validate_required_fields(kwargs=kwargs, required_fields=['file_path'])
-            if not success:
-                return message
-
             if ace_proto is None:
+                await context.send_tool_error(
+                    self.name,
+                    ":::warning\nIn order to use the code exploration tools, ts-tool must be installed on the system"
+                )
                 return "ERROR: ACE Proto (ts_tool) is not installed"
 
             # Read file content
             self.logger.info(f"Reading file: {file_path}")
             code = await self._read_file(file_path, context)
-
-            # Get filename for language detection hint
-            filename = file_path.split('/')[-1] if '/' in file_path else file_path
 
             params = {
                 "code": code,
@@ -336,7 +287,7 @@ class AceProtoTools(Toolset):
                 params["language"] = language
 
             # Call ACE Proto API for comprehensive code exploration
-            self.logger.info(f"Analyzing code structure for: {filename}")
+            self.logger.info(f"Analyzing code structure for: {file_path}")
             result = ace_proto.explore_code(**params)
 
             if not result:
@@ -345,12 +296,15 @@ class AceProtoTools(Toolset):
             should_save = save_location or is_content_too_large(result, context)
 
             if should_save:
-            # Generate save location if not provided
+                # Generate save location if not provided
                 if not save_location:
                     error, workspace_name, _ = self._validate_and_parse_path(file_path, context)
                     if error:
                         return f"ERROR: Invalid file path: {error}"
-                    filename_base = self._generate_filename(file_path, f"explore_{'compact' if compact else 'standard'}")
+                    filename_base = self._generate_filename(
+                        file_path, 
+                        f"explore_{'compact' if compact else 'standard'}"
+                    )
                     save_location = f"//{workspace_name}/code_explorer/{filename_base}"
 
                 # Save results
@@ -364,57 +318,42 @@ class AceProtoTools(Toolset):
                 return result
 
         except Exception as e:
-            self.logger.error(f"Error in analyze_code_file: {str(e)}")
+            self.logger.error(f"Error in explore_code_file: {str(e)}")
             return f"ERROR: {str(e)}"
 
-
-
-    @json_schema(
-        description="Extract only the public interface from code (public classes, functions, methods). Filters out private/internal implementation details.",
-        params={
-            "file_path": {
-                "type": "string",
-                "description": "UNC path to the source file to analyze",
-                "required": True
-            },
-            "language": {
-                "type": "string",
-                "description": "Optional programming language override. Auto-detected if not provided.",
-                "required": False
-            },
-            "save_location": {
-                "type": "string",
-                "description": "Optional UNC path where results should be saved. Defaults to //workspace/code_explorer/{filename}_public_interface.md",
-                "required": False
-            },
-            "return_analysis": {
-                "type": "boolean",
-                "description": "If True (default), returns full interface markdown. If False, only returns save location.",
-                "required": False,
-                "default": True
-            }
-        }
-    )
-    async def get_public_interface(self, context: 'InteractionContext', **kwargs) -> str:
-        """Extract public interface from code.
-
+    @agentc_tool()
+    async def get_public_interface(
+        self,
+        context: 'InteractionContext',
+        file_path: str,
+        language: Optional[str] = None,
+        save_location: Optional[str] = None,
+        return_analysis: bool = True
+    ) -> str:
+        """
+        Extract only the public interface from code (public classes, functions, methods). 
+        Filters out private/internal implementation details.
+        
         Extracts only the public elements of the code, such as public classes,
         functions, and constants, filtering out private implementation details.
-
+        
+        Args:
+            file_path: UNC path to the source file to analyze
+            language: Optional programming language override. Auto-detected if not provided.
+            save_location: Optional UNC path where results should be saved. 
+                Defaults to //workspace/code_explorer/{filename}_public_interface.md
+            return_analysis: If True (default), returns full interface markdown. 
+                If False, only returns save location.
+                
         Returns:
             Markdown interface description or save path
         """
         try:
-            file_path = kwargs.get("file_path")
-            language = kwargs.get("language")
-            save_location = kwargs.get("save_location")
-            return_analysis = kwargs.get("return_analysis", True)
-
-            success, message = validate_required_fields(kwargs=kwargs, required_fields=['file_path'])
-            if not success:
-                return message
-
             if ace_proto is None:
+                await context.send_tool_error(
+                    self.name,
+                    ":::warning\nIn order to use the code exploration tools, ts-tool must be installed on the system"
+                )
                 return "ERROR: ACE Proto (ts_tool) is not installed"
 
             code = await self._read_file(file_path, context)
@@ -446,73 +385,51 @@ class AceProtoTools(Toolset):
             self.logger.error(f"Error in get_public_interface: {str(e)}")
             return f"ERROR: {str(e)}"
 
-    @json_schema(
-        description="Extract a specific entity (class, function, method, or variable) from code by name with configurable detail level.",
-        params={
-            "file_path": {
-                "type": "string",
-                "description": "UNC path to the source file",
-                "required": True
-            },
-            "entity_type": {
-                "type": "string",
-                "description": "Type of entity to extract: 'class', 'function', 'method', or 'variable'",
-                "required": True
-            },
-            "entity_name": {
-                "type": "string",
-                "description": "Name of the entity to extract",
-                "required": True
-            },
-            "detail_level": {
-                "type": "string",
-                "description": "Level of detail: 'summary' (basic info), 'signature' (signature only), or 'full' (complete with source code). Default is 'full'.",
-                "enum": ["summary", "signature", "full"],
-                "default": "full",
-                "required": False
-            },
-            "language": {
-                "type": "string",
-                "description": "Optional programming language override. Auto-detected if not provided.",
-                "required": False
-            },
-            "save_location": {
-                "type": "string",
-                "description": "Optional UNC path where results should be saved. Defaults to //workspace/code_explorer/{filename}_entity_{entityname}.md",
-                "required": False
-            },
-            "return_analysis": {
-                "type": "boolean",
-                "description": "If True (default), returns full entity markdown. If False, only returns save location.",
-                "required": False,
-                "default": True
-            }
-        }
-    )
-    async def get_entity_from_file(self, context: 'InteractionContext', **kwargs) -> str:
-        """Extract specific entity from code.
-
+    @agentc_tool()
+    async def get_entity_from_file(
+        self,
+        context: 'InteractionContext',
+        file_path: str,
+        entity_type: str,
+        entity_name: str,
+        detail_level: str = "full",
+        language: Optional[str] = None,
+        save_location: Optional[str] = None,
+        return_analysis: bool = True
+    ) -> str:
+        """
+        Extract a specific entity (class, function, method, or variable) from code by name 
+        with configurable detail level.
+        
         Extracts a specific named entity (class, function, method, or variable) from
         the code with the specified level of detail.
-
+        
+        Args:
+            file_path: UNC path to the source file
+            entity_type: Type of entity to extract: 'class', 'function', 'method', or 'variable'
+            entity_name: Name of the entity to extract
+            detail_level: Level of detail: 'summary' (basic info), 'signature' (signature only), 
+                or 'full' (complete with source code). Default is 'full'.
+            language: Optional programming language override. Auto-detected if not provided.
+            save_location: Optional UNC path where results should be saved. 
+                Defaults to //workspace/code_explorer/{filename}_entity_{entityname}.md
+            return_analysis: If True (default), returns full entity markdown. 
+                If False, only returns save location.
+                
         Returns:
             Markdown entity description or save path
         """
         try:
-            file_path = kwargs.get("file_path")
-            entity_type = kwargs.get("entity_type")
-            entity_name = kwargs.get("entity_name")
-            detail_level = kwargs.get("detail_level", "full")
-            language = kwargs.get("language")
-            save_location = kwargs.get("save_location")
-            return_analysis = kwargs.get("return_analysis", True)
-
-            success, message = validate_required_fields(kwargs=kwargs, required_fields=['file_path', 'entity_type', 'entity_name'])
-            if not success:
-                return message
-
             if ace_proto is None:
+                await context.send_tool_error(
+                    self.name,
+                    ":::warning\nIn order to use the code exploration tools, ts-tool must be installed on the system"
+                )
                 return "ERROR: ACE Proto (ts_tool) is not installed"
+
+            # Validate detail_level
+            if detail_level not in ["summary", "signature", "full"]:
+                return f"ERROR: Invalid detail_level '{detail_level}'. Must be 'summary', 'signature', or 'full'."
 
             code = await self._read_file(file_path, context)
 
@@ -526,9 +443,9 @@ class AceProtoTools(Toolset):
             if language:
                 params["language"] = language
 
-            result = ace_proto.get_entity(**params )
+            result = ace_proto.get_entity(**params)
 
-            should_save = save_location or is_content_too_large(result, context,max_tokens=15000)
+            should_save = save_location or is_content_too_large(result, context, max_tokens=15000)
 
             if should_save:
                 # Generate save location if not provided
@@ -548,53 +465,36 @@ class AceProtoTools(Toolset):
             self.logger.error(f"Error in get_entity_from_file: {str(e)}")
             return f"ERROR: {str(e)}"
 
-    ### These primarily return string data rather than markdown or saving to a file, with 1 exception on get_entity_source
-    @json_schema(
-        description="Get just the documentation/docstring for a specific entity or module without source code.",
-        params={
-            "file_path": {
-                "type": "string",
-                "description": "UNC path to the source file",
-                "required": True
-            },
-            "entity_type": {
-                "type": "string",
-                "description": "Type of entity: 'class', 'function', 'method', or 'module' (for module-level docs)",
-                "required": True
-            },
-            "entity_name": {
-                "type": "string",
-                "description": "Name of the entity (leave empty string for module-level documentation)",
-                "required": False
-            },
-            "language": {
-                "type": "string",
-                "description": "Optional programming language override. Auto-detected if not provided.",
-                "required": False
-            }
-        }
-    )
-    async def get_entity_documentation(self, context: 'InteractionContext', **kwargs) -> str:
-        """Get documentation for a specific entity or module.
-
+    @agentc_tool()
+    async def get_entity_documentation(
+        self,
+        context: 'InteractionContext',
+        file_path: str,
+        entity_type: str,
+        entity_name: str = "",
+        language: Optional[str] = None
+    ) -> str:
+        """
+        Get just the documentation/docstring for a specific entity or module without source code.
+        
         Extracts just the documentation/docstring of a specific entity or the module
         itself, without source code or other details.
-
+        
+        Args:
+            file_path: UNC path to the source file
+            entity_type: Type of entity: 'class', 'function', 'method', or 'module' (for module-level docs)
+            entity_name: Name of the entity (leave empty string for module-level documentation)
+            language: Optional programming language override. Auto-detected if not provided.
+            
         Returns:
-            Documentation or save path
+            Documentation string
         """
         try:
-            file_path = kwargs.get("file_path")
-            entity_type = kwargs.get("entity_type")
-            entity_name = kwargs.get("entity_name")
-            language = kwargs.get("language", None)
-
-            success, message = validate_required_fields(kwargs=kwargs,
-                                                        required_fields=['file_path', 'entity_type', 'entity_name'])
-            if not success:
-                return message
-
             if ace_proto is None:
+                await context.send_tool_error(
+                    self.name,
+                    ":::warning\nIn order to use the code exploration tools, ts-tool must be installed on the system"
+                )
                 return "ERROR: ACE Proto (ts_tool) is not installed"
 
             code = await self._read_file(file_path, context)
@@ -611,7 +511,7 @@ class AceProtoTools(Toolset):
 
             if docs is None:
                 target = "module" if entity_type == "module" else f"{entity_type} '{entity_name}'"
-                return f"INFORMATION: No documentation found for {target}: {entity_type} '{entity_name}' in {file_path}"
+                return f"INFORMATION: No documentation found for {target} in {file_path}"
 
             result = f"{entity_name or 'Module'}\n\n{docs}"
 
@@ -621,64 +521,42 @@ class AceProtoTools(Toolset):
             self.logger.error(f"Error in get_entity_documentation: {str(e)}")
             return f"ERROR: {str(e)}"
 
-    @json_schema(
-        description="Get the source code for a specific entity (class, function, method, or variable) without additional metadata.",
-        params={
-            "file_path": {
-                "type": "string",
-                "description": "UNC path to the source file",
-                "required": True
-            },
-            "entity_type": {
-                "type": "string",
-                "description": "Type of entity: 'class', 'function', 'method', or 'variable' etc...",
-                "required": True
-            },
-            "entity_name": {
-                "type": "string",
-                "description": "Name of the entity",
-                "required": True
-            },
-            "language": {
-                "type": "string",
-                "description": "Optional programming language override. Auto-detected if not provided.",
-                "required": False
-            },
-            "save_location": {
-                "type": "string",
-                "description": "Optional UNC path where source should be saved. Defaults to //workspace/code_explorer/{filename}_entity_{entityname}_source.md",
-                "required": False
-            },
-            "return_analysis": {
-                "type": "boolean",
-                "description": "If True (default), returns the source code to the agent. If False, only returns save location.",
-                "default": True,
-                "required": False
-            }
-        }
-    )
-    async def get_entity_source(self, context: 'InteractionContext', **kwargs) -> str:
-        """Get source code for a specific entity.
-
+    @agentc_tool()
+    async def get_entity_source(
+        self,
+        context: 'InteractionContext',
+        file_path: str,
+        entity_type: str,
+        entity_name: str,
+        language: Optional[str] = None,
+        save_location: Optional[str] = None,
+        return_analysis: bool = True
+    ) -> str:
+        """
+        Get the source code for a specific entity (class, function, method, or variable) 
+        without additional metadata.
+        
         Extracts just the source code of a specific entity without additional metadata.
-
+        
+        Args:
+            file_path: UNC path to the source file
+            entity_type: Type of entity: 'class', 'function', 'method', or 'variable'
+            entity_name: Name of the entity
+            language: Optional programming language override. Auto-detected if not provided.
+            save_location: Optional UNC path where source should be saved. 
+                Defaults to //workspace/code_explorer/{filename}_entity_{entityname}_source.md
+            return_analysis: If True (default), returns the source code to the agent. 
+                If False, only returns save location.
+                
         Returns:
             Source code or save path
         """
         try:
-            file_path = kwargs.get("file_path")
-            entity_type = kwargs.get("entity_type")
-            entity_name = kwargs.get("entity_name")
-            language = kwargs.get("language")
-            save_location = kwargs.get("save_location")
-            return_analysis = kwargs.get("return_analysis", True)
-
-            success, message = validate_required_fields(kwargs=kwargs,
-                                                        required_fields=["file_path", "entity_type", "entity_name"])
-            if not success:
-                return message
-
             if ace_proto is None:
+                await context.send_tool_error(
+                    self.name,
+                    ":::warning\nIn order to use the code exploration tools, ts-tool must be installed on the system"
+                )
                 return "ERROR: ACE Proto (ts_tool) is not installed"
 
             code = await self._read_file(file_path, context)
@@ -722,52 +600,37 @@ class AceProtoTools(Toolset):
             self.logger.error(f"Error in get_entity_source: {str(e)}")
             return f"ERROR: {str(e)}"
 
-    @json_schema(
-        description="Get just the signature of a specific entity (class, function, or method) without implementation details.",
-        params={
-            "file_path": {
-                "type": "string",
-                "description": "UNC path to the source file",
-                "required": True
-            },
-            "entity_type": {
-                "type": "string",
-                "description": "Type of entity: 'class', 'function', or 'method'",
-                "required": True
-            },
-            "entity_name": {
-                "type": "string",
-                "description": "Name of the entity",
-                "required": True
-            },
-            "language": {
-                "type": "string",
-                "description": "Optional programming language override. Auto-detected if not provided.",
-                "required": False
-            }
-        }
-    )
-    async def get_entity_signature(self, context: 'InteractionContext', **kwargs) -> str:
-        """Get signature for a specific entity.
-
+    @agentc_tool()
+    async def get_entity_signature(
+        self,
+        context: 'InteractionContext',
+        file_path: str,
+        entity_type: str,
+        entity_name: str,
+        language: Optional[str] = None
+    ) -> str:
+        """
+        Get just the signature of a specific entity (class, function, or method) 
+        without implementation details.
+        
         Extracts just the signature (declaration) of a specific entity without
         implementation details or documentation.
-
+        
+        Args:
+            file_path: UNC path to the source file
+            entity_type: Type of entity: 'class', 'function', or 'method'
+            entity_name: Name of the entity
+            language: Optional programming language override. Auto-detected if not provided.
+            
         Returns:
-            Signature or save path
+            Signature string
         """
         try:
-            file_path = kwargs.get("file_path")
-            entity_type = kwargs.get("entity_type")
-            entity_name = kwargs.get("entity_name")
-            language = kwargs.get("language")
-
-            success, message = validate_required_fields(kwargs=kwargs,
-                                                        required_fields=['file_path', 'entity_type', 'entity_name'])
-            if not success:
-                return message
-
             if ace_proto is None:
+                await context.send_tool_error(
+                    self.name,
+                    ":::warning\nIn order to use the code exploration tools, ts-tool must be installed on the system"
+                )
                 return "ERROR: ACE Proto (ts_tool) is not installed"
 
             code = await self._read_file(file_path, context)
@@ -793,40 +656,33 @@ class AceProtoTools(Toolset):
             self.logger.error(f"Error in get_entity_signature: {str(e)}")
             return f"ERROR: {str(e)}"
 
-    @json_schema(
-        description="Get a high-level summary of code structure with counts of classes, functions, and variables. Quick overview without full details.",
-        params={
-            "file_path": {
-                "type": "string",
-                "description": "UNC path to the source file to analyze",
-                "required": True
-            },
-            "language": {
-                "type": "string",
-                "description": "Optional programming language override. Auto-detected if not provided.",
-                "required": False
-            }
-        }
-    )
-    async def get_code_summary(self, context: 'InteractionContext', **kwargs) -> str:
-        """Get high-level code summary.
-
+    @agentc_tool()
+    async def get_code_summary(
+        self,
+        context: 'InteractionContext',
+        file_path: str,
+        language: Optional[str] = None
+    ) -> str:
+        """
+        Get a high-level summary of code structure with counts of classes, functions, and variables. 
+        Quick overview without full details.
+        
         Provides a quick overview of the code including counts of classes,
         functions, and variables, without detailed information about each entity.
-
+        
+        Args:
+            file_path: UNC path to the source file to analyze
+            language: Optional programming language override. Auto-detected if not provided.
+            
         Returns:
             Markdown summary
         """
         try:
-            # Extract parameters
-            file_path = kwargs.get("file_path")
-            language = kwargs.get("language")
-
-            success, message = validate_required_fields(kwargs=kwargs, required_fields=['file_path'])
-            if not success:
-                return message
-
             if ace_proto is None:
+                await context.send_tool_error(
+                    self.name,
+                    ":::warning\nIn order to use the code exploration tools, ts-tool must be installed on the system"
+                )
                 return "ERROR: ACE Proto (ts_tool) is not installed"
 
             # Read file content
@@ -847,35 +703,3 @@ class AceProtoTools(Toolset):
         except Exception as e:
             self.logger.error(f"Error in get_code_summary: {str(e)}")
             return f"ERROR: {str(e)}"
-
-
-    # Removing for now, as we can control this via prompt, but leaving code here for future reference
-    # @json_schema(
-    #     description="List all programming languages supported by the code analyzer. Use this to check if a specific language can be analyzed.",
-    #     params={}
-    # )
-    # async def list_supported_languages(self, **kwargs) -> str:
-    #     """List all supported programming languages.
-    #
-    #     Returns:
-    #         Markdown-formatted list of supported languages
-    #     """
-    #     try:
-    #         if ace_proto is None:
-    #             return "ERROR: ACE Proto (ts_tool) is not installed"
-    #
-    #         languages = ace_proto.get_supported_languages()
-    #
-    #         # Format as markdown list
-    #         md_lines = ["# Supported Programming Languages\n"]
-    #         for lang in sorted(languages):
-    #             md_lines.append(f"- {lang}")
-    #
-    #         return "\n".join(md_lines)
-    #
-    #     except Exception as e:
-    #         self.logger.error(f"Error listing languages: {str(e)}")
-    #         return f"ERROR: {str(e)}"
-
-# Register the toolset
-Toolset.register(AceProtoTools, required_tools=['WorkspaceTools'])
