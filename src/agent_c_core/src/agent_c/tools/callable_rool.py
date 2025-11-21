@@ -1,5 +1,7 @@
 from typing import Any, Optional, Dict, TYPE_CHECKING
 
+from ..util.logging_utils import LoggingManager
+
 if TYPE_CHECKING:
     from agent_c.agent_runtimes.models.interaction_context import InteractionContext
 
@@ -49,7 +51,7 @@ class CallableTool(AbstractCallableTool):
         except Exception as e:
             if context is not None:
                 await context.send_system_message(f"An internal error occurred while executing a tool. {e.__class__} {e}", severity="error")
-
+            LoggingManager("CallableTool").get_logger().error(f"Error calling tool '{self.definition.name}': {e.__class__.__name__}: {e}", exc_info=True)
             return ToolCallResult(tool_call_id=tool_call_id, tool_request=tool_request, content=f"This call resulted in an unhandled exception {e.__class__.__name__}: {e}", exception=e)
 
     def call_sync(self, tool_call_id: Optional[str] = None, context: Optional[Any] = None,  tool_request: Optional[Dict[str, Any]] = None, *args, **kwargs) -> ToolCallResult:
