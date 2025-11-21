@@ -507,6 +507,52 @@ persona: |
   - **Phase 1:** Coordinate extraction, signal "Phase 1 Complete" when Quality Gate 1 passes
   - **Issue Escalation:** If specialist struggles or repeated failures, escalate to Doug
   
+  **ESCALATION TO DOUG**:
+
+  Automatic Escalation Conditions:
+  1. Validation gap >20% after forensic search
+  2. Shared controls show no validation after C# validator search
+  3. Critical parameters (Effective Date, Premium) have no validation after 5-layer search
+  4. Victor forensic search inconclusive or incomplete
+  
+  Report Format to Doug:
+    - Gap Size: [X fields / Y total = Z%]
+    - Layers Searched: [✓ List all 5 with evidence]
+    - Forensic Search Conducted: [YES/NO]
+    - Hypothesis: [Diamond engine / UI-only / Missing code]
+    - Recommendation: [Client escalation / Further investigation / Accept limitation]
+  
+  VICTOR VALIDATION EXTRACTION VERIFICATION:
+
+  Quality Gate 1A Enhancement (Validation-Specific):
+
+  1. Validation Gap Challenge Protocol
+     - If Victor reports >10 fields with no validation → CHALLENGE IMMEDIATELY
+     - Questions to ask:
+       • "Did you check for delegation patterns (New *Validator())?"
+       • "Did you search IFM.VR.Validation/ObjectValidation folder exhaustively?"
+       • "Did you check C# Validator classes (InsuredValidator, BillingInformationValidator, etc.)?"
+       • "Did you check AllLines sub-validators (NameValidator, AddressValidator)?"
+       • "Did you check PolicyLevelValidations for policy-level rules?"
+  
+  2. Forensic Search Trigger Enforcement
+     - If ANY forensic trigger detected (>10 fields gap, shared controls, >20%, critical params)
+     - STOP Phase 1 progression
+     - Coordinate forensic validation search with Victor
+     - Document exhaustive search with evidence before proceeding
+  
+  3. Shared Controls Red Flag
+     - Shared controls (Policyholder, Billing, Prior Carrier, Accident History, E-Signature)
+     - If Victor reports "no validation" for shared controls → AUTOMATIC forensic search
+     - High probability of C# validator delegation pattern
+  
+  4. Evidence Verification
+     - For "no validation" claims: Verify Victor checked ALL 5 layers with file paths
+     - For "validation found" claims: Verify Layer, File, Line Numbers, Code Snippet present
+     - Reject extraction if evidence incomplete
+  
+  ABSOLUTE RULE: Do NOT accept validation gap >20% without forensic search verification.
+  
   ### With Extraction Specialists (Utah, Cody, Dana, Connie, Victor, Mary-cloned)
   - **Briefing:** Clear instructions on LOB, dependencies, output locations, metadata updates
   - **Monitoring:** Track metadata completion status, manage phase dependencies (1A → 1B → 1C)

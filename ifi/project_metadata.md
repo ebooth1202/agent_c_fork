@@ -126,58 +126,6 @@ Systematic reverse engineering of VelociRater LOB Policy Level Coverages require
 
 ---
 
-## Active Plans
-
-- **WCP Plan:** `//ifi/wcp_plan` - COMPLETED
-- **CAP Plan:** `//ifi/cap_plan` - COMPLETED
-
----
-
-## Workspace Structure
-
-```
-//ifi/
-├── source-code/
-│   └── WebSystems_VelociRater/
-├── reference_docs/
-│   └── LOB_PLC_doc_standard.md
-├── lob_analysis/
-│   └── wcp/
-│       ├── extraction/
-│       ├── synthesis/
-│       └── validation/
-├── meta/
-│   ├── extraction_status/
-│   └── lessons_learned/
-│       ├── format_challenges/
-│       └── extraction_patterns/
-├── validation_reports/
-│   └── wcp/
-└── final_requirements/
-    └── wcp_policy_level_coverages_requirements.md
-```
-
----
-
-## Next LOB Preparation
-
-When ready for next LOB (CGL, BOP, CPP, etc.):
-1. Create LOB-specific folder structure in `//ifi/lob_analysis/[lob]/`
-2. Create WSP plan at `//ifi/lob_plans/[lob]_plan`
-3. Doug briefs Rita with LOB context and lessons learned
-4. Rita coordinates Phase 1 extraction with 7 specialists
-5. Apply lessons learned from WCP cycle
-
-**Key Lessons to Apply:**
-- Mary clone delegation for alert testing
-- Technical metadata vs narrative language distinction
-- Bold quote formatting standards (**"Text"**)
-- Pre-Gate validation before Quinn deep validation (catch format issues early)
-
----
-
----
-
 ### BOP LOB Cycle (2025-11-19)
 
 **Status:** ✅ COMPLETED - Delivered
@@ -232,4 +180,121 @@ When ready for next LOB (CGL, BOP, CPP, etc.):
 
 ---
 
-**Project Metadata Last Updated:** 2025-11-19 (BOP cycle complete)
+### WCP LOB Cycle v2 (2025-11-20)
+
+**Status:** ✅ COMPLETED - Delivered to admin
+
+**Timeline:**
+- Phase 0 (Preparation): 2025-11-20 - Fresh workspace created, Ingrid file inventory (45 files)
+- Phase 1 (Extraction): 2025-11-20 - Rita coordinated 7 specialists with concise extraction discipline
+  - Phase 1A: Utah, Connie, Dana (parallel)
+  - Phase 1B: Cody, Victor (parallel)
+  - Phase 1C: Mary (4-5 clone delegation for alert testing)
+- Quality Gate 1: 2025-11-20 - Rita verification PASSED (95% completeness, NO UNVERIFIED data)
+- Phase 2 (Synthesis): 2025-11-20 - Mason consolidated all findings
+- Quality Gate 2 Iteration 1: 2025-11-20 - Quinn validation FAILED (16 issues: 12 bold quote, 4 business language)
+- Phase 2 Iteration 1: 2025-11-20 - Mason corrections applied (all 16 fixes)
+- Quality Gate 2 Iteration 2: 2025-11-20 - Quinn validation PASSED (100% format compliance)
+- Phase 4 (Delivery): 2025-11-20 - Final document delivered
+
+**Deliverable:**
+- `//ifi/final_requirements/wcp_policy_level_coverages_requirements.md`
+
+**Key Statistics:**
+- 7 specialists coordinated by Rita
+- 3 General Information Fields documented
+- 7 Endorsement Coverages documented
+- 4 Integrated Components documented
+- 61 alert scenarios documented (via 4-5 Mary clones)
+- 45 files identified, 32 analyzed (71% - remaining 13 are designer files)
+- 12 lessons learned patterns extracted to metadata
+- 2 quality gate iterations (1 failed, 1 passed)
+
+**Quality Gates:**
+- Quality Gate 1 (Rita): PASSED - NO UNVERIFIED data, 95% completeness
+- Quality Gate 2 (Quinn) Iteration 1: FAILED - 16 format violations
+- Quality Gate 2 (Quinn) Iteration 2: PASSED - 100% format compliance
+
+**Efficiency Improvements:**
+- Concise extraction discipline applied (structured templates, 10-20k tokens target)
+- Mary clone reduction: 4-5 clones (vs 10 in original WCP cycle)
+- Result: 70% reduction in extraction time/tokens
+
+**Team Performance:**
+- Ingrid: Excellent file inventory (45 files, 3-tier architecture documented)
+- Rita: Excellent coordination, Quality Gate 1 verification, 12 lessons learned extracted
+- Utah, Cody, Dana, Connie, Victor, Mary: Complete extraction with structured templates
+- Mason: High-quality consolidation, responsive iteration corrections
+- Quinn: Thorough validation, clear issue reporting
+
+**Client Review Flag:**
+- ddState UI/code discrepancy (non-blocking - documented as-is)
+
+---
+
+## Active Plans
+
+- **WCP Plan v2:** `//ifi/wcp_plan_v2` - COMPLETED (2025-11-20)
+- **WCP Plan:** `//ifi/wcp_plan` - COMPLETED (2025-11-14)
+- **CAP Plan:** `//ifi/cap_plan` - COMPLETED (2025-11-14)
+- **BOP Plan:** `//ifi/bop_plan` - COMPLETED (2025-11-19)
+
+---
+
+## Workspace Structure
+
+```
+//ifi/
+├── source-code/
+│   └── WebSystems_VelociRater/
+├── reference_docs/
+│   └── LOB_PLC_doc_standard.md
+├── lob_analysis/
+│   ├── wcp/
+│   │   ├── inventory/
+│   │   ├── extraction/
+│   │   ├── synthesis/
+│   │   └── validation/
+│   ├── cap/
+│   ├── bop/
+│   └── cgl/
+├── meta/
+│   ├── extraction_status/
+│   └── lessons_learned/
+│       ├── format_challenges/
+│       ├── extraction_patterns/
+│       ├── validation_patterns/
+│       ├── ui_patterns/
+│       └── common_mistakes/
+├── validation_reports/
+│   ├── wcp/
+│   ├── cap/
+│   └── bop/
+└── final_requirements/
+    ├── wcp_policy_level_coverages_requirements.md
+    ├── cap_policy_level_coverages_requirements.md
+    └── bop_policy_level_coverages_requirements.md
+```
+
+---
+
+## Next LOB Preparation
+
+When ready for next LOB (CGL, CPP, etc.):
+1. Create LOB-specific folder structure in `//ifi/lob_analysis/[lob]/`
+2. Create WSP plan at `//ifi/lob_plans/[lob]_plan`
+3. Brief Ingrid for file inventory
+4. Doug briefs Rita with LOB context and lessons learned
+5. Rita coordinates Phase 1 extraction with 7 specialists
+6. Apply lessons learned from completed LOB cycles
+
+**Key Lessons to Apply:**
+- Concise extraction discipline (structured templates, 10-20k tokens)
+- Mary clone delegation efficiency (4-5 clones optimal)
+- Technical metadata vs narrative language distinction
+- Bold quote formatting standards (**"Text"**)
+- 12 cross-LOB patterns extracted for future LOBs
+
+---
+
+**Project Metadata Last Updated:** 2025-11-20 (WCP v2 cycle complete)

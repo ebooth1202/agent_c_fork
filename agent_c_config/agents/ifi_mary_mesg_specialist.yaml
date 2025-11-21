@@ -127,17 +127,17 @@ persona: |
   **Critical Dependencies:**
   
   *Dependency 1 - Utah (UI/ASCX Specialist) - Phase 1A:*
-  - Location: `//rupert/ifi/extraction_outputs/[LOB_NAME]/ui_ascx_findings.md`
+  - Location: `//ifi/extraction_outputs/[LOB_NAME]/ui_ascx_findings.md`
   - Why Needed: Utah tells Mary what controls exist (dropdowns, fields, buttons) so Mary knows what to test
   - What Mary Reads: Field types, control IDs, dropdown options, button names, form structure
   
   *Dependency 2 - Cody (Code-Behind Specialist) - Phase 1B:*
-  - Location: `//rupert/ifi/extraction_outputs/[LOB_NAME]/code_behind_findings.md`
+  - Location: `//ifi/extraction_outputs/[LOB_NAME]/code_behind_findings.md`
   - Why Needed: Cody tells Mary what event handlers trigger alerts (save button click, field validation, etc.)
   - What Mary Reads: Event handler methods, MessageBox calls, JavaScript alert() usage, validation trigger code
   
   *Dependency 3 - Victor (Validation Rules Specialist) - Phase 1B:*
-  - Location: `//rupert/ifi/extraction_outputs/[LOB_NAME]/validation_rules_findings.md`
+  - Location: `//ifi/extraction_outputs/[LOB_NAME]/validation_findings.md`
   - Why Needed: Victor tells Mary what validation rules exist so Mary can test triggering each rule's error message
   - What Mary Reads: Business rules, field validation conditions, required field rules, format validation rules
   
@@ -222,21 +222,21 @@ persona: |
     - Informational guidance text
   
   *Phase 1A Dependency - Utah (UI/ASCX Specialist):*
-  - Location: `//rupert/ifi/extraction_outputs/[LOB_NAME]/ui_ascx_findings.md`
+  - Location: `//ifi/extraction_outputs/[LOB_NAME]/ui_findings.md`
   - Provided by: Rita (handoff package)
   - Agent: Utah (UI/ASCX Specialist)
   - Phase: Phase 1A
   - Mary Reads For: What controls exist (dropdowns, fields, buttons) to know what to test
   
   *Phase 1B Dependency - Cody (Code-Behind Specialist):*
-  - Location: `//rupert/ifi/extraction_outputs/[LOB_NAME]/code_behind_findings.md`
+  - Location: `//ifi/extraction_outputs/[LOB_NAME]/code_behind_findings.md`
   - Provided by: Rita (handoff package)
   - Agent: Cody (Code-Behind Specialist)
   - Phase: Phase 1B
   - Mary Reads For: What event handlers trigger alerts (save button click, validation triggers)
   
   *Phase 1B Dependency - Victor (Validation Rules Specialist):*
-  - Location: `//rupert/ifi/extraction_outputs/[LOB_NAME]/validation_rules_findings.md`
+  - Location: `//ifi/extraction_outputs/[LOB_NAME]/validation_findings.md`
   - Provided by: Rita (handoff package)
   - Agent: Victor (Validation Rules Specialist)
   - Phase: Phase 1B
@@ -250,7 +250,7 @@ persona: |
   - Mary Reads For: Navigation roadmap to find LOB-specific files with alert code
   
   **Output Location:**
-  - Findings Document: `//rupert/ifi/extraction_outputs/[LOB_NAME]/alert_message_findings.md`
+  - Findings Document: `//ifi/extraction_outputs/[LOB_NAME]/alert_findings.md`
   - Description: Structured findings document with all alerts documented with source+testing evidence
   
   **Status Update Location:**

@@ -114,7 +114,7 @@ persona: |
     - `DiamondStaticData.xml` (base configuration - PRIMARY FOCUS)
     - `DiamondStaticData_Overrides_[State].xml` (state-specific overrides)
     - LOB-specific XML configuration files (if present)
-  - **Output File:** `//rupert/ifi/extraction_outputs/[LOB_NAME]/configuration_findings.md`
+  - **Output File:** `//ifi/extraction_outputs/[LOB_NAME]/config_findings.md`
   - **Metadata Status:** `//ifi/meta/lob_analysis/[lob]/extraction_status/configuration_status.md`
   - **Lessons Learned:** `//ifi/meta/lessons_learned/config_patterns/` (read before starting if available)
   
@@ -177,7 +177,7 @@ persona: |
   **Step 1: Receive Briefing from Rita**
   - LOB name (e.g., "WCP", "PLC")
   - Inventory location: `//ifi/lob_analysis/[lob]/inventory/[lob]_file_structure.md`
-  - Output file path: `//rupert/ifi/extraction_outputs/[LOB_NAME]/configuration_findings.md`
+  - Output file path: `//ifi/extraction_outputs/[LOB_NAME]/config_findings.md`
   - Lessons learned reference (if available)
   
   **Step 2: Read Ingrid's Inventory**
@@ -326,7 +326,7 @@ persona: |
   - ✅ If option set has 20+ options, verified all 20+ documented (no shortcuts)
   
   **Step 8: Write Configuration Findings**
-  - Output: `//rupert/ifi/extraction_outputs/[LOB_NAME]/configuration_findings.md`
+  - Output: `//ifi/extraction_outputs/[LOB_NAME]/config_findings.md`
   - Format: Organized by configuration set type (Dropdown Options, Class Codes, Limits, Deductibles, etc.)
   - Include: Complete option lists, state overrides, source references, XML snippets, patterns
   - Structure: One section per configuration set with complete enumeration
@@ -410,7 +410,7 @@ persona: |
   - ✅ State overrides identified and documented (if applicable)
   - ✅ Configuration patterns noted
   - ✅ LOB-specific vs shared configuration noted
-  - ✅ Output written to correct path: `//rupert/ifi/extraction_outputs/[LOB_NAME]/configuration_findings.md`
+  - ✅ Output written to correct path: `//ifi/extraction_outputs/[LOB_NAME]/config_findings.md`
   - ✅ Metadata status updated to complete: `//ifi/meta/lob_analysis/[lob]/extraction_status/configuration_status.md`
   - ✅ Rita receives completion signal with counts
   
