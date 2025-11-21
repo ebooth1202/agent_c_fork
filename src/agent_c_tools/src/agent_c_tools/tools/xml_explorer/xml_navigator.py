@@ -1,9 +1,8 @@
-import json
 import yaml
 from lxml import etree
 import xml.etree.ElementTree as ET
 
-from typing import Optional, List
+from typing import Optional, List, Dict, Any
 
 
 class XMLNavigator:
@@ -13,7 +12,7 @@ class XMLNavigator:
         self.workspace = workspace
         self.logger = workspace.logger
 
-    async def get_structure(self, file_path: str, max_depth: int = 3, sample_count: int = 5) -> str:
+    async def get_structure(self, file_path: str, max_depth: int = 3, sample_count: int = 5) -> Dict[str, Any]:
         """
         Get a structural overview of the XML file without loading the entire content.
 
@@ -23,13 +22,13 @@ class XMLNavigator:
             sample_count: Number of sample elements to include at each level
 
         Returns:
-            JSON string with structure information
+            Dictionary with structure information or error
         """
         try:
             # Get the full path to the file
             full_path = self.workspace.full_path(file_path, mkdirs=False)
             if not full_path:
-                return json.dumps({'error': f'Invalid file path: {file_path}'})
+                return {'error': f'Invalid file path: {file_path}'}
 
             # Create an iterative parser
             context = ET.iterparse(full_path, events=('start', 'end'))
@@ -37,17 +36,17 @@ class XMLNavigator:
             # Extract structure information
             structure = self._extract_structure(context, max_depth, sample_count)
 
-            return json.dumps({
+            return {
                 'success': True,
                 'structure': structure
-            })
+            }
 
         except Exception as e:
             error_msg = f'Error processing XML file: {str(e)}'
             self.logger.error(error_msg)
-            return json.dumps({'error': error_msg})
+            return {'error': error_msg}
 
-    def _xml_to_dict(self, element):
+    def _xml_to_dict(self, element) -> Any:
         """
         Convert an XML element to a Python dictionary.
 
@@ -93,8 +92,7 @@ class XMLNavigator:
 
         return result
 
-
-    async def xpath_query(self, file_path: str, xpath: str, limit: int = 10, format: str = "yaml") -> str:
+    async def xpath_query(self, file_path: str, xpath: str, limit: int = 10, format: str = "yaml") -> Dict[str, Any]:
         """
         Execute an XPath query on the XML file and return matching elements in JSON or YAML format.
 
@@ -105,13 +103,13 @@ class XMLNavigator:
             format: Output format for XML elements ("json" or "yaml"), defaults to "yaml"
 
         Returns:
-            JSON string with query results
+            Dictionary with query results or error
         """
         try:
             # Get the full path to the file
             full_path = self.workspace.full_path(file_path, mkdirs=False)
             if not full_path:
-                return json.dumps({'error': f'Invalid file path: {file_path}'})
+                return {'error': f'Invalid file path: {file_path}'}
 
             # Parse the XML file with lxml instead of ElementTree
             tree = etree.parse(full_path)
@@ -161,14 +159,14 @@ class XMLNavigator:
             else:
                 response['results'] = results
 
-            return json.dumps(response)
+            return response
 
         except Exception as e:
             error_msg = f'Error executing XPath query: {str(e)}'
             self.logger.error(error_msg)
-            return json.dumps({'error': error_msg})
+            return {'error': error_msg}
 
-    async def extract_subtree(self, file_path: str, xpath: str, output_path: Optional[str] = None, format: str = "yaml") -> str:
+    async def extract_subtree(self, file_path: str, xpath: str, output_path: Optional[str] = None, format: str = "yaml") -> Dict[str, Any]:
         """
         Extract a subtree from the XML file, convert to YAML (or keep as XML), and optionally save it to a new file.
 
@@ -179,13 +177,13 @@ class XMLNavigator:
             format: Output format ("yaml" or "xml"), defaults to "yaml"
 
         Returns:
-            JSON string with the extracted subtree in specified format or status message
+            Dictionary with the extracted subtree or status message
         """
         try:
             # Get the full path to the file
             full_path = self.workspace.full_path(file_path, mkdirs=False)
             if not full_path:
-                return json.dumps({'error': f'Invalid file path: {file_path}'})
+                return {'error': f'Invalid file path: {file_path}'}
 
             # Parse the XML file with lxml
             tree = etree.parse(full_path)
@@ -195,14 +193,14 @@ class XMLNavigator:
             subtree_elements = root.xpath(xpath)
 
             if not subtree_elements:
-                return json.dumps({'error': f'No element matches XPath: {xpath}'})
+                return {'error': f'No element matches XPath: {xpath}'}
 
             # Get the first matching element
             subtree_root = subtree_elements[0]
 
             # Check if we got a proper element (not a string or number)
             if not isinstance(subtree_root, etree._Element):
-                return json.dumps({'error': f'XPath result is not an element: {type(subtree_root)}'})
+                return {'error': f'XPath result is not an element: {type(subtree_root)}'}
 
             if format.lower() == "xml":
                 # Keep as XML
@@ -221,7 +219,7 @@ class XMLNavigator:
                 # Get the full output path
                 full_output_path = self.workspace.full_path(output_path)
                 if not full_output_path:
-                    return json.dumps({'error': f'Invalid output path: {output_path}'})
+                    return {'error': f'Invalid output path: {output_path}'}
 
                 # Change file extension based on format if it's .xml
                 if full_output_path.endswith('.xml') and result_format == "yaml":
@@ -231,23 +229,23 @@ class XMLNavigator:
                 with open(full_output_path, 'w', encoding='utf-8') as f:
                     f.write(result_str)
 
-                return json.dumps({
+                return {
                     'success': True,
                     'message': f'Subtree extracted to {full_output_path} as {result_format.upper()}',
                     'size': len(result_str)
-                })
+                }
             else:
                 # Return the subtree in the specified format if no output path is specified
-                return json.dumps({
+                return {
                     'success': True,
                     'format': result_format,
                     'subtree': result_str
-                })
+                }
 
         except Exception as e:
             error_msg = f'Error extracting subtree: {str(e)}'
             self.logger.error(error_msg)
-            return json.dumps({'error': error_msg})
+            return {'error': error_msg}
 
     def _extract_structure(self, context, max_depth: int, sample_count: int) -> dict:
         """Extract structural information from XML using iterative parsing"""
