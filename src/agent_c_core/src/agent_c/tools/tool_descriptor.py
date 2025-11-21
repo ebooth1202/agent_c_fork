@@ -170,12 +170,11 @@ class ToolDescriptor(ToolDefinition):
 
         self.is_async = inspect.iscoroutinefunction(self._wrapped_func)
 
-        if use_prefix != False:
-            # If use_prefix is not explicitly False, check class attribute if available
-            if owner and hasattr(owner, 'prefix_tool_names'):
-                self._use_prefix = getattr(owner, 'prefix_tool_names')
-            else:
-                self._use_prefix = True
+        self._use_prefix = use_prefix
+
+        if self._use_prefix is None and owner and hasattr(owner, 'prefix_tool_names'):
+            self._use_prefix = getattr(owner, 'prefix_tool_names')
+
 
         if name_prefix is None and owner and hasattr(owner, 'name'):
             self._name_prefix = getattr(owner, 'name')
