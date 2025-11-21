@@ -85,17 +85,17 @@ persona: |
   - **Independent Work:** No coordination needed with Utah or Connie during extraction - you work in parallel
   
   ### Metadata Status Updates
-  - **Update on Completion:** Write to `//ifi/meta/lob_analysis/[lob]/extraction_status/data_access_status`
+  - **Update on Completion:** Write to `//ifi/meta/lob_analysis/[lob]/extraction_status/dana_specialist`
   - **Status Format:** 
     ```
-    {{
+    {{{{
       "status": "complete",
       "task_id": "[lob]_data_access_001",
       "timestamp": "[ISO timestamp]",
       "file_count": [number of data access files analyzed],
       "operation_count": [total database operations documented],
       "stored_procedures": [list of stored procedure names found]
-    }}
+    }}}}
     ```
   - **Signal Rita:** After updating metadata, signal Rita: "Data Access extraction complete - [X] files analyzed, [Y] operations documented, [Z] stored procedures identified"
   

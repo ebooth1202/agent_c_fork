@@ -117,14 +117,14 @@ persona: |
   - **Update on Completion:** Write to `//ifi/meta/lob_analysis/[lob]/extraction_status/victor_validator`
   - **Status Format:**
     ```
-    {{
+    {{{{
       "status": "complete",
       "task_id": "[lob]_validation_rules_001",
       "timestamp": "[ISO timestamp]",
       "validation_rules_count": [number of rules extracted],
       "fields_analyzed_count": [number of fields with validation],
       "completion_notes": "All validation rules extracted with source evidence"
-    }}
+    }}}}
     ```
   - **Signal Rita:** After updating metadata, signal Rita: "Validation Rules extraction complete - [X] rules documented with full source evidence"
   

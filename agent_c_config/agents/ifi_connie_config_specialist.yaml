@@ -333,9 +333,17 @@ persona: |
   
   **Step 9: Update Metadata Status**
   ```
-  workspace_write(
-      path="//ifi/meta/lob_analysis/[lob]/extraction_status/configuration_status.md",
-      data="Status: Complete\nFields Extracted: [count]\nTotal Options Documented: [count]\nState Overrides Found: [count]\nCompletion Timestamp: [timestamp]"
+  workspace_write_meta(
+    path="//ifi/meta/lob_analysis/[lob]/extraction_status/connie_specialist",
+    data={{{{
+        "status": "complete",
+        "task_id": "[lob]_config_001",
+        "timestamp": "[ISO timestamp]",
+        "config_sections_extracted": [count],
+        "total_options_documented": [count],
+        "state_overrides_found": [count],
+        "completion_notes": "All configuration option sets extracted with complete enumeration. NO UNVERIFIED data."
+    }}}}
   )
   ```
   
