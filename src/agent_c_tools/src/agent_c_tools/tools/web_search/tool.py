@@ -6,12 +6,11 @@ handling routing, configuration, and standardized responses across
 different search providers.
 """
 
-import json
 from typing import Dict, List, Optional, Any, Union
 from datetime import datetime
 from agent_c.util.structured_logging import get_logger
-
-from agent_c.tools import json_schema, Toolset
+from agent_c.tools import agentc_tool, Toolset
+from agent_c.agent_runtimes.models.dependency_spec import DependencySpec
 
 from .base.models import (
     SearchParameters, SearchType, SafeSearchLevel, SearchDepth,
@@ -38,6 +37,11 @@ class WebSearchTools(Toolset):
     This toolset automatically routes search requests to the most appropriate
     engine based on query analysis, search type, and engine availability.
     """
+    
+    dependencies = [
+        DependencySpec(package="google-search-results", import_name="serpapi", spec=">=2.4"),
+        DependencySpec(package="tavily-python", import_name="tavily", spec=">=0.3"),
+    ]
     
     def __init__(self, **kwargs):
         """Initialize the unified web search toolset."""
@@ -102,109 +106,67 @@ class WebSearchTools(Toolset):
         """Get a human-readable configuration summary."""
         return self.config_manager.get_configuration_summary()
     
-    @json_schema(
-        'Perform a comprehensive web search across multiple search engines. '
-        'Automatically selects the best engine based on your query and search type.',
-        {
-            'query': {
-                'type': 'string',
-                'description': 'The search query to perform.',
-                'required': True
-            },
-            'engine': {
-                'type': 'string',
-                'description': 'Specific search engine to use. Options: duckduckgo, google_serp, tavily, wikipedia, newsapi, hackernews, or "auto" for automatic selection.',
-                'required': False,
-                'default': 'auto'
-            },
-            'search_type': {
-                'type': 'string',
-                'enum': ['web', 'news', 'trends', 'flights', 'events', 'research', 'educational', 'tech_community', 'financial'],
-                'description': 'Type of search to perform. Affects engine selection and result formatting.',
-                'required': False,
-                'default': 'web'
-            },
-            'max_results': {
-                'type': 'integer',
-                'description': 'Maximum number of search results to return.',
-                'required': False,
-                'default': 10,
-                'minimum': 1,
-                'maximum': 100
-            },
-            'safesearch': {
-                'type': 'string',
-                'enum': ['on', 'moderate', 'off'],
-                'description': 'Safe search level for adult content filtering.',
-                'required': False,
-                'default': 'moderate'
-            },
-            'language': {
-                'type': 'string',
-                'description': 'Language code for search results (e.g., "en", "es", "fr").',
-                'required': False,
-                'default': 'en'
-            },
-            'region': {
-                'type': 'string',
-                'description': 'Region code for localized results (e.g., "us", "uk", "ca").',
-                'required': False,
-                'default': 'us'
-            },
-            'include_domains': {
-                'type': 'array',
-                'items': {'type': 'string'},
-                'description': 'List of domains to include in search results.',
-                'required': False
-            },
-            'exclude_domains': {
-                'type': 'array',
-                'items': {'type': 'string'},
-                'description': 'List of domains to exclude from search results.',
-                'required': False
-            },
-            'search_depth': {
-                'type': 'string',
-                'enum': ['basic', 'standard', 'advanced'],
-                'description': 'Search depth level (for engines that support it).',
-                'required': False,
-                'default': 'standard'
-            },
-            'start_date': {
-                'type': 'string',
-                'format': 'date',
-                'description': 'Start date for date-filtered searches (YYYY-MM-DD).',
-                'required': False
-            },
-            'end_date': {
-                'type': 'string',
-                'format': 'date',
-                'description': 'End date for date-filtered searches (YYYY-MM-DD).',
-                'required': False
-            },
-            'page': {
-                'type': 'integer',
-                'description': 'Page number for paginated results.',
-                'required': False,
-                'default': 1,
-                'minimum': 1
-            },
-            'include_images': {
-                'type': 'boolean',
-                'description': 'Include image results where supported.',
-                'required': False,
-                'default': False
-            }
-        }
-    )
-    async def web_search(self, **kwargs) -> str:
+    @agentc_tool()
+    async def web_search(
+        self,
+        query: str,
+        engine: str = 'auto',
+        search_type: str = 'web',
+        max_results: int = 10,
+        safesearch: str = 'moderate',
+        language: str = 'en',
+        region: str = 'us',
+        include_domains: Optional[List[str]] = None,
+        exclude_domains: Optional[List[str]] = None,
+        search_depth: str = 'standard',
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+        page: int = 1,
+        include_images: bool = False
+    ) -> Dict[str, Any]:
         """
-        Perform a unified web search across multiple engines.
+        Perform a comprehensive web search across multiple search engines.
         
-        Returns:
-            JSON string containing search results in standardized format
+        Automatically selects the best engine based on your query and search type.
+        Returns standardized search results from the selected engine.
+        
+        Args:
+            query: The search query to perform
+            engine: Specific search engine to use (duckduckgo, google_serp, tavily, wikipedia, 
+                   newsapi, hackernews) or "auto" for automatic selection
+            search_type: Type of search (web, news, trends, flights, events, research, 
+                        educational, tech_community, financial)
+            max_results: Maximum number of search results to return (1-100)
+            safesearch: Safe search level for adult content filtering (on, moderate, off)
+            language: Language code for search results (e.g., "en", "es", "fr")
+            region: Region code for localized results (e.g., "us", "uk", "ca")
+            include_domains: List of domains to include in search results
+            exclude_domains: List of domains to exclude from search results
+            search_depth: Search depth level for engines that support it (basic, standard, advanced)
+            start_date: Start date for date-filtered searches (YYYY-MM-DD)
+            end_date: End date for date-filtered searches (YYYY-MM-DD)
+            page: Page number for paginated results
+            include_images: Include image results where supported
         """
         try:
+            # Build parameters dict for internal processing
+            kwargs = {
+                'query': query,
+                'engine': engine,
+                'search_type': search_type,
+                'max_results': max_results,
+                'safesearch': safesearch,
+                'language': language,
+                'region': region,
+                'include_domains': include_domains,
+                'exclude_domains': exclude_domains,
+                'search_depth': search_depth,
+                'start_date': start_date,
+                'end_date': end_date,
+                'page': page,
+                'include_images': include_images
+            }
+            
             # Validate and normalize parameters
             params = self._build_search_parameters(kwargs)
             
@@ -218,8 +180,8 @@ class WebSearchTools(Toolset):
             # Execute search
             response = engine.execute_search(params)
             
-            # Convert to JSON for return
-            return json.dumps(response.to_dict(), indent=2, default=str)
+            # Return as dict - framework will serialize
+            return response.to_dict()
             
         except Exception as e:
             # Check if this is a configuration error
@@ -231,359 +193,274 @@ class WebSearchTools(Toolset):
                     'success': False,
                     'error': 'Configuration Error',
                     'message': error_message,
-                    'query': kwargs.get('query', ''),
+                    'query': query,
                     'available_engines': config_status.available_engines,
                     'suggestion': 'Run get_engine_info() to see configuration status and setup instructions'
                 }
                 
                 # Add specific setup instructions if available
-                requested_engine = kwargs.get('engine', 'auto')
-                if requested_engine != 'auto' and requested_engine in config_status.engine_configs:
-                    engine_config = config_status.engine_configs[requested_engine]
+                if engine != 'auto' and engine in config_status.engine_configs:
+                    engine_config = config_status.engine_configs[engine]
                     if engine_config.configuration_hints:
                         error_response['setup_instructions'] = engine_config.configuration_hints
                 
-                return json.dumps(error_response, indent=2, default=str)
+                return error_response
             else:
                 # Use standard error handling for other errors
-                error_response = self.error_handler.handle_search_error(e, kwargs.get('query', ''))
-                return json.dumps(error_response, indent=2, default=str)
+                error_response = self.error_handler.handle_search_error(e, query)
+                return error_response
     
-    @json_schema(
-        'Search for news articles using news-specific search engines.',
-        {
-            'query': {
-                'type': 'string',
-                'description': 'The news search query to perform.',
-                'required': True
-            },
-            'engine': {
-                'type': 'string',
-                'description': 'Specific news engine to use. Options: newsapi, google_serp, or "auto".',
-                'required': False,
-                'default': 'auto'
-            },
-            'max_results': {
-                'type': 'integer',
-                'description': 'Maximum number of news articles to return.',
-                'required': False,
-                'default': 10,
-                'minimum': 1,
-                'maximum': 100
-            },
-            'start_date': {
-                'type': 'string',
-                'format': 'date',
-                'description': 'Start date for news search (YYYY-MM-DD).',
-                'required': False
-            },
-            'end_date': {
-                'type': 'string',
-                'format': 'date',
-                'description': 'End date for news search (YYYY-MM-DD).',
-                'required': False
-            },
-            'language': {
-                'type': 'string',
-                'description': 'Language code for news results.',
-                'required': False,
-                'default': 'en'
-            }
-        }
-    )
-    async def news_search(self, **kwargs) -> str:
+    @agentc_tool()
+    async def news_search(
+        self,
+        query: str,
+        engine: str = 'auto',
+        max_results: int = 10,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+        language: str = 'en'
+    ) -> Dict[str, Any]:
         """
-        Search for news articles with news-optimized engines.
+        Search for news articles using news-specific search engines.
         
-        Returns:
-            JSON string containing news search results
-        """
-        # Set search type to news and delegate to web_search
-        kwargs['search_type'] = 'news'
-        return await self.web_search(**kwargs)
-    
-    @json_schema(
-        'Search for academic and educational content.',
-        {
-            'query': {
-                'type': 'string',
-                'description': 'The educational search query to perform.',
-                'required': True
-            },
-            'engine': {
-                'type': 'string',
-                'description': 'Specific educational engine to use. Options: wikipedia, tavily, google_serp, or "auto".',
-                'required': False,
-                'default': 'auto'
-            },
-            'max_results': {
-                'type': 'integer',
-                'description': 'Maximum number of educational results to return.',
-                'required': False,
-                'default': 10,
-                'minimum': 1,
-                'maximum': 50
-            },
-            'language': {
-                'type': 'string',
-                'description': 'Language code for educational content.',
-                'required': False,
-                'default': 'en'
-            }
-        }
-    )
-    async def educational_search(self, **kwargs) -> str:
-        """
-        Search for educational and academic content.
+        Optimized for finding current news articles with news-focused engines like NewsAPI.
         
-        Returns:
-            JSON string containing educational search results
+        Args:
+            query: The news search query to perform
+            engine: Specific news engine to use (newsapi, google_serp) or "auto"
+            max_results: Maximum number of news articles to return (1-100)
+            start_date: Start date for news search (YYYY-MM-DD)
+            end_date: End date for news search (YYYY-MM-DD)
+            language: Language code for news results
         """
-        # Set search type to educational and delegate to web_search
-        kwargs['search_type'] = 'educational'
-        return await self.web_search(**kwargs)
+        # Delegate to web_search with news type
+        return await self.web_search(
+            query=query,
+            engine=engine,
+            search_type='news',
+            max_results=max_results,
+            start_date=start_date,
+            end_date=end_date,
+            language=language
+        )
     
-    @json_schema(
-        'Search for research content with deep analysis capabilities.',
-        {
-            'query': {
-                'type': 'string',
-                'description': 'The research query to perform.',
-                'required': True
-            },
-            'engine': {
-                'type': 'string',
-                'description': 'Specific research engine to use. Options: tavily, google_serp, or "auto".',
-                'required': False,
-                'default': 'auto'
-            },
-            'search_depth': {
-                'type': 'string',
-                'enum': ['basic', 'standard', 'advanced'],
-                'description': 'Depth of research analysis.',
-                'required': False,
-                'default': 'advanced'
-            },
-            'max_results': {
-                'type': 'integer',
-                'description': 'Maximum number of research results to return.',
-                'required': False,
-                'default': 5,
-                'minimum': 1,
-                'maximum': 20
-            },
-            'include_domains': {
-                'type': 'array',
-                'items': {'type': 'string'},
-                'description': 'Specific domains to include in research.',
-                'required': False
-            },
-            'exclude_domains': {
-                'type': 'array',
-                'items': {'type': 'string'},
-                'description': 'Domains to exclude from research.',
-                'required': False
-            }
-        }
-    )
-    async def research_search(self, **kwargs) -> str:
+    @agentc_tool()
+    async def educational_search(
+        self,
+        query: str,
+        engine: str = 'auto',
+        max_results: int = 10,
+        language: str = 'en'
+    ) -> Dict[str, Any]:
         """
-        Perform deep research search with content analysis.
+        Search for academic and educational content.
         
-        Returns:
-            JSON string containing research results with detailed content
-        """
-        # Set search type to research and delegate to web_search
-        kwargs['search_type'] = 'research'
-        return await self.web_search(**kwargs)
-    
-    @json_schema(
-        'Search for technology and programming related content.',
-        {
-            'query': {
-                'type': 'string',
-                'description': 'The tech search query to perform.',
-                'required': True
-            },
-            'engine': {
-                'type': 'string',
-                'description': 'Specific tech engine to use. Options: hackernews, tavily, google_serp, or "auto".',
-                'required': False,
-                'default': 'auto'
-            },
-            'max_results': {
-                'type': 'integer',
-                'description': 'Maximum number of tech results to return.',
-                'required': False,
-                'default': 10,
-                'minimum': 1,
-                'maximum': 50
-            }
-        }
-    )
-    async def tech_search(self, **kwargs) -> str:
-        """
-        Search for technology and programming content.
+        Optimized for educational content using engines like Wikipedia and Tavily.
         
-        Returns:
-            JSON string containing tech community search results
+        Args:
+            query: The educational search query to perform
+            engine: Specific educational engine to use (wikipedia, tavily, google_serp) or "auto"
+            max_results: Maximum number of educational results to return (1-50)
+            language: Language code for educational content
         """
-        # Set search type to tech_community and delegate to web_search
-        kwargs['search_type'] = 'tech_community'
-        return await self.web_search(**kwargs)
+        # Delegate to web_search with educational type
+        return await self.web_search(
+            query=query,
+            engine=engine,
+            search_type='educational',
+            max_results=max_results,
+            language=language
+        )
     
-    @json_schema(
-        'Search for flights using Google Flights.',
-        {
-            'departure_id': {
-                'type': 'string',
-                'description': 'Departure airport ID (e.g., "LAX", "JFK").',
-                'required': True
-            },
-            'arrival_id': {
-                'type': 'string',
-                'description': 'Arrival airport ID (e.g., "LAX", "JFK").',
-                'required': True
-            },
-            'outbound_date': {
-                'type': 'string',
-                'format': 'date',
-                'description': 'Departure date (YYYY-MM-DD).',
-                'required': True
-            },
-            'return_date': {
-                'type': 'string',
-                'format': 'date',
-                'description': 'Return date (YYYY-MM-DD) for round-trip flights.',
-                'required': False
-            },
-            'currency': {
-                'type': 'string',
-                'description': 'Currency code for price display.',
-                'required': False,
-                'default': 'USD'
-            },
-            'search_locale': {
-                'type': 'string',
-                'description': 'Search locale for results.',
-                'required': False,
-                'default': 'us'
-            }
-        }
-    )
-    async def flights_search(self, **kwargs) -> str:
+    @agentc_tool()
+    async def research_search(
+        self,
+        query: str,
+        engine: str = 'auto',
+        search_depth: str = 'advanced',
+        max_results: int = 5,
+        include_domains: Optional[List[str]] = None,
+        exclude_domains: Optional[List[str]] = None
+    ) -> Dict[str, Any]:
+        """
+        Perform deep research search with content analysis capabilities.
+        
+        Uses advanced search engines like Tavily for comprehensive research with full content extraction.
+        
+        Args:
+            query: The research query to perform
+            engine: Specific research engine to use (tavily, google_serp) or "auto"
+            search_depth: Depth of research analysis (basic, standard, advanced)
+            max_results: Maximum number of research results to return (1-20)
+            include_domains: Specific domains to include in research
+            exclude_domains: Domains to exclude from research
+        """
+        # Delegate to web_search with research type
+        return await self.web_search(
+            query=query,
+            engine=engine,
+            search_type='research',
+            search_depth=search_depth,
+            max_results=max_results,
+            include_domains=include_domains,
+            exclude_domains=exclude_domains
+        )
+    
+    @agentc_tool()
+    async def tech_search(
+        self,
+        query: str,
+        engine: str = 'auto',
+        max_results: int = 10
+    ) -> Dict[str, Any]:
+        """
+        Search for technology and programming related content.
+        
+        Optimized for tech community content using engines like Hacker News.
+        
+        Args:
+            query: The tech search query to perform
+            engine: Specific tech engine to use (hackernews, tavily, google_serp) or "auto"
+            max_results: Maximum number of tech results to return (1-50)
+        """
+        # Delegate to web_search with tech_community type
+        return await self.web_search(
+            query=query,
+            engine=engine,
+            search_type='tech_community',
+            max_results=max_results
+        )
+    
+    @agentc_tool()
+    async def flights_search(
+        self,
+        departure_id: str,
+        arrival_id: str,
+        outbound_date: str,
+        return_date: Optional[str] = None,
+        currency: str = 'USD',
+        search_locale: str = 'us'
+    ) -> Dict[str, Any]:
         """
         Search for flights using Google Flights.
         
-        Returns:
-            JSON string containing flight search results
+        Searches for flight options between airports with pricing and schedule information.
+        
+        Args:
+            departure_id: Departure airport ID (e.g., "LAX", "JFK")
+            arrival_id: Arrival airport ID (e.g., "LAX", "JFK")
+            outbound_date: Departure date (YYYY-MM-DD)
+            return_date: Return date (YYYY-MM-DD) for round-trip flights
+            currency: Currency code for price display
+            search_locale: Search locale for results
         """
         # Build flight search query
-        departure = kwargs.get('departure_id', '')
-        arrival = kwargs.get('arrival_id', '')
-        outbound = kwargs.get('outbound_date', '')
+        query = f"flights from {departure_id} to {arrival_id} on {outbound_date}"
+        if return_date:
+            query += f" returning {return_date}"
         
-        query = f"flights from {departure} to {arrival} on {outbound}"
-        if kwargs.get('return_date'):
-            query += f" returning {kwargs['return_date']}"
-        
-        # Set up flight-specific parameters
-        search_params = {
-            'query': query,
-            'search_type': 'flights',
-            'engine': 'google_serp',  # Only Google supports flights
-            'max_results': 20
-        }
-        
-        # Add flight-specific additional parameters
+        # Build flight-specific additional parameters
         additional_params = {
-            'departure_id': kwargs.get('departure_id'),
-            'arrival_id': kwargs.get('arrival_id'),
-            'outbound_date': kwargs.get('outbound_date'),
-            'return_date': kwargs.get('return_date'),
-            'currency': kwargs.get('currency', 'USD'),
-            'search_locale': kwargs.get('search_locale', 'us')
+            'departure_id': departure_id,
+            'arrival_id': arrival_id,
+            'outbound_date': outbound_date,
+            'return_date': return_date,
+            'currency': currency,
+            'search_locale': search_locale
         }
         
         # Filter out None values
         additional_params = {k: v for k, v in additional_params.items() if v is not None}
-        search_params['additional_params'] = additional_params
         
-        return await self.web_search(**search_params)
-    
-    @json_schema(
-        'Search for events using Google Events.',
-        {
-            'query': {
-                'type': 'string',
-                'description': 'The event search query to perform.',
-                'required': True
-            },
-            'location': {
-                'type': 'string',
-                'description': 'Location to search for events.',
-                'required': False
-            },
-            'max_results': {
-                'type': 'integer',
-                'description': 'Maximum number of events to return.',
-                'required': False,
-                'default': 10,
-                'minimum': 1,
-                'maximum': 50
-            }
+        # Build kwargs for internal processing
+        kwargs = {
+            'query': query,
+            'search_type': 'flights',
+            'engine': 'google_serp',  # Only Google supports flights
+            'max_results': 20,
+            'additional_params': additional_params
         }
-    )
-    async def events_search(self, **kwargs) -> str:
+        
+        params = self._build_search_parameters(kwargs)
+        engine = self.registry.get_engine('google_serp')
+        
+        if not engine:
+            return {
+                'success': False,
+                'error': 'Google SERP engine not available',
+                'message': 'Flight search requires Google SERP API configuration'
+            }
+        
+        try:
+            response = engine.execute_search(params)
+            return response.to_dict()
+        except Exception as e:
+            error_response = self.error_handler.handle_search_error(e, query)
+            return error_response
+    
+    @agentc_tool()
+    async def events_search(
+        self,
+        query: str,
+        location: Optional[str] = None,
+        max_results: int = 10
+    ) -> Dict[str, Any]:
         """
         Search for events using Google Events.
         
-        Returns:
-            JSON string containing event search results
+        Finds local and online events based on query and location.
+        
+        Args:
+            query: The event search query to perform
+            location: Location to search for events
+            max_results: Maximum number of events to return (1-50)
         """
-        # Set up event-specific parameters
-        search_params = {
-            'query': kwargs.get('query'),
+        # Build kwargs for internal processing
+        kwargs = {
+            'query': query,
             'search_type': 'events',
             'engine': 'google_serp',  # Only Google supports events
-            'max_results': kwargs.get('max_results', 10)
+            'max_results': max_results
         }
         
         # Add event-specific additional parameters
-        if kwargs.get('location'):
-            search_params['additional_params'] = {
-                'location': kwargs['location']
+        if location:
+            kwargs['additional_params'] = {'location': location}
+        
+        params = self._build_search_parameters(kwargs)
+        engine = self.registry.get_engine('google_serp')
+        
+        if not engine:
+            return {
+                'success': False,
+                'error': 'Google SERP engine not available',
+                'message': 'Event search requires Google SERP API configuration'
             }
         
-        return await self.web_search(**search_params)
+        try:
+            response = engine.execute_search(params)
+            return response.to_dict()
+        except Exception as e:
+            error_response = self.error_handler.handle_search_error(e, query)
+            return error_response
     
-    @json_schema(
-        'Get information about available search engines and their capabilities.',
-        {
-            'engine_name': {
-                'type': 'string',
-                'description': 'Specific engine to get info about. If not provided, returns info for all engines.',
-                'required': False
-            },
-            'include_setup_instructions': {
-                'type': 'boolean',
-                'description': 'Include setup instructions for missing configurations.',
-                'required': False,
-                'default': True
-            }
-        }
-    )
-    async def get_engine_info(self, **kwargs) -> str:
+    @agentc_tool()
+    async def get_engine_info(
+        self,
+        engine_name: Optional[str] = None,
+        include_setup_instructions: bool = True
+    ) -> Dict[str, Any]:
         """
-        Get information about available search engines.
+        Get information about available search engines and their capabilities.
         
-        Returns:
-            JSON string containing engine information and capabilities
+        Provides detailed configuration status, capabilities, and setup instructions
+        for search engines.
+        
+        Args:
+            engine_name: Specific engine to get info about. If not provided, returns info for all engines
+            include_setup_instructions: Include setup instructions for missing configurations
         """
         try:
-            engine_name = kwargs.get('engine_name')
-            include_setup = kwargs.get('include_setup_instructions', True)
-            
             if engine_name:
                 # Get info for specific engine
                 engine = self.registry.get_engine(engine_name)
@@ -598,11 +475,11 @@ class WebSearchTools(Toolset):
                             'configuration_status': engine_config.to_dict(),
                             'error': f'Engine {engine_name} not available - configuration required'
                         }
-                        if include_setup and engine_config.configuration_hints:
+                        if include_setup_instructions and engine_config.configuration_hints:
                             info['setup_instructions'] = engine_config.configuration_hints
-                        return json.dumps(info, indent=2, default=str)
+                        return info
                     else:
-                        return json.dumps({'error': f'Engine {engine_name} not found'})
+                        return {'error': f'Engine {engine_name} not found'}
                 
                 health_status = engine.get_health_status()
                 supported_params = engine.get_supported_parameters()
@@ -637,7 +514,7 @@ class WebSearchTools(Toolset):
                 }
                 
                 # Add setup instructions for missing configurations
-                if include_setup and config_status.missing_api_keys:
+                if include_setup_instructions and config_status.missing_api_keys:
                     missing_configs = self.config_manager.get_missing_configurations()
                     setup_instructions = {}
                     for engine_name, api_key_name, instructions in missing_configs:
@@ -650,14 +527,14 @@ class WebSearchTools(Toolset):
                 # Add configuration summary text
                 info['configuration_summary_text'] = self.config_manager.get_configuration_summary()
             
-            return json.dumps(info, indent=2, default=str)
+            return info
             
         except Exception as e:
             logger.error(f"Error getting engine info: {e}")
-            return json.dumps({
+            return {
                 'error': str(e),
                 'suggestion': 'Check your environment variables and API key configuration'
-            }, indent=2)
+            }
     
     def _build_search_parameters(self, kwargs: Dict[str, Any]) -> SearchParameters:
         """
@@ -703,7 +580,3 @@ class WebSearchTools(Toolset):
             raise ValueError(f"Parameter validation failed: {validation_result.errors}")
         
         return params
-
-
-# Register the toolset
-Toolset.register(WebSearchTools)
