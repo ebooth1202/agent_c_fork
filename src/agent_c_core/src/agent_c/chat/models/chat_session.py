@@ -4,11 +4,14 @@ from pydantic import Field, computed_field, field_serializer, field_validator, C
 from typing import Optional, Dict, Any, List, TYPE_CHECKING, Union
 
 from agent_c.interfaces.sub_session_mixin import SubsessionMixin
-from agent_c.models.base import BaseModel, UpdatableModel
+from agent_c.models.base import UpdatableModel
 from agent_c.state_machines.models.base import StateMachineTemplate
 from agent_c.state_machines.orchestrator import StateMachineOrchestrator
 from agent_c.util.slugs import MnemonicSlugs
 from agent_c.agent_runtimes.models.agent_config import CurrentAgentConfiguration
+
+from .chat_session_index import ChatSessionIndexEntry, ChatSessionQueryResponse
+
 
 if TYPE_CHECKING:
     from agent_c.chat.models.user import ChatUser
@@ -16,42 +19,21 @@ if TYPE_CHECKING:
     from agent_c.tools.base_workspace import BaseWorkspace
 
 
-class ChatSessionIndexEntry(BaseModel):
-    """
-    Represents a lightweight index entry for a chat session.
-    """
-    session_id: str = Field(..., description="Unique identifier for the chat session")
-    session_name: Optional[str] = Field(None, description="The name of the session, if any")
-    created_at: datetime = Field(default_factory=lambda: datetime.now().isoformat())
-    updated_at: datetime = Field(default_factory=lambda: datetime.now().isoformat())
-    user_id: Optional[str] = Field("admin", description="The user ID associated with the session")
-    agent_key: Optional[str] = Field(None, description="The key of the agent associated with the session")
-    agent_name: Optional[str] = Field(None, description="The name of the agent associated with the session")
-
-    @field_serializer('created_at', 'updated_at')
-    def serialize_datetime(self, dt: datetime) -> str:
-        return dt.isoformat()
-
-    @field_validator('created_at', 'updated_at', mode='before')
-    @classmethod
-    def parse_datetime(cls, value):
-        if isinstance(value, str):
-            return datetime.fromisoformat(value)
-        return value
-
-class ChatSessionQueryResponse(BaseModel):
-    """
-    Response model for paginated chat session queries.
-    """
-    chat_sessions: List[ChatSessionIndexEntry] = Field(default_factory=list, description="List of chat session index entries")
-    total_sessions: int = Field(0, description="Total number of sessions available for the query")
-    offset: int = Field(0, description="The offset used in the query")
-
-
 class ChatSession(UpdatableModel, SubsessionMixin):
     """
     Represents a session object with a unique identifier, metadata,
     and other attributes.
+
+    Events Emitted:
+    - Can emit events via UpdatableModel for any field assignments. i.e. 'session_name_changed(old_val, new_val)'-
+    - state_machine_added(name, template, machine) - Emitted when a state machine is added to the session.
+    - active_workspace_changed(old_workspace, new_workspace) - Emitted when the active workspace is changed.
+    - subsession_created(subsession) - Emitted when a new sub-session is created.
+    - subsession_saved(subsession) - Emitted when a sub-session is saved.
+    - session_being_released(session) - Emitted when the session is about to be released.
+    - session_being_deleted(session) - Emitted when the session is about to be deleted.
+    - session_saved(session) - Emitted when the session has been saved.
+    - chat_user_changed(user) - Emitted when the chat user is changed.
     """
     model_config = ConfigDict(ignored_types=(type,))
     version: int = Field(1, description="Version of the chat session schema")
@@ -95,9 +77,7 @@ class ChatSession(UpdatableModel, SubsessionMixin):
 
         # Sync state machine templates from the new agent config
         for name, template in new_config.state_machine_templates.values():
-            if name not in self.state_machine_templates:
-                self.state_machine_templates[name] = template
-                self.machine_orchestrator.add_machine(name, template)
+            self.on_machine_added(template)
 
         agent_default_ws = self.agent_config.metadata.get("default_workspace")
         if agent_default_ws:
@@ -188,6 +168,7 @@ class ChatSession(UpdatableModel, SubsessionMixin):
             metadata=new_meta
         )
 
+        self.trigger("subsession_created", sub_session)
         return sub_session
 
     def on_subsession_saved(self, subsession: 'ChatSession') -> None:
@@ -199,12 +180,17 @@ class ChatSession(UpdatableModel, SubsessionMixin):
             ids.append(subsession.session_id)
             self.metadata["sub_session_ids"] = ids
             self.touch()
+            self.trigger('subsession_saved', subsession)
 
     async def on_released(self) -> None:
+        self.trigger("session_being_released", self)
         for session in self.sub_sessions:
             await self.csm.release_session(session.session_id, user_id=session.user_id)
 
+        self.trigger("session_released", self)
+
     async def on_delete(self) -> None:
+        self.trigger("session_being_deleted", self)
         for session in self.sub_sessions:
             await self.csm.delete_session(session.session_id, user_id=session.user_id)
 
@@ -212,6 +198,7 @@ class ChatSession(UpdatableModel, SubsessionMixin):
 
     def set_saved(self) -> None:
         super().set_saved()
+        self.trigger("session_saved", self)
         if self.is_subsession:
             parent = self.parent_session
             if parent:
@@ -229,6 +216,7 @@ class ChatSession(UpdatableModel, SubsessionMixin):
     @chat_user.setter
     def chat_user(self, user: 'ChatUser') -> None:
         self.__chat_user = user
+        self.trigger("chat_user_changed", user)
 
     @field_serializer('deleted_at')
     def serialize_datetime(self, dt: datetime) -> Optional[str]:
@@ -261,7 +249,6 @@ class ChatSession(UpdatableModel, SubsessionMixin):
             agent_key=self.agent_config.key if self.agent_config else None,
             agent_name=self.agent_config.name if self.agent_config else None
         )
-
 
     @property
     def vendor(self) -> str:
@@ -314,15 +301,30 @@ class ChatSession(UpdatableModel, SubsessionMixin):
         if isinstance(workspace, str):
             workspace = self.chat_user.workspaces.get(workspace, self.chat_user.workspace_list[0])
 
+        if self.metadata.get("active_workspace") == workspace.name:
+            return
+
+        old_ws = self.active_workspace if hasattr(self, '_active_workspace') else None
         self._active_workspace = workspace
         self.metadata["active_workspace"] = workspace.name
 
-    def on_machine_added(self, template: StateMachineTemplate) -> None:
+        self.trigger("active_workspace_changed", old_ws, workspace)
+
+    def on_machine_added(self, template: StateMachineTemplate, name: Optional[str] = None) -> None:
         """
         Callback for when a state machine is added to the orchestrator by an external source.
         This ensures that we store it in our model collection
         """
-        if template.name not in self.state_machines:
-            self.state_machines[template.name] = template
+        if name is None:
+            name = template.name
 
+        if name in self.state_machine_templates and name in self.machine_orchestrator.machines:
+            return
 
+        if name not in self.state_machines:
+            self.state_machines[name] = template
+
+        if name not in self.machine_orchestrator.machines:
+            self.machine_orchestrator.add_machine(name, template)
+
+        self.trigger("state_machine_added", name, template, self.machine_orchestrator.machines[name])
