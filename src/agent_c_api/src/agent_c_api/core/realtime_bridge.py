@@ -285,7 +285,8 @@ class RealtimeBridge(ClientEventHandler, UserNotifier, AbstractBlockLoader, HeyG
     async def new_chat_session(self, agent_key: Optional[str] = None) -> None:
         self.logger.info(f"Creating new chat session with {agent_key} from {self.ui_session_id}")
         agent_key = agent_key or self.chat_session.agent_config.key
-        await self.flush_session()
+        if len(self.chat_session.messages):
+            await self.flush_session()
         await self.release_current_session()
 
         session_id = f"{self.chat_session.user_id}-{MnemonicSlugs.generate_slug(2)}"
