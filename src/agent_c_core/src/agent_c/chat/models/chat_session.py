@@ -1,7 +1,7 @@
 from copy import copy
 from datetime import datetime
 from pydantic import Field, computed_field, field_serializer, field_validator, ConfigDict
-from typing import Optional, Dict, Any, List, TYPE_CHECKING, Union, Type
+from typing import Optional, Dict, Any, List, TYPE_CHECKING, Union, Type, Literal
 
 from agent_c.interfaces.sub_session_mixin import SubsessionMixin
 from agent_c.models.base import UpdatableModel
@@ -12,6 +12,7 @@ from agent_c.agent_runtimes.models.agent_config import CurrentAgentConfiguration
 
 from .chat_session_index import ChatSessionIndexEntry, ChatSessionQueryResponse
 from .chat_session_mixins.sub_sessions import ChatSubsessionMixin
+from ...state_machines.models.toggle_machine import ToggleMachine
 
 if TYPE_CHECKING:
     from agent_c.chat.models.user import ChatUser
@@ -233,3 +234,148 @@ class ChatSession(UpdatableModel, ChatSubsessionMixin):
             self.machine_orchestrator.add_machine(name, template)
 
         self.trigger("state_machine_added", name, template, self.machine_orchestrator.machines[name])
+
+    def get_toggle_state(self, name: str, default: Optional[Literal['open', 'closed']] = 'closed') -> str:
+        """
+        Get the current state of a toggle machine, creating it if it doesn't exist.
+
+        Args:
+            name: Name of the toggle (will create toggle_{name}_machine)
+            default: Initial state if machine doesn't exist
+
+        Returns:
+            Current state ('open' or 'closed')
+        """
+        machine_name = f"toggle_{name}_machine"
+
+        # Check if machine already exists
+        if self.machines.has_machine(machine_name):
+            machine_instance = self.machines.get_machine(machine_name)
+            return machine_instance.current_state
+
+        if not default:
+            return "No such machine, and no default state provided to create."
+
+        # Create new toggle machine
+        toggle_machine = ToggleMachine(name=name, default_state=default)
+
+        # Add to state machines dict (for persistence)
+        self.state_machines[machine_name] = toggle_machine
+
+        # Add to orchestrator (for runtime)
+        machine_instance = self.machines.add_machine(machine_name, toggle_machine)
+
+        return machine_instance.current_state
+
+    def get_machine_state(self, name: str) -> str:
+        """
+        Get the current state of a machine by its name.
+
+        Args:
+            name: Name of the machine (without toggle_ prefix and _machine suffix)
+
+        Returns:
+            Current state ('open' or 'closed') of the toggle machine
+        """
+        machine_name = f"toggle_{name}_machine"
+
+        if not self.machines.has_machine(machine_name):
+            raise ValueError(f"Machine '{machine_name}' does not exist.")
+
+        machine_instance = self.machines.get_machine(machine_name)
+        return machine_instance.current_state
+
+    def set_toggle_open(self, name: str, open_for: int = 0) -> None:
+        """
+        Force a toggle to the 'open' state.
+
+        Args:
+            name: Name of the toggle
+            open_for: Optional duration in seconds to keep the toggle open for in completions
+        """
+        machine_name = f"toggle_{name}_machine"
+
+        # Ensure machine exists (create with closed state if not)
+        if not self.machines.has_machine(machine_name):
+            self.get_toggle_state(name, 'closed')
+
+        machine_instance = self.machines.get_machine(machine_name)
+        machine_instance.force_open()
+
+        def close_after_countdown(_):
+            nonlocal open_for
+            open_for -= 1
+            if open_for <= 0:
+                machine_instance.force_close()
+                self.remove_listener('completion_started', close_after_countdown)
+
+        if open_for > 0:
+            # Register a listener to close the toggle after the specified duration
+            self.on('completion_started', close_after_countdown)
+
+    def set_toggle_closed(self, name: str) -> None:
+        """
+        Force a toggle to the 'closed' state.
+
+        Args:
+            name: Name of the toggle
+        """
+        machine_name = f"toggle_{name}_machine"
+
+        # Ensure machine exists (create with open state if not)
+        if not self.machines.has_machine(machine_name):
+            self.get_toggle_state(name, 'open')
+
+        machine_instance = self.machines.get_machine(machine_name)
+        machine_instance.force_close()
+
+    def toggle_switch(self, name: str) -> str:
+        """
+        Toggle a machine's state and return the new state.
+
+        Args:
+            name: Name of the toggle
+
+        Returns:
+            New state after toggling ('open' or 'closed')
+        """
+        machine_name = f"toggle_{name}_machine"
+
+        # Ensure machine exists (create with closed state if not, then toggle to open)
+        if not self.machines.has_machine(machine_name):
+            self.get_toggle_state(name, 'closed')
+
+        machine_instance = self.machines.get_machine(machine_name)
+        machine_instance.toggle()
+        return machine_instance.current_state
+
+    def list_toggles(self) -> List[str]:
+        """
+        List all toggle machine names (without the toggle_ prefix and _machine suffix).
+
+        Returns:
+            List of toggle names
+        """
+        toggles = []
+        for machine_name in self.machines.list_machines():
+            if machine_name.startswith('toggle_') and machine_name.endswith('_machine'):
+                # Extract the toggle name from toggle_{name}_machine
+                toggle_name = machine_name[7:-8]  # Remove 'toggle_' and '_machine'
+                toggles.append(toggle_name)
+
+        return toggles
+
+    def get_all_toggle_states(self) -> Dict[str, str]:
+        """
+        Get the current state of all toggle machines.
+
+        Returns:
+            Dictionary mapping toggle names to their current states
+        """
+        states = {}
+        for toggle_name in self.list_toggles():
+            machine_name = f"toggle_{toggle_name}_machine"
+            machine_instance = self.machines.get_machine(machine_name)
+            if machine_instance:
+                states[toggle_name] = machine_instance.current_state
+        return states
