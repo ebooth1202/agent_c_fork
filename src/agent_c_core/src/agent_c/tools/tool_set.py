@@ -23,7 +23,7 @@ class Toolset(ToolSource):
     provider: str = "agent_c"
 
     # Subclasses can define these
-    use_prefix: bool = True
+    prefix_tool_names: bool = True
     tool_role: str = "assistant"
     needed_keys: Optional[List[str]] = []
     missing_keys: Optional[List[str]] = []
