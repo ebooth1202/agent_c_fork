@@ -1,4 +1,4 @@
-from typing import Dict, Type, Optional, TYPE_CHECKING
+from typing import Dict, Type, Optional, TYPE_CHECKING, Union
 
 if TYPE_CHECKING:
     from agent_c.state_machines.models.base import StateMachineTemplate
@@ -24,7 +24,7 @@ class StateMachineRegistry:
         cls._registry[template.name] = template
 
     @classmethod
-    def create(cls, name: str) -> Optional['StateMachineInstance']:
+    def create(cls, name: Union[str, 'StateMachineTemplate']) -> Optional['StateMachineInstance']:
         """Create a state machine instance for a template by name"""
         if cls._instance_class is None:
             raise ValueError("Instance class not set for StateMachineRegistry")
