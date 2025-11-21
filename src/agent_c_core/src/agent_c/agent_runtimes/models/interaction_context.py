@@ -263,12 +263,12 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider, Use
                                               foreign_content=foreign_content,
                                               **self.event_opts)
 
-        await self.streaming_callback(render_media_event)
+        await self.runtime_callback(render_media_event)
 
 
     async def send_event(self, event: BaseEvent) -> None:
         """
-        Sends a generic event through the streaming callback.
+        Sends a generic event through the runtime callback.
 
         Args:
             event (BaseEvent): The event to be sent.
