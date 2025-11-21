@@ -11,12 +11,14 @@ The `StateMachineTemplate` is the configuration blueprint for creating state mac
 ### Core Fields
 
 **`name`** (required)
+
 - The template's internal identifier
 - Automatically normalized to `snake_case`
 - Automatically appends `_machine` suffix if not present
 - Example: `"MyToggle"` becomes `"my_toggle_machine"`
 
 **`states`** (required)
+
 - List of `StateConfig` objects defining each state
 - Each state can have:
   - `name`: The state identifier
@@ -25,6 +27,7 @@ The `StateMachineTemplate` is the configuration blueprint for creating state mac
   - `children`: Nested states (for hierarchical machines)
 
 **`transitions`** (required)
+
 - List of `TransitionConfig` objects defining how to move between states
 - Each transition includes:
   - `trigger`: The method name that triggers this transition
@@ -35,16 +38,20 @@ The `StateMachineTemplate` is the configuration blueprint for creating state mac
   - `before`/`after`: Optional callbacks
 
 **`initial`** (required)
+
 - The starting state when the machine is first created
 
 **`context_vars`** (optional)
+
 - Dictionary of variables available in Jinja templates
 - Accessible as `session.context.[instance_name]` in templates
 
 **`hierarchical`** (optional, default: `false`)
+
 - If `true`, uses HierarchicalMachine for nested states
 
 **`saved_state`** (optional)
+
 - Persisted current state (managed automatically)
 
 ## Adding State Machines to Agent Config YAML
@@ -106,7 +113,7 @@ state_machines:
     # Using the ToggleMachine class (if supported in YAML)
     type: ToggleMachine
     default_state: closed
-    
+
   # Or define manually with the same pattern:
   debug_output:
     name: "toggle_debug"
@@ -139,6 +146,7 @@ State machines are accessed in your Jinja-like templates through the `Interactio
 ### Available Context Methods
 
 #### 1. `machine_state_block`
+
 Renders a block based on the machine's current state:
 
 ```jinja
@@ -152,6 +160,7 @@ This will render `{{ blocks/help/open_instructions }}` if the machine is in 'ope
 - **suffix**: Block path suffix (e.g., `'_instructions'`)
 
 #### 2. `machine_when_block`
+
 Conditionally include a block only when in a specific state:
 
 ```jinja
@@ -161,6 +170,7 @@ Conditionally include a block only when in a specific state:
 Returns `{{ blocks/onboarding/profile_form }}` only if `onboarding_flow` is in `profile_setup` state, otherwise returns empty string.
 
 #### 3. `unless_machine_when_block`
+
 Conditionally include a block when NOT in a specific state:
 
 ```jinja
@@ -170,6 +180,7 @@ Conditionally include a block when NOT in a specific state:
 Returns `{{ blocks/onboarding/progress_reminder }}` unless `onboarding_flow` is in `completed` state.
 
 #### 4. `machine_if_else_block`
+
 Choose between two blocks based on state:
 
 ```jinja
@@ -197,6 +208,7 @@ Current state: {{ context.machines.help_visibility.state }}
 Here's a complete example showing an agent with adaptive help system:
 
 **agent_config.yaml:**
+
 ```yaml
 state_machines:
   help_level:
@@ -225,6 +237,7 @@ state_machines:
 ```
 
 **prompt_template.jinja:**
+
 ```jinja
 You are a helpful assistant.
 
@@ -236,6 +249,7 @@ You are a helpful assistant.
 ```
 
 This will dynamically include:
+
 - `{{ blocks/help/basic_mode }}` when in basic state
 - `{{ blocks/help/detailed_mode }}` when in detailed state  
 - `{{ blocks/help/expert_mode }}` when in expert state

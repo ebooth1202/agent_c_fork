@@ -2,6 +2,7 @@ import re
 from typing import Set, List, Dict, Any, Optional, Callable
 from dataclasses import dataclass
 from enum import Enum
+from agent_c.prompt_rendering.control_flow_parser import ControlFlowParser
 
 
 class ExpressionType(Enum):
@@ -42,6 +43,8 @@ class JinjaLikeTemplate:
     def __init__(self, template: str):
         self.template = template
         self._expressions: Optional[List[TemplateExpression]] = None
+        self._control_flow_parser = ControlFlowParser()
+        self._control_flow_parser = ControlFlowParser()
 
     def __format__(self, format_spec):
         return self.template
@@ -299,10 +302,14 @@ class JinjaLikeTemplate:
         Returns:
             The fully rendered template string
         """
-        result = self.template
-
-        # Sort expressions by start position in reverse to maintain positions
-        sorted_exprs = sorted(self.expressions, key=lambda e: e.start, reverse=True)
+        # First, process control flow structures (if/for)
+        # This expands {% if %} and {% for %} blocks before expression evaluation
+        result = self._control_flow_parser.process(self.template, env)
+        
+        # Now parse expressions in the expanded template
+        # We need to re-parse since the template has changed
+        temp_template = JinjaLikeTemplate(result)
+        sorted_exprs = sorted(temp_template.expressions, key=lambda e: e.start, reverse=True)
 
         for expr in sorted_exprs:
             replacement = await self.render_expression(expr, env, as_markdown)
