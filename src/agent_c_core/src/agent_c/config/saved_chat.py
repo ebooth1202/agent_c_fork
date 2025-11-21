@@ -542,7 +542,6 @@ class SavedChatLoader(ConfigLoader):
         session_file = user_folder / f"{session_id}.json"
 
         if not session_file.exists():
-            self.logger.warning(f"Session file not found: {session_file}")
             raise FileNotFoundError(f"Session file not found: {session_file}")
 
         try:
