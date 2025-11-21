@@ -8,7 +8,7 @@ from agent_c.util.user_notifier import UserNotifier
 
 from pydantic import Field, model_validator
 from typing import Optional, Dict, Any, Callable, Awaitable, TYPE_CHECKING, Union
-from agent_c.agent_runtimes.models.runtime_events import BaseEvent, RenderMediaEvent
+from agent_c.agent_runtimes.models.runtime_events import BaseEvent, RenderMediaEvent, SystemMessageEvent
 from agent_c.agent_runtimes.runtimes.runtime_factory import RuntimeFactoryUserAdapter, RuntimeFactory
 from agent_c.interfaces.agent_configuration import AbstractAgentConfiguration
 from agent_c.interfaces.agent_runtime import AbstractAgentRuntime
@@ -33,7 +33,7 @@ if TYPE_CHECKING:
     from agent_c.state_machines.orchestrator import StateMachineOrchestrator
     from agent_c.agent_runtimes.models.agent_config import CurrentAgentConfiguration
 
-class InteractionContext(AbstractInteractionContext, RenderVariableProvider, UserNotifier):
+class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
     """
     Represents the context of an interaction with an agent.
     """
@@ -107,6 +107,13 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider, Use
     @property
     def current_agent(self) -> 'CurrentAgentConfiguration':
         return self.chat_session.agent_config
+
+    async def set_chat_session_name(self, session_name: str, session_id: str = None) -> None:
+        """
+        Sets the name of the chat session.
+        """
+        self.chat_session.session_name = session_name
+        await self.notifier.set_chat_session_name(session_name, session_id or self.chat_session.session_id)
 
     def populate_render_variables(self, context: 'InteractionContext', data: Dict[str, Any]):
         session_name = self.chat_session.session_name or "ALERT! This session has no name!  Use `bridge_set_session_name` to set a name once you know the topic of the session."
@@ -274,6 +281,27 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider, Use
             event (BaseEvent): The event to be sent.
         """
         await self.runtime_callback(event)
+
+    async def send_tool_error(self, tool_name: str, error: str, role: Optional[str] = None) -> None:
+        """Report a tool error to the client"""
+        if role is None:
+            role = "system"
+        await self.send_event(SystemMessageEvent(content=f"# Error using tool '{tool_name}':\n\n```{error}```",
+                                                 session_id=self.chat_session.session_id,
+                                                 severity="error", role=role))
+
+    async def send_tool_warning(self, tool_name: str, error: str, role: Optional[str] = None) -> None:
+        """Report a tool error to the client"""
+        if role is None:
+            role = "system"
+        await self.send_event(SystemMessageEvent(content=f"# Error using tool '{tool_name}':\n\n```{error}```",
+                                                 session_id=self.chat_session.session_id, severity="error", role=role))
+
+    async def send_system_message(self, content: str, severity: str = "info", role: Optional[str] = None) -> None:
+        """Send a system message to the client"""
+        if role is None:
+            role = "system"
+        await self.send_event(SystemMessageEvent(content=content, session_id=self.chat_session.session_id, severity=severity, role=role))
 
     def machine_state_block(self, machine_name: str, prefix: Optional[str], suffix: Optional[str]) -> str:
         """

@@ -28,7 +28,7 @@ if TYPE_CHECKING:
     from agent_c.interfaces.input.interaction_inputs import InteractionInputs
 
 
-class AbstractInteractionContext(AsyncObservableMixin, AbstractUserNotifier, RenderLogicInterface):
+class AbstractInteractionContext(AsyncObservableMixin, RenderLogicInterface):
     """Abstract base class for interaction context.
     """
 
