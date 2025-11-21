@@ -4,8 +4,9 @@ from typing import Any, Generator, AsyncGenerator, Optional
 
 from pydantic import Field
 
-from agent_c.models.base import BaseModel
+from pydantic import BaseModel
 from agent_c.util.observable.async_observable_mixin import AsyncObservableMixin
+
 
 class AsyncObservableModel(AsyncObservableMixin, BaseModel):
     """
