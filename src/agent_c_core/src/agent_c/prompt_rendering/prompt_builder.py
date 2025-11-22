@@ -125,7 +125,12 @@ class PromptBuilder:
 
         full_prompt = agent_instruction_prompt + rendered_tools
         re.sub(r'\n{4,}', '\n\n\n', full_prompt)
-        return full_prompt.replace("^{", "{").replace("^}", "}")
+        translation_table = str.maketrans({
+            '^{': '{', '^}': '}', '^%': '%', '^~': '~', '^#': '#'
+        })
+        full_prompt = full_prompt.translate(translation_table)
+
+        return full_prompt
 
     @staticmethod
     def _try_get_block(key: str) -> Optional['BaseInstructionBlock']:
