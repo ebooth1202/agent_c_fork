@@ -5,7 +5,6 @@ agent_description: |
   Development specialist for chat interface components in the Agent C Realtime UI system. Expert in real-time message streaming, content rendering, and conversational UI patterns.
 model_id: "claude-sonnet-4-5"
 tools:
-  - ThinkTools
   - WorkspaceTools
   - AgentCloneTools
   - AgentTeamTools

@@ -22,7 +22,6 @@ agent_description: |
   documents (using complete formal template), and reusable use cases inventory (Step 5 only).
 model_id: "claude-sonnet-4-5"
 tools:
-  - ThinkTools
   - WorkspaceTools
   - WorkspacePlanningTools
   - AgentCloneTools

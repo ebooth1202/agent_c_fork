@@ -270,8 +270,7 @@ prompt_metadata:
   default_workspace: realtime_client
 tools:
  - WorkspaceTools
- - ThinkTools
- - AgentCloneTools
+  - AgentCloneTools
  - DynamicCommandTools
  - AgentTeamTools
 blocked_tool_patterns:

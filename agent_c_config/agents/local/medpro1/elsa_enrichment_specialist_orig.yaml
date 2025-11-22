@@ -18,7 +18,6 @@ category:
   - "uma_usecase_specialist"
   - "aria_activityflow_specialist"
 tools:
-  - ThinkTools
   - WorkspaceTools
   - WorkspacePlanningTools
   - AgentCloneTools

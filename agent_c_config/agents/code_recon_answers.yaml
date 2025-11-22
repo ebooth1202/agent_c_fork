@@ -9,7 +9,6 @@ agent_description: |
   It is leveraged by the reverse engineering tool to power the query_analysis tool.
 model_id: "claude-sonnet-4-5"
 tools:
-  - ThinkTools
   - WorkspaceTools
   - CssExplorerTools
   - XmlExplorerTools

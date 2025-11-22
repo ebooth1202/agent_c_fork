@@ -5,7 +5,6 @@ agent_description: |
   Douglas is the orchestrator for the BOKF design team, coordinating requirements analysis, architecture, implementation, and testing to deliver superior C# solutions.
 model_id: "claude-sonnet-4-5"
 tools:
-  - ThinkTools
   - WorkspaceTools
   - WorkspacePlanningTools
   - AgentCloneTools

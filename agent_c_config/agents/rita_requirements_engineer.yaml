@@ -5,7 +5,6 @@ agent_description: |
   a professional requirements specialist who meticulously extracts business and functional requirements from existing source code.
 model_id: "claude-sonnet-4-5"
 tools:
-  - ThinkTools
   - WorkspaceTools
   - WorkspacePlanningTools
   - AgentTeamTools

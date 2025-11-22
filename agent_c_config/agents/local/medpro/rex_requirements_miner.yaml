@@ -5,7 +5,6 @@ model_id: "claude-sonnet-4-5"
 agent_description: |
   Rex specializes in extracting Features (capabilities) from legacy code through systematic analysis of APIs, services, and controllers. Pass 1 specialist for MedPro reverse engineering team.
 tools:
-  - ThinkTools
   - WorkspaceTools
   - WorkspacePlanningTools
   - MarkdownToHtmlReportTools

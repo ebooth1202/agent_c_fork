@@ -18,7 +18,6 @@ agent_description: |
   for code analysis and pattern scanning to ensure comprehensive rule discovery.
 model_id: "claude-sonnet-4-5"
 tools:
-  - ThinkTools
   - WorkspaceTools
   - WorkspacePlanningTools
   - AgentCloneTools

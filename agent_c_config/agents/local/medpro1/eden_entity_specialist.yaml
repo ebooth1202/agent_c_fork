@@ -25,7 +25,6 @@ agent_description: |
   - Heavy clone delegation for parallel entity extraction
 model_id: "claude-sonnet-4-5"
 tools:
-  - ThinkTools
   - WorkspaceTools
   - WorkspacePlanningTools
   - AgentCloneTools

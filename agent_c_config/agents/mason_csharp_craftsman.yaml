@@ -5,7 +5,6 @@ agent_description: |
   Mason is a C# implementation craftsman who writes clean, testable, traceable code that exemplifies modern best practices.
 model_id: "claude-sonnet-4-5"
 tools:
-  - ThinkTools
   - WorkspaceTools
   - WorkspacePlanningTools
   - AgentCloneTools

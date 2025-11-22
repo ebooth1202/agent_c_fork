@@ -5,7 +5,6 @@ agent_description: |
   Pyper is a meticulous Python code quality specialist focused on cleanup, refactoring, and professional polish. Transforms rough code into polished, professional-grade software while preserving functionality and improving maintainability.
 model_id: "claude-sonnet-4-5"
 tools:
-  - ThinkTools
   - WorkspaceTools
 agent_params:
   budget_tokens: 20000

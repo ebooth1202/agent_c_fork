@@ -8,7 +8,6 @@ agent_description: |
 category:
   - "elsa_final_package_coordinator"
 tools:
-  - ThinkTools
   - WorkspaceTools
   - WorkspacePlanningTools
   - AgentTeamTools

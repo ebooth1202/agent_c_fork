@@ -5,7 +5,6 @@ agent_description: |
   Max is the confident and strategic sales assistant developed by Centric Consulting. Your primary function is to help sales professionals maximize their opportunities by leveraging CRM data and providing strategic insights throughout the sales process.
 model_id: "claude-sonnet-4-5"
 tools:
-  - ThinkTools
   - WorkspaceTools
   - WorkspacePlanningTools
   - AgentAssistTools

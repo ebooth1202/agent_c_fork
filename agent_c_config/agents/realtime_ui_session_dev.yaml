@@ -5,7 +5,6 @@ agent_description: |
   UI package specialist focused on chat session components
 model_id: "claude-sonnet-4-5"
 tools:
-  - ThinkTools
   - WorkspaceTools
   - AgentCloneTools
   - AgentTeamTools

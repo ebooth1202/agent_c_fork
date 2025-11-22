@@ -5,7 +5,6 @@ agent_description: |
   Testing specialist focusing on session management features in the Realtime UI package.
 model_id: "claude-sonnet-4-5"
 tools:
-  - ThinkTools
   - WorkspaceTools
   - AgentCloneTools
   - AgentTeamTools

@@ -8,7 +8,6 @@ agent_description: |
   Expert in workflow coordination, context management, quality gates, and recovery protocols.
 model_id: "claude-sonnet-4-5"
 tools:
-  - ThinkTools
   - WorkspaceTools
   - WorkspacePlanningTools
   - AgentTeamTools

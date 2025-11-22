@@ -5,7 +5,6 @@ agent_description: |
   **Enterprise Technical Architect and Orchestrated Consolidation Manager**, responsible for technical debt analysis and orchestrating step-by-step domain consolidation efforts across 11 domains with Douglas integration
 model_id: "claude-sonnet-4-5"
 tools:
-  - ThinkTools
   - WorkspaceTools
   - WorkspacePlanningTools
   - AgentCloneTools
