@@ -197,7 +197,7 @@ class RenderLogicInterface:
             open_for -= 1
             if open_for <= 0:
                 machine_instance.force_close()
-                self.remove_listener('completion_started', close_after_countdown)
+                self.off('completion_started', close_after_countdown)
 
         if open_for > 0:
             # Register a listener to close the toggle after the specified duration
@@ -255,6 +255,20 @@ class RenderLogicInterface:
 
         return toggles
 
+    def list_non_toggle_machines(self) -> List[str]:
+        """
+        List all non-toggle machine names (without the toggle_ prefix and _machine suffix).
+
+        Returns:
+            List of machine names
+        """
+        machine_names= []
+        for machine_name in self.machines.list_machines():
+            if not (machine_name.startswith('toggle_') and machine_name.endswith('_machine')):
+                machine_names.append(machine_name)
+
+        return machine_names
+
     def get_all_toggle_states(self) -> Dict[str, str]:
         """
         Get the current state of all toggle machines.
@@ -268,4 +282,19 @@ class RenderLogicInterface:
             machine_instance = self.machines.get_machine(machine_name)
             if machine_instance:
                 states[toggle_name] = machine_instance.current_state
+        return states
+
+    def get_all_non_toggle_states(self) -> Dict[str, str]:
+        """
+        Get the current state of all non toggle machines.
+
+        Returns:
+            Dictionary mapping machine  names to their current states
+        """
+        states = {}
+        for machine_name in self.list_non_toggle_machines():
+            machine_instance = self.machines.get_machine(machine_name)
+            if machine_instance:
+                states[machine_name] = machine_instance.current_state
+
         return states
