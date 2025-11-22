@@ -18,3 +18,10 @@ class EventRegistry:
     @classmethod
     def list_types(cls) -> list:
         return list(cls._registry.keys())
+
+    @classmethod
+    def create_event(cls, event_type: str, **data) -> Optional['BaseEvent']:
+        event_class = cls.get_class(event_type)
+        if event_class:
+            return event_class(**data)
+        return None
