@@ -749,6 +749,9 @@ class RealtimeBridge(ClientEventHandler, UserNotifier, AbstractBlockLoader, HeyG
             await self.send_user_turn_start()
             return
 
+    async def show_render_variables(self):
+        await self.current_context.show_render_variables()
+
     async def add_user_workspace(self, entry):
         await self.ui_session_manager.add_user_workspace(self.chat_user.user_id, entry)
 

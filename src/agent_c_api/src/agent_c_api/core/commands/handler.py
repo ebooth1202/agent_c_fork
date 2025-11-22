@@ -5,7 +5,7 @@ from .base_command import Command
 from .blocks import ReloadBlocksCommand
 from .help import HelpCommand
 from .history import ForkCommand, RewindCommand
-from .prompt import PreviewPromptCommand
+from .prompt import PreviewPromptCommand, ShowRenderVariablesCommand
 from .set_env import SetEnvCommand
 from .tools import EquipToolCommand, RemoveToolCommand, CallToolCommand, ToolInfoCommand
 from .workspace import AddLocalWorkspaceCommand
@@ -27,6 +27,7 @@ class ChatCommandHandler:
             ReloadAgentsCommand(),
             ReloadBlocksCommand(),
             PreviewPromptCommand(),
+            ShowRenderVariablesCommand(),
             ToolInfoCommand(),
             EquipToolCommand(),
             RemoveToolCommand(),
