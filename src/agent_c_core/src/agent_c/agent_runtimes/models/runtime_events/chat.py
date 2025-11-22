@@ -1,4 +1,4 @@
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from typing import Optional, List, Dict, Any, Literal
 
 from agent_c.agent_runtimes.models.runtime_events import BaseEvent
@@ -76,6 +76,35 @@ class SystemMessageEvent(SessionEvent):
     content: str = Field(..., description="The content of the message")
     format: str = Field("markdown", description="The format of the content, default is markdown")
     severity: str = Field("error", description="The severity of the message, default is error, can be 'info', 'warning', or 'error'")
+
+    @model_validator(mode="before")
+    @classmethod
+    def validate_content(cls, data: Dict[str, Any]) -> Dict[str, Any]:
+        severity = data.get("severity", "error").lower()
+        alert_type = "caution"
+        if severity in ["tip", "important", "info", "note"]:
+            alert_type = severity if severity != "info" else "note"
+            severity = "info"
+        elif severity in ["warn",  "warning"]:
+            alert_type = "warning"
+            severity = "warning"
+        elif severity in ["error", "caution"]:
+            alert_type = "caution"
+            severity = "error"
+        else:
+            alert_type = "caution"
+            severity = "error"
+
+        data["severity"] = severity
+
+        data["role"] = "system"
+
+        if "content" not in data or not data["content"]:
+            if "message" in data:
+                message = data.pop("message")
+                data["content"] = f":::{alert_type}\n{message}\n:::\n"
+
+        return data
 
 class TextDeltaEvent(SessionEvent):
     """
