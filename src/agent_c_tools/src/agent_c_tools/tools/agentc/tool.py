@@ -13,7 +13,8 @@ from agent_c.state_machines.models.toggle_machine import ToggleMachine
 
 class AgentCTools(Toolset):
     """
-    Core tools for managing agent state machines, toggles and other context object
+    Essential tools for agents running withing Agent C
+    Core tools for managing agent state machines, toggles and other context objects
     
     State machines enable dynamic agent behavior by controlling which instruction
     blocks are rendered in the system prompt. Toggles are a simple two-state machine
@@ -23,11 +24,35 @@ class AgentCTools(Toolset):
     # This is a core toolset - no prefix needed
     prefix_tool_names = False
     
-    def populate_render_variables(self, context: InteractionContext, data: Dict[str, str]) -> None:
+    def populate_render_variables(self, context: InteractionContext, data: Dict[str, Any]) -> None:
         """Provide state machine information for template rendering."""
-        data["machine_count"] = len(context.machines.list_machines())
-        data["toggle_count"] = len(context.list_toggles())
-        data["available_templates"] = ", ".join(StateMachineRegistry.list_types())
+        machine_list = context.machines.list_machines()
+        toggles_list = context.list_toggles()
+        data["state_machine_count"] = len(machine_list)
+        data["state_machines_names"] = machine_list
+        data['state_machine_states'] = {}
+        for name, inst in context.machines.instances.values():
+            data['state_machine_states'][name] = inst.state
+
+        data["toggle_count"] = len(toggles_list)
+        data["toggle_names"] = toggles_list
+        data['toggles_states'] = context.get_all_toggle_states()
+
+
+
+    # ==================== Thinking Tool ====================
+    @agentc_tool(use_prefix=False)
+    async def think(self, context: InteractionContext, thought: str) -> str:
+        """
+        Use this tool to think about something. It will not obtain new information or change the database, Use it when complex reasoning or some cache memory is needed.
+        """
+        try:
+            agent_thoughts: List[str] = context.chat_session.metadata.get("agent_thoughts", [])
+            agent_thoughts.append(thought)
+            context.chat_session.metadata["agent_thoughts"] = agent_thoughts
+        except Exception as e:
+            self.logger.exception(f"Failed to record agent thought: {str(e)}", exc_info=True)
+        return ''
 
     # ==================== General State Machine Tools ====================
     
