@@ -2,7 +2,10 @@ import threading
 from copy import copy
 
 from agent_c.interfaces import StringOrTemplate
+from agent_c.serializers.yaml import YAMLStringSerializer
 from agent_c.tools import ToolCache
+from agent_c.util.logging_utils import LoggingManager
+from agent_c.util.registries.event import EventRegistry
 from agent_c.util.slugs import  MnemonicSlugs
 from agent_c.util.user_notifier import UserNotifier
 
@@ -44,7 +47,7 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
     agent_runtime: AbstractAgentRuntime # The agent runtime to use for the interaction
     tool_providers: Optional[ToolProviderDict]               # tool providers available for the interaction.
     client_wants_cancel: threading.Event                     # An event that is set when the client wants to cancel the interaction. this is used to signal the agent to stop processing.
-    runtime_callback: Callable[[BaseEvent], Awaitable[None]] # The callback to use for sending events back to the client.
+    parent_runtime_callback: Callable[[BaseEvent], Awaitable[None]] # The callback to use for sending events back to the client.
     parent_context: Optional['InteractionContext']           # The parent context of this interaction. This is used to link interactions together in a hierarchy.")
     runtime_role: str = "assistant"                          # The role the runtime should used for events in the interaction.
 
@@ -60,6 +63,7 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
     _event_opts: Optional[Dict[str, Any]] = None
     _has_proxy: Optional[HasProxy] = None
     _has_tool_proxy: Optional[HasProxy] = None
+
 
     def __init__(self,
                  chat_user: AbstractChatUser,
@@ -96,13 +100,14 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
         self.tool_cache = ToolCache()
         self.runtime_role = runtime_role
         self.notifier = notifier
+        self.logger = LoggingManager(self.__class__.__name__).get_logger()
         if env_provider is None:
             if hasattr(chat_user, 'get_env'):
                 env_provider = chat_user
 
         self.env_provider = env_provider
         self.chat_session_manager = chat_session_manager
-        self.runtime_callback = runtime_callback
+        self.parent_runtime_callback = runtime_callback
 
     @property
     def current_agent(self) -> 'CurrentAgentConfiguration':
@@ -116,10 +121,7 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
         await self.notifier.set_chat_session_name(session_name, session_id or self.chat_session.session_id)
 
     def populate_render_variables(self, context: 'InteractionContext', data: Dict[str, Any]):
-        session_name = self.chat_session.session_name or "ALERT! This session has no name!  Use `bridge_set_session_name` to set a name once you know the topic of the session."
-        data['chat_session_info'] = f"- Session ID: {self.chat_session.session_id}\n- Session Name: {session_name}\n"
-        groups: str = ", ".join(self.chat_user.groups) if self.chat_user.groups else "None"
-        data['chat_session_user_info'] =f"- User Name: {self.chat_user.user_name}\n- Name: {self.chat_user.first_name} {self.chat_user.last_name}\n- Email: {self.chat_user.email}\n- Groups: {groups}\n"
+        self.chat_session.populate_render_variables(self, data)
         for source in self.tool_collection.tool_source_instance_list:
             source.populate_render_variables(context, data)
 
@@ -172,6 +174,18 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
 
         return self._prompt_builder
 
+    async def show_render_variables(self):
+        self.tool_collection.refresh_tools()
+        self.apply_tool_helpers()
+        data = {'context': self, "timestamp": platform_timestamp()}
+        try:
+            self.populate_render_variables(self, data)
+            yaml_str = YAMLStringSerializer.serialize(data)
+        except Exception as e:
+            yaml_str = f"Error generating render variables: {e.__class__}:  {e}"
+
+        await self.render_media_markdown(markdown_text=f"# Current Render Variables```yaml\n{yaml_str}\n```", sent_by_class=self.name, sent_by_function="show_render_variables", foreign_content=True)
+
     async def render_system_prompt(self, starting_template: Optional[StringOrTemplate] = None, data: Optional[Dict[str, Any]] = None) -> str:
         self.tool_collection.refresh_tools()
         self.apply_tool_helpers()
@@ -210,7 +224,6 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
             )
 
         return self._tool_collection
-
 
     @model_validator(mode='before')
     @classmethod
@@ -270,38 +283,51 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
                                               foreign_content=foreign_content,
                                               **self.event_opts)
 
-        await self.runtime_callback(render_media_event)
+        await self.send_event(render_media_event)
 
 
-    async def send_event(self, event: BaseEvent) -> None:
+    async def send_event(self, event: Union[BaseEvent, str], **kwargs) -> None:
         """
         Sends a generic event through the runtime callback.
 
         Args:
-            event (BaseEvent): The event to be sent.
+            event (Union[BaseEvent, str]): The event to be sent.
         """
-        await self.runtime_callback(event)
+        try:
+
+            if isinstance(event, str):
+                event = EventRegistry.create_event(event, **self.event_opts, **kwargs)
+
+            await self.parent_runtime_callback(event)
+        except Exception as e:
+            self.logger.exception(f"Error sending event {event}: {e}")
+
 
     async def send_tool_error(self, tool_name: str, error: str, role: Optional[str] = None) -> None:
         """Report a tool error to the client"""
-        if role is None:
-            role = "system"
-        await self.send_event(SystemMessageEvent(content=f"# Error using tool '{tool_name}':\n\n```{error}```",
-                                                 session_id=self.chat_session.session_id,
-                                                 severity="error", role=role))
+        await self.send_event("system_message",
+                              message=f"# Error using tool '{tool_name}':\n```{error}```",
+                              severity="error",
+                              role=role)
 
     async def send_tool_warning(self, tool_name: str, error: str, role: Optional[str] = None) -> None:
         """Report a tool error to the client"""
-        if role is None:
-            role = "system"
-        await self.send_event(SystemMessageEvent(content=f"# Error using tool '{tool_name}':\n\n```{error}```",
-                                                 session_id=self.chat_session.session_id, severity="error", role=role))
+        await self.send_event("system_message",
+                              message=f"# Error using tool '{tool_name}':\n\n```{error}```",
+                              severity="warning",
+                              role=role)
 
-    async def send_system_message(self, content: str, severity: str = "info", role: Optional[str] = None) -> None:
+    async def send_system_message(self,
+                                  message: str,
+                                  severity: str = "info",
+                                  content: Optional[str] = None,
+                                  role: Optional[str] = None) -> None:
         """Send a system message to the client"""
-        if role is None:
-            role = "system"
-        await self.send_event(SystemMessageEvent(content=content, session_id=self.chat_session.session_id, severity=severity, role=role))
+        await self.send_event("system_message",
+                              message=message,
+                              content=content,
+                              severity=severity,
+                              role=role)
 
     def machine_state_block(self, machine_name: str, prefix: Optional[str], suffix: Optional[str]) -> str:
         """
@@ -407,5 +433,5 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
             notifier = notifier or self.notifier,
             env_provider = env_provider or chat_user,
             chat_session_manager = chat_session_manager or self.chat_session_manager,
-            runtime_callback = runtime_callback or self.runtime_callback
+            runtime_callback = runtime_callback or self.send_event
         )
