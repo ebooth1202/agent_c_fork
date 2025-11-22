@@ -1,16 +1,15 @@
-from copy import copy
 from datetime import datetime
+
+
 from pydantic import Field, computed_field, field_serializer, field_validator, ConfigDict
 from typing import Optional, Dict, Any, List, TYPE_CHECKING, Union, Type, Literal
-
-from agent_c.interfaces.sub_session_mixin import SubsessionMixin
 from agent_c.models.base import UpdatableModel
 from agent_c.state_machines.models.base import StateMachineTemplate
 from agent_c.state_machines.orchestrator import StateMachineOrchestrator
 from agent_c.util.slugs import MnemonicSlugs
 from agent_c.agent_runtimes.models.agent_config import CurrentAgentConfiguration
 
-from .chat_session_index import ChatSessionIndexEntry, ChatSessionQueryResponse
+from .chat_session_index import ChatSessionIndexEntry
 from .chat_session_mixins.sub_sessions import ChatSubsessionMixin
 from ...agent_runtimes.agent_memory_provider import AgentMemoryProvider
 from ...state_machines.models.toggle_machine import ToggleMachine
@@ -20,7 +19,7 @@ if TYPE_CHECKING:
     from agent_c.chat.models.user import ChatUser
     from agent_c.chat.session_manager import ChatSessionManager
     from agent_c.tools.base_workspace import BaseWorkspace
-
+    from agent_c.agent_runtimes.models.interaction_context import InteractionContext
 
 class ChatSession(UpdatableModel, ChatSubsessionMixin, AgentMemoryProvider):
     """
@@ -54,6 +53,30 @@ class ChatSession(UpdatableModel, ChatSubsessionMixin, AgentMemoryProvider):
     machine_orchestrator: Optional[StateMachineOrchestrator] = Field(None, description="Orchestrator managing state machines for the session", exclude=True)
     machine_instances: Dict[str, Any] = Field(default_factory=dict, description="Instances of state machines in the session", exclude=True)
 
+    def __format__(self, format_spec):
+        if format_spec == 'line':
+            return f"Chat session `{self.session_id}`: \"{self.display_name}\" (User: {self.chat_user.user_name}, Messages: {len(self.messages)})"
+        elif format_spec == 'overview':
+            return f"## Chat session `{self.session_id}` information\n- Session name:\"{self.name_instruction}\"\n- User: {self.chat_user.user_name} ({self.chat_user.first_name} {self.chat_user.last_name})\n- Messages: {len(self.messages)}\n- Created at: {self.created_at}\n- Updated at: {self.updated_at}\n"
+        elif format_spec == 'md':
+            return f"### Chat session `{self.session_id}` information\n- **Session name**: \"{self.name_instruction}\"\n- **User**: {self.chat_user.user_name} ({self.chat_user.first_name} {self.chat_user.last_name})\n- **Messages**: {len(self.messages)}\n- **Created at**: {self.created_at}\n- **Updated at**: {self.updated_at}\n"
+        else:
+            return super().__format__(format_spec)
+
+    def populate_render_variables(self, context: 'InteractionContext', data: Dict[str, Any]):
+        data['chat_session_info'] = f"{self:line}"
+        groups: str = ", ".join(self.chat_user.groups) if self.chat_user.groups else "None"
+        data['chat_session_user_info'] = f"- User Name: {self.chat_user.user_name}\n- Name: {self.chat_user.first_name} {self.chat_user.last_name}\n- Email: {self.chat_user.email}\n- Groups: {groups}\n"
+
+    @property
+    def name_instruction(self) -> str:
+        """
+        Returns the session name if set, otherwise a directive string.
+        """
+        if self.session_name:
+            return self.session_name
+
+        return "ALERT! This session has no name!  Use `set_session_name` to set a name once you know the topic of the session."
 
     def model_post_init(self, __context: Any) -> None:
         super().model_post_init(__context)
