@@ -53,6 +53,19 @@ class ChatSession(UpdatableModel, ChatSubsessionMixin, AgentMemoryProvider):
     machine_orchestrator: Optional[StateMachineOrchestrator] = Field(None, description="Orchestrator managing state machines for the session", exclude=True)
     machine_instances: Dict[str, Any] = Field(default_factory=dict, description="Instances of state machines in the session", exclude=True)
 
+    def info_dict(self):
+        return {
+            "session_id": self.session_id,
+            "session_name": self.session_name,
+            "user_id": self.user_id,
+            "message_count": len(self.messages),
+            "created_at": self.created_at,
+            "updated_at": self.updated_at,
+            "agent_key": self.agent_config.key if self.agent_config else None,
+            "agent_name": self.agent_config.name if self.agent_config else None,
+            "metadata": self.metadata,
+        }
+
     def __format__(self, format_spec):
         if format_spec == 'line':
             return f"Chat session `{self.session_id}`: \"{self.display_name}\" (User: {self.chat_user.user_name}, Messages: {len(self.messages)})"
@@ -65,8 +78,6 @@ class ChatSession(UpdatableModel, ChatSubsessionMixin, AgentMemoryProvider):
 
     def populate_render_variables(self, context: 'InteractionContext', data: Dict[str, Any]):
         data['chat_session_info'] = f"{self:line}"
-        groups: str = ", ".join(self.chat_user.groups) if self.chat_user.groups else "None"
-        data['chat_session_user_info'] = f"- User Name: {self.chat_user.user_name}\n- Name: {self.chat_user.first_name} {self.chat_user.last_name}\n- Email: {self.chat_user.email}\n- Groups: {groups}\n"
 
     @property
     def name_instruction(self) -> str:

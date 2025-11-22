@@ -32,7 +32,7 @@ from agent_c.util.has_proxy import HasProxy
 from agent_c.interfaces.block_loader import AbstractBlockLoader
 
 if TYPE_CHECKING:
-    from agent_c.chat.models import ChatSession
+    from agent_c.chat.models import ChatSession, ChatUser
     from agent_c.state_machines.orchestrator import StateMachineOrchestrator
     from agent_c.agent_runtimes.models.agent_config import CurrentAgentConfiguration
 
@@ -42,7 +42,7 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
     """
     interaction_id: str                 # The ID of the interaction, used to identify the interaction in the system. Will be generated if not provided
     chat_session: 'ChatSession'         # The chat session that this interaction is part of. This is used to group interactions together.
-    chat_user: AbstractChatUser         # The user associated with the interaction.
+    chat_user: 'ChatUser'         # The user associated with the interaction.
     inputs: InteractionInputs           # The inputs for the interaction.
     agent_runtime: AbstractAgentRuntime # The agent runtime to use for the interaction
     tool_providers: Optional[ToolProviderDict]               # tool providers available for the interaction.
@@ -63,6 +63,14 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
     _event_opts: Optional[Dict[str, Any]] = None
     _has_proxy: Optional[HasProxy] = None
     _has_tool_proxy: Optional[HasProxy] = None
+
+    def dict(self ) -> Dict[str, Any]:
+        data = {'chat_user': self.chat_user.model_dump(mode='json'),
+                'chat_session': self.chat_session.info_dict(),
+                'agent_runtime': self.agent_runtime.vendor if self.agent_runtime else None,
+                'tool_sources': [src.name for src in self.tool_collection.tool_source_instance_list],
+                'tools': [tool.name for tool in self.tool_collection.tool_list]}
+        return data
 
 
     def __init__(self,
@@ -108,6 +116,7 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
         self.env_provider = env_provider
         self.chat_session_manager = chat_session_manager
         self.parent_runtime_callback = runtime_callback
+        self.runtime_factory = self.chat_user.runtime_factory
 
     @property
     def current_agent(self) -> 'CurrentAgentConfiguration':
@@ -136,7 +145,7 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
         self.inputs = inputs
         self.interaction_id = f"{self.chat_session.session_id}:{MnemonicSlugs.generate_slug(2)}"
         if runtime_factory is None:
-            runtime_factory = self.chat_user.runtime_factory
+            runtime_factory = self.runtime_factory
 
         self.agent_runtime = runtime_factory.runtime_for_agent(self.current_agent)
 
@@ -177,14 +186,17 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
     async def show_render_variables(self):
         self.tool_collection.refresh_tools()
         self.apply_tool_helpers()
-        data = {'context': self, "timestamp": platform_timestamp()}
+        self.interaction_id = f"{self.chat_session.session_id}:{MnemonicSlugs.generate_slug(2)}"
+        self.agent_runtime = self.runtime_factory.runtime_for_agent(self.current_agent)
+        data = {'context': self.dict(), "timestamp": platform_timestamp()}
         try:
             self.populate_render_variables(self, data)
             yaml_str = YAMLStringSerializer.serialize(data)
         except Exception as e:
             yaml_str = f"Error generating render variables: {e.__class__}:  {e}"
 
-        await self.render_media_markdown(markdown_text=f"# Current Render Variables```yaml\n{yaml_str}\n```", sent_by_class=self.name, sent_by_function="show_render_variables", foreign_content=True)
+        await self.render_media_markdown(markdown_text=f"# Current Render Variables\n```yaml\n{yaml_str}\n```\n",
+                                         sent_by_class=self.__class__.__name__)
 
     async def render_system_prompt(self, starting_template: Optional[StringOrTemplate] = None, data: Optional[Dict[str, Any]] = None) -> str:
         self.tool_collection.refresh_tools()

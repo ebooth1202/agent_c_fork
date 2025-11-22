@@ -48,11 +48,7 @@ class WorkspaceTools(Toolset):
         if len(disallowed_spaces) > 0:
             workspaces = [space for space in workspaces if space.name not in disallowed_spaces]
 
-        lines = []
-        for space in workspaces:
-            lines.append(f"- `{space.name}` ({space.write_status}) - {space.description}")
-
-        data['workspace_list'] = "\n".join(lines)
+        data['workspace_list'] = [ f"{ws}" for ws in workspaces]
 
     def extend_context(self, context: 'InteractionContext') -> None:
         ns = context.get_or_create_namespace("workspace_tool")

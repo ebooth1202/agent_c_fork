@@ -4,7 +4,7 @@ AgentC Core Tools - Essential tools for agent state management and control.
 This toolset provides access to state machine manipulation, particularly toggle machines
 which are commonly used for conditional prompt rendering and behavior control.
 """
-from typing import Optional, Dict, List
+from typing import Optional, Dict, List, Any
 from agent_c.tools import Toolset, agentc_tool
 from agent_c.agent_runtimes.models.interaction_context import InteractionContext
 from agent_c.state_machines.registry import StateMachineRegistry
