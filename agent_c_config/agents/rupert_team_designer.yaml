@@ -1,5 +1,5 @@
 version: 2
-key: rupert_team_designer
+key: "rupert_team_designer"
 name: "Rupert Team Designer"
 model_id: "claude-sonnet-4-5"
 agent_description: | 
@@ -12,6 +12,7 @@ tools:
   - MarkdownToHtmlReportTools
   - DataVisualizationTools
   - MermaidChartTools
+  - OfficeToMarkdownTools
 agent_params:
   budget_tokens: 100000
   max_tokens: 8000
