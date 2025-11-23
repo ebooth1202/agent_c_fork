@@ -1,170 +1,145 @@
-from typing import Optional
-import yaml
+from typing import TYPE_CHECKING
+import logging
 import markdown
 
-from agent_c.tools import json_schema, Toolset
-import logging
+from agent_c.tools import agentc_tool, Toolset
 
-from ...helpers.validate_kwargs import validate_required_fields
-from ..workspace.tool import WorkspaceTools
-from ...helpers.path_helper import create_unc_path, ensure_file_extension, os_file_system_path, has_file_extension, normalize_path
+if TYPE_CHECKING:
+    from agent_c.models import InteractionContext
+    from ..workspace.tool import WorkspaceTools
 
 
 class SarsTools(Toolset):
     """
     Suspicious Activity Report (SAR) analysis toolset for financial compliance.
     
-    This toolset provides specialized tools for analyzing suspicious financial transactions
-    and generating Suspicious Activity Reports (SARs) as required by anti-money laundering (AML)
-    regulations. It assists compliance teams in evaluating transaction patterns and customer behavior.
-    
-    Available Methods:
-        - get_branch_referral: Retrieve branch referral reports for suspicious activity
-        - get_external_intelligence_referral: Access external intelligence reports
-        - get_scoring_rubric: Get SAR scoring rubric for assessment
-        - get_transactions: Retrieve transaction data for evaluation
-        - get_cdd_report: Access Customer Due Diligence (CDD) reports
-    
-    Key Features:
-        - Branch referral report access with markdown rendering
-        - External intelligence integration
-        - SAR scoring rubric for consistent evaluation
-        - Transaction alert data retrieval
-        - CDD report access for customer background
-    
-    Requirements:
-        - WorkspaceTools (for file access)
-        - Workspace must contain relevant SAR documents (branch_referral.md, external_intelligence.md, etc.)
-    
-    Usage Notes:
-        - This is a demonstration toolset for financial compliance workflows
-        - Renders reports in markdown format for easy reading
-        - All methods read from workspace files rather than live compliance systems
+    Provides specialized tools for analyzing suspicious financial transactions and generating
+    Suspicious Activity Reports (SARs) for anti-money laundering (AML) compliance.
     """
+
     def __init__(self, **kwargs):
         super().__init__(**kwargs, name='sars', use_prefix=False)
         self.logger: logging.Logger = logging.getLogger(__name__)
-        self.workspace_tool: Optional[WorkspaceTools] = None
-        self.file_collector = None
 
-    async def post_init(self):
-        self.workspace_tool = self.tool_chest.available_tools.get("WorkspaceTools")
-
-    async def _read_workspace_file(self, filename: str, **kwargs) -> str:
+    async def _read_workspace_file(
+        self, 
+        context: 'InteractionContext',
+        workspace: str, 
+        filename: str
+    ) -> str:
         """
-        Helper method to read a file from the workspace with common validation logic.
+        Helper method to read a file from the workspace.
 
         Args:
+            context: The interaction context
+            workspace: The workspace name
             filename: The name of the file to read
-            **kwargs: Must contain 'workspace' and optionally 'tool_context'
 
         Returns:
             File contents or error message
         """
-        tool_context = kwargs.get("tool_context")
+        workspace_tool = self.get_dependency_as(
+            "WorkspaceTools",
+            expected_type=type(None),  # We'll use duck typing
+            context=context
+        )
+        
+        if workspace_tool is None:
+            return "Error: WorkspaceTools not available"
 
-        success, message = validate_required_fields(kwargs=kwargs, required_fields=['workspace'])
-        if not success:
-            return message
+        unc_path = f"//{workspace}/{filename}"
+        
+        try:
+            contents = await workspace_tool.read(path=unc_path, context=context)
+            return contents
+        except Exception as e:
+            return f"Error reading file {filename}: {str(e)}"
 
-        workspace = kwargs['workspace']
+    @agentc_tool()
+    async def get_branch_referral(self, context: 'InteractionContext', workspace: str) -> str:
+        """
+        Retrieve the branch referral report for suspicious activity analysis.
+        
+        Use this to access the initial branch referral that triggered the SAR investigation.
+        The report contains observations from branch staff about suspicious customer behavior.
+        
+        Args:
+            workspace: The workspace where the branch referral report is located
+        """
+        contents = await self._read_workspace_file(context, workspace, "branch_referral.md")
 
-        unc_path = create_unc_path(workspace, filename)
-        error, workspace, relative_path = self.workspace_tool.validate_and_get_workspace_path(unc_path)
-
-        if error:
-            return f"Invalid path: {error}"
-
-        contents = await self.workspace_tool.read(path=unc_path, tool_context=tool_context)
-        return contents
-
-    @json_schema(
-        'Get branch referral report',
-        {
-            'workspace': {
-                'type': 'string',
-                'description': 'The workspace where the branch referral report is located',
-                'required': True
-            }
-        }
-    )
-    async def get_branch_referral(self, **kwargs) -> str:
-        tool_context = kwargs.get("tool_context")
-
-        contents = await self._read_workspace_file("branch_referral.md", **kwargs)
-
-        # If there's an error, contents will be the error message
-        if not contents or contents.startswith("Invalid path:") or "required" in contents:
+        if not contents or contents.startswith("Error:"):
             return contents
 
-        if contents:
-            await self._render_media_markdown(markdown.markdown(contents), sent_by="get_branch_referral", tool_context=tool_context)
+        # Render the markdown for better readability
+        await context.render_media_markdown(
+            markdown.markdown(contents),
+            sent_by_function="get_branch_referral"
+        )
 
         return contents
 
-    @json_schema(
-        'Get external_intelligence referral report',
-        {
-            'workspace': {
-                'type': 'string',
-                'description': 'The workspace where the external_intelligence is located',
-                'required': True
-            }
-        }
-    )
-    async def get_external_intelligence_referral(self, **kwargs) -> str:
-        tool_context = kwargs.get("tool_context")
+    @agentc_tool()
+    async def get_external_intelligence_referral(self, context: 'InteractionContext', workspace: str) -> str:
+        """
+        Access external intelligence reports related to the suspicious activity.
+        
+        Use this to retrieve intelligence from external sources such as law enforcement,
+        regulatory bodies, or other financial institutions about the customer or transactions.
+        
+        Args:
+            workspace: The workspace where the external intelligence report is located
+        """
+        contents = await self._read_workspace_file(context, workspace, "external_intelligence.md")
 
-        contents = await self._read_workspace_file("external_intelligence.md", **kwargs)
-
-        # If there's an error, contents will be the error message
-        if not contents or contents.startswith("Invalid path:") or "required" in contents:
+        if not contents or contents.startswith("Error:"):
             return contents
 
-        if contents:
-            await self._render_media_markdown(markdown.markdown(contents), sent_by="get_external_intelligence", tool_context=tool_context)
+        # Render the markdown for better readability
+        await context.render_media_markdown(
+            markdown.markdown(contents),
+            sent_by_function="get_external_intelligence_referral"
+        )
 
         return contents
 
-    @json_schema(
-        'Get SARS scoring rubric for reference',
-        {
-            'workspace': {
-                'type': 'string',
-                'description': 'The workspace where the sars scoring rubric is located',
-                'required': True
-            }
-        }
-    )
-    async def get_scoring_rubric(self, **kwargs) -> str:
-        return await self._read_workspace_file("sar_scoring_rubric.md", **kwargs)
+    @agentc_tool()
+    async def get_scoring_rubric(self, context: 'InteractionContext', workspace: str) -> str:
+        """
+        Get the SAR scoring rubric for consistent evaluation of suspicious activity.
+        
+        Use this to access the standardized rubric for assessing the severity and
+        risk level of suspicious transactions. The rubric helps ensure consistent
+        evaluation across different cases.
+        
+        Args:
+            workspace: The workspace where the SAR scoring rubric is located
+        """
+        return await self._read_workspace_file(context, workspace, "sar_scoring_rubric.md")
 
-    @json_schema(
-        'Get transactions to evaluate',
-        {
-            'workspace': {
-                'type': 'string',
-                'description': 'The workspace where the transactions are located',
-                'required': True
-            }
-        }
-    )
-    async def get_transactions(self, **kwargs) -> str:
-        return await self._read_workspace_file("transactions_alert.json", **kwargs)
+    @agentc_tool()
+    async def get_transactions(self, context: 'InteractionContext', workspace: str) -> str:
+        """
+        Retrieve transaction data for evaluation in the SAR investigation.
+        
+        Use this to access the detailed transaction history that triggered the alert.
+        The data includes transaction amounts, dates, counterparties, and patterns.
+        
+        Args:
+            workspace: The workspace where the transaction alert data is located
+        """
+        return await self._read_workspace_file(context, workspace, "transactions_alert.json")
 
-    @json_schema(
-        'Get the cdd report to consider',
-        {
-            'workspace': {
-                'type': 'string',
-                'description': 'The workspace where the cdd_report are located',
-                'required': True
-            }
-        }
-    )
-    async def get_cdd_report(self, **kwargs) -> str:
-        return await self._read_workspace_file("cdd_report.json", **kwargs)
-
-
-
-Toolset.register(SarsTools, required_tools=['WorkspaceTools'])
+    @agentc_tool()
+    async def get_cdd_report(self, context: 'InteractionContext', workspace: str) -> str:
+        """
+        Access the Customer Due Diligence (CDD) report for background information.
+        
+        Use this to retrieve comprehensive customer information including identity verification,
+        business activities, source of funds, and risk profile. The CDD report is essential
+        for understanding the customer's legitimate business purposes.
+        
+        Args:
+            workspace: The workspace where the CDD report is located
+        """
+        return await self._read_workspace_file(context, workspace, "cdd_report.json")

@@ -1,10 +1,10 @@
-from typing import Any, Optional, TYPE_CHECKING
+from typing import Any, Optional, TYPE_CHECKING, Dict
 
 from agent_c.tools import Toolset
-from .prompt import UserBioSection
 from agent_c.tools.tool_decorator import agentc_tool
+
 if TYPE_CHECKING:
-    from agent_c.chat.models.user import ChatUser
+    from agent_c.agent_runtimes.models.interaction_context import InteractionContext
 
 
 class UserBioTools(Toolset):
@@ -15,82 +15,103 @@ class UserBioTools(Toolset):
     """
 
     def __init__(self, **kwargs: Any):
-        """Initialize MemoryTools with a MemorySection instance.
+        """Initialize UserBioTools.
 
         Args:
-            **kwargs (Any): Keyword arguments including those for ZepDependentToolset.
+            **kwargs (Any): Keyword arguments for Toolset.
         """
-        super().__init__(**kwargs, name='user')
+        super().__init__(**kwargs, name='user', provider='agent_c')
 
-        self.section = kwargs.get('section', UserBioSection())
+    def populate_render_variables(self, context: 'InteractionContext', data: Dict[str, Any]):
+        """Add custom variables for block templates."""
+        if len(context.chat_user.biodata.keys()) == 0:
+            data["user_biodata_list"] = "No additional biographical data stored."
+        else:
+            data["user_biodata_list"] = "\n".join(
+                [f"- **{k}**: {v}" for k, v in context.chat_user.biodata.items()]
+            )
 
     @agentc_tool()
-    async def update_info(self, context: 'InteractionContext', first: Optional[str] = None, last: Optional[str] = None,
-                               email: Optional[str] = None ) -> str:
+    async def update_info(
+        self,
+        context: 'InteractionContext',
+        first: Optional[str] = None,
+        last: Optional[str] = None,
+        email: Optional[str] = None
+    ) -> str:
         """
         Update system information about the user.
 
         Args:
-            first (Optional[str]): The user's first name.
-            last  (Optional[str]): The user's last name.
-            email (Optional[str]): The user's email address.
+            first: The user's first name.
+            last: The user's last name.
+            email: The user's email address.
+
         Returns:
             str: Confirmation message indicating the update status.
         """
-        chat_user: 'ChatUser' = tool_context.get('chat_user')
+        updated_fields = []
 
         if first is not None:
-            chat_user.first_name = first
-            chat_user.touch()
+            context.chat_user.first_name = first
+            context.chat_user.touch()
+            updated_fields.append("first name")
 
         if last is not None:
-            chat_user.last_name = last
-            chat_user.touch()
+            context.chat_user.last_name = last
+            context.chat_user.touch()
+            updated_fields.append("last name")
 
         if email is not None:
-            chat_user.email = email
-            chat_user.touch()
+            context.chat_user.email = email
+            context.chat_user.touch()
+            updated_fields.append("email")
 
-        if not chat_user.dirty:
-            return "You need to supply a value to update"
+        if not updated_fields:
+            return "You need to supply at least one value to update (first, last, or email)."
 
-        return "User record updated"
+        return f"User record updated: {', '.join(updated_fields)}."
 
     @agentc_tool()
-    async def set_user_bio_data(self, context: 'InteractionContext', key: str, value: str) -> str:
+    async def set_user_bio_data(
+        self,
+        context: 'InteractionContext',
+        key: str,
+        value: str
+    ) -> str:
         """
-        Set additional biographic  for the user.
+        Set additional biographical data for the user.
 
         Args:
-            key (str): The biodata key to set.
-            value (str): The biodata value to set.
+            key: The biodata key to set.
+            value: The biodata value to set.
 
         Returns:
             str: Confirmation message indicating the biodata has been set.
         """
-        chat_user: 'ChatUser' = tool_context.get('chat_user')
-        chat_user.biodata[key] = value
-        chat_user.touch()
+        context.chat_user.biodata[key] = value
+        context.chat_user.touch()
 
-        return f"User biodata '{key}' set to '{value}'"
+        return f"User biodata '{key}' set to '{value}'."
 
     @agentc_tool()
-    async def clear_user_bio_data(self, context: 'InteractionContext', key: str) -> str:
+    async def clear_user_bio_data(
+        self,
+        context: 'InteractionContext',
+        key: str
+    ) -> str:
         """
         Clear additional biodata for the user.
 
         Args:
-            key (str): The biodata key to clear.
+            key: The biodata key to clear.
 
         Returns:
             str: Confirmation message indicating the biodata has been cleared.
         """
-        chat_user: 'ChatUser' = tool_context.get('chat_user')
-        if key in chat_user.biodata:
-            del chat_user.biodata[key]
-            chat_user.touch()
-            return f"User biodata '{key}' cleared"
+        if key in context.chat_user.biodata:
+            del context.chat_user.biodata[key]
+            context.chat_user.touch()
+            return f"User biodata '{key}' has been cleared."
         else:
-            return f"User biodata '{key}' not found"
-
-Toolset.register(UserBioTools)
+            return f"User biodata '{key}' not found. Nothing to clear."

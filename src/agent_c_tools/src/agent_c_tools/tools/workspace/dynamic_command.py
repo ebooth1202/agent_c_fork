@@ -84,7 +84,7 @@ class DynamicCommandTools(Toolset):
                     str: YAML-formatted command execution result or error message
 
                 """
-                unc_path = WorkspacePath(path)
+                unc_path = WorkspacePath(path, context)
                 if unc_path.error_message:
                     return f"ERROR: Invalid path: {unc_path.error_message}"
 

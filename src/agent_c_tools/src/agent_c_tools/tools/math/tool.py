@@ -3,17 +3,48 @@ Math Toolset for Agent C - Providing advanced mathematical calculation functiona
 """
 
 import io
-import numpy as np
-import sympy as sp
-from scipy import integrate, optimize, stats
-import matplotlib.pyplot as plt
 from base64 import b64encode
-import yaml
+from typing import List, Optional, Dict, Any, Literal, TYPE_CHECKING
 
-
-from agent_c.tools.json_schema import json_schema
+from agent_c.tools.tool_decorator import agentc_tool
 from agent_c.tools.tool_source import ToolSource
-from agent_c_tools.tools.math.safe_eval import safe_eval, create_safe_function
+from agent_c.agent_runtimes.models.dependency_spec import DependencySpec
+
+if TYPE_CHECKING:
+    from agent_c.interfaces.base_context import AbstractInteractionContext
+
+# Just-in-time imports for heavy dependencies
+def _import_numpy():
+    """Import numpy with error handling."""
+    try:
+        import numpy as np
+        return np
+    except ImportError:
+        raise ImportError("numpy is required for math tools. Install with: pip install numpy")
+
+def _import_scipy():
+    """Import scipy with error handling."""
+    try:
+        from scipy import integrate, optimize, stats
+        return integrate, optimize, stats
+    except ImportError:
+        raise ImportError("scipy is required for math tools. Install with: pip install scipy")
+
+def _import_sympy():
+    """Import sympy with error handling."""
+    try:
+        import sympy as sp
+        return sp
+    except ImportError:
+        raise ImportError("sympy is required for math tools. Install with: pip install sympy")
+
+def _import_matplotlib():
+    """Import matplotlib with error handling."""
+    try:
+        import matplotlib.pyplot as plt
+        return plt
+    except ImportError:
+        raise ImportError("matplotlib is required for math tools. Install with: pip install matplotlib")
 
 
 class MathTools(ToolSource):
@@ -23,31 +54,27 @@ class MathTools(ToolSource):
     arithmetic to advanced calculus, statistics, and create visual graphs to help you understand
     mathematical concepts and results.
     """
-    name="math"
+    name = "math"
+    
+    dependencies = [
+        DependencySpec(package="numpy", spec=">=1.20.0"),
+        DependencySpec(package="scipy", spec=">=1.7.0"),
+        DependencySpec(package="sympy", spec=">=1.9"),
+        DependencySpec(package="matplotlib", spec=">=3.3.0"),
+    ]
 
     # ------ Basic Math Tools ------
     
-    @json_schema(
-        description="Safely evaluate mathematical expressions",
-        params={
-            "expression": {
-                "type": "string",
-                "description": "Mathematical expression string, e.g., \"2 * (3 + 4) ** 2\"",
-                "required": True
-            }
-        }
-    )
-    async def evaluate_expression(self, **kwargs) -> str:
+    @agentc_tool()
+    async def evaluate_expression(self, expression: str) -> str:
         """
-        Safely evaluate mathematical expressions
+        Safely evaluate mathematical expressions using standard operators and math functions.
         
         Args:
             expression: Mathematical expression string, e.g., "2 * (3 + 4) ** 2"
-            
-        Returns:
-            The calculated result of the expression
         """
-        expression = kwargs.get("expression")
+        from agent_c_tools.tools.math.safe_eval import safe_eval
+        
         if not expression:
             return "ERROR: expression parameter is required"
         
@@ -57,46 +84,21 @@ class MathTools(ToolSource):
         except Exception as e:
             return f"ERROR: {str(e)}"
     
-    @json_schema(
-        description="Perform basic arithmetic operations",
-        params={
-            "a": {
-                "type": "number",
-                "description": "First number",
-                "required": True
-            },
-            "operation": {
-                "type": "string",
-                "description": "Operation type, can be \"add\", \"subtract\", \"multiply\", \"divide\", \"power\"",
-                "required": True,
-                "enum": ["add", "subtract", "multiply", "divide", "power"]
-            },
-            "b": {
-                "type": "number",
-                "description": "Second number",
-                "required": True
-            }
-        }
-    )
-    async def calculate(self, **kwargs) -> str:
+    @agentc_tool()
+    async def calculate(
+        self,
+        a: float,
+        operation: Literal["add", "subtract", "multiply", "divide", "power"],
+        b: float
+    ) -> str:
         """
-        Perform basic arithmetic operations
+        Perform basic arithmetic operations between two numbers.
         
         Args:
             a: First number
-            operation: Operation type, can be "add", "subtract", "multiply", "divide", "power"
+            operation: Operation type: add, subtract, multiply, divide, or power
             b: Second number
-            
-        Returns:
-            Calculation result
         """
-        a = kwargs.get("a")
-        operation = kwargs.get("operation")
-        b = kwargs.get("b")
-        
-        if a is None or operation is None or b is None:
-            return "ERROR: a, operation, and b parameters are required"
-        
         try:
             if operation == "add":
                 result = a + b
@@ -119,44 +121,22 @@ class MathTools(ToolSource):
     
     # ------ Symbolic Computation Tools ------
     
-    @json_schema(
-        description="Calculate the derivative of a function",
-        params={
-            "expression": {
-                "type": "string",
-                "description": "Function expression, e.g., \"x**2 + 2*x\"",
-                "required": True
-            },
-            "variable": {
-                "type": "string",
-                "description": "Differentiation variable, e.g., \"x\"",
-                "required": True
-            },
-            "order": {
-                "type": "integer",
-                "description": "Order of the derivative, default is 1",
-                "required": False
-            }
-        }
-    )
-    async def differentiate(self, **kwargs) -> str:
+    @agentc_tool()
+    async def differentiate(
+        self,
+        expression: str,
+        variable: str,
+        order: int = 1
+    ) -> str:
         """
-        Calculate the derivative of a function
+        Calculate the derivative of a function symbolically.
         
         Args:
             expression: Function expression, e.g., "x**2 + 2*x"
             variable: Differentiation variable, e.g., "x"
             order: Order of the derivative, default is 1
-            
-        Returns:
-            Expression of the derivative
         """
-        expression = kwargs.get("expression")
-        variable = kwargs.get("variable")
-        order = kwargs.get("order", 1)
-        
-        if not expression or not variable:
-            return "ERROR: expression and variable parameters are required"
+        sp = _import_sympy()
         
         try:
             x = sp.Symbol(variable)
@@ -166,51 +146,24 @@ class MathTools(ToolSource):
         except Exception as e:
             return f"ERROR: {str(e)}"
     
-    @json_schema(
-        description="Calculate the integral of a function",
-        params={
-            "expression": {
-                "type": "string",
-                "description": "Function expression, e.g., \"x**2 + 2*x\"",
-                "required": True
-            },
-            "variable": {
-                "type": "string",
-                "description": "Integration variable, e.g., \"x\"",
-                "required": True
-            },
-            "lower_bound": {
-                "type": "string",
-                "description": "Lower bound of integration (optional)",
-                "required": False
-            },
-            "upper_bound": {
-                "type": "string",
-                "description": "Upper bound of integration (optional)",
-                "required": False
-            }
-        }
-    )
-    async def integrate_symbolic(self, **kwargs) -> str:
+    @agentc_tool()
+    async def integrate_symbolic(
+        self,
+        expression: str,
+        variable: str,
+        lower_bound: Optional[str] = None,
+        upper_bound: Optional[str] = None
+    ) -> str:
         """
-        Calculate the integral of a function
+        Calculate the integral of a function symbolically.
         
         Args:
             expression: Function expression, e.g., "x**2 + 2*x"
             variable: Integration variable, e.g., "x"
-            lower_bound: Lower bound of integration (optional)
-            upper_bound: Upper bound of integration (optional)
-            
-        Returns:
-            Expression of the integration result
+            lower_bound: Lower bound of integration (optional, for definite integral)
+            upper_bound: Upper bound of integration (optional, for definite integral)
         """
-        expression = kwargs.get("expression")
-        variable = kwargs.get("variable")
-        lower_bound = kwargs.get("lower_bound")
-        upper_bound = kwargs.get("upper_bound")
-        
-        if not expression or not variable:
-            return "ERROR: expression and variable parameters are required"
+        sp = _import_sympy()
         
         try:
             x = sp.Symbol(variable)
@@ -229,84 +182,41 @@ class MathTools(ToolSource):
         except Exception as e:
             return f"ERROR: {str(e)}"
     
-    @json_schema(
-        description="Numerically calculate a definite integral",
-        params={
-            "expression": {
-                "type": "string",
-                "description": "Function expression, e.g., \"x**2 + 2*x\"",
-                "required": True
-            },
-            "lower_bound": {
-                "type": "number",
-                "description": "Lower bound of integration",
-                "required": True
-            },
-            "upper_bound": {
-                "type": "number",
-                "description": "Upper bound of integration",
-                "required": True
-            }
-        }
-    )
-    async def integrate_numeric(self, **kwargs) -> str:
+    @agentc_tool()
+    async def integrate_numeric(
+        self,
+        expression: str,
+        lower_bound: float,
+        upper_bound: float
+    ) -> str:
         """
-        Numerically calculate a definite integral
+        Numerically calculate a definite integral using numerical integration.
         
         Args:
             expression: Function expression, e.g., "x**2 + 2*x"
             lower_bound: Lower bound of integration
             upper_bound: Upper bound of integration
-            
-        Returns:
-            Numerical result of the integral
         """
-        expression = kwargs.get("expression")
-        lower_bound = kwargs.get("lower_bound")
-        upper_bound = kwargs.get("upper_bound")
-        
-        if not expression or lower_bound is None or upper_bound is None:
-            return "ERROR: expression, lower_bound, and upper_bound parameters are required"
+        from agent_c_tools.tools.math.safe_eval import create_safe_function
+        integrate, _, _ = _import_scipy()
         
         try:
-            # Safely create function
             f = create_safe_function(expression)
             result, error = integrate.quad(f, lower_bound, upper_bound)
             return str(result)
         except Exception as e:
             return f"ERROR: {str(e)}"
     
-    @json_schema(
-        description="Solve an equation",
-        params={
-            "equation": {
-                "type": "string",
-                "description": "Equation expression, e.g., \"x**2 - 4 = 0\" or \"x**2 - 4\" (meaning x²=4)",
-                "required": True
-            },
-            "variable": {
-                "type": "string",
-                "description": "Variable to solve for, e.g., \"x\"",
-                "required": True
-            }
-        }
-    )
-    async def solve_equation(self, **kwargs) -> str:
+    @agentc_tool()
+    async def solve_equation(self, equation: str, variable: str) -> str:
         """
-        Solve an equation
+        Solve an equation symbolically.
         
         Args:
-            equation: Equation expression, e.g., "x**2 - 4 = 0" or "x**2 - 4" (meaning x²=4)
+            equation: Equation expression, e.g., "x**2 - 4 = 0" or "x**2 - 4"
             variable: Variable to solve for, e.g., "x"
-            
-        Returns:
-            Solution of the equation
         """
-        equation = kwargs.get("equation")
-        variable = kwargs.get("variable")
-        
-        if not equation or not variable:
-            return "ERROR: equation and variable parameters are required"
+        sp = _import_sympy()
         
         try:
             x = sp.Symbol(variable)
@@ -324,39 +234,16 @@ class MathTools(ToolSource):
         except Exception as e:
             return f"ERROR: {str(e)}"
     
-    @json_schema(
-        description="Solve a system of equations",
-        params={
-            "equations": {
-                "type": "array",
-                "items": {"type": "string"},
-                "description": "List of equations, e.g., [\"x + y = 10\", \"2*x - y = 5\"]",
-                "required": True
-            },
-            "variables": {
-                "type": "array",
-                "items": {"type": "string"},
-                "description": "List of variables, e.g., [\"x\", \"y\"]",
-                "required": True
-            }
-        }
-    )
-    async def solve_system(self, **kwargs) -> str:
+    @agentc_tool()
+    async def solve_system(self, equations: List[str], variables: List[str]) -> str:
         """
-        Solve a system of equations
+        Solve a system of equations symbolically.
         
         Args:
             equations: List of equations, e.g., ["x + y = 10", "2*x - y = 5"]
             variables: List of variables, e.g., ["x", "y"]
-            
-        Returns:
-            Solution of the equation system
         """
-        equations = kwargs.get("equations")
-        variables = kwargs.get("variables")
-        
-        if not equations or not variables:
-            return "ERROR: equations and variables parameters are required"
+        sp = _import_sympy()
         
         try:
             # Create symbolic variables
@@ -379,30 +266,15 @@ class MathTools(ToolSource):
         except Exception as e:
             return f"ERROR: {str(e)}"
     
-    @json_schema(
-        description="Simplify algebraic expression",
-        params={
-            "expression": {
-                "type": "string",
-                "description": "Expression to simplify",
-                "required": True
-            }
-        }
-    )
-    async def simplify_expression(self, **kwargs) -> str:
+    @agentc_tool()
+    async def simplify_expression(self, expression: str) -> str:
         """
-        Simplify algebraic expression
+        Simplify an algebraic expression.
         
         Args:
-            expression: Expression to simplify
-            
-        Returns:
-            Simplified expression
+            expression: Expression to simplify, e.g., "(x + 1)**2 - (x - 1)**2"
         """
-        expression = kwargs.get("expression")
-        
-        if not expression:
-            return "ERROR: expression parameter is required"
+        sp = _import_sympy()
         
         try:
             expr = sp.sympify(expression)
@@ -411,30 +283,15 @@ class MathTools(ToolSource):
         except Exception as e:
             return f"ERROR: {str(e)}"
     
-    @json_schema(
-        description="Expand algebraic expression",
-        params={
-            "expression": {
-                "type": "string",
-                "description": "Expression to expand",
-                "required": True
-            }
-        }
-    )
-    async def expand_expression(self, **kwargs) -> str:
+    @agentc_tool()
+    async def expand_expression(self, expression: str) -> str:
         """
-        Expand algebraic expression
+        Expand an algebraic expression.
         
         Args:
-            expression: Expression to expand
-            
-        Returns:
-            Expanded expression
+            expression: Expression to expand, e.g., "(x + 1)**2"
         """
-        expression = kwargs.get("expression")
-        
-        if not expression:
-            return "ERROR: expression parameter is required"
+        sp = _import_sympy()
         
         try:
             expr = sp.sympify(expression)
@@ -443,30 +300,15 @@ class MathTools(ToolSource):
         except Exception as e:
             return f"ERROR: {str(e)}"
     
-    @json_schema(
-        description="Factor an expression",
-        params={
-            "expression": {
-                "type": "string",
-                "description": "Expression to factor",
-                "required": True
-            }
-        }
-    )
-    async def factor_expression(self, **kwargs) -> str:
+    @agentc_tool()
+    async def factor_expression(self, expression: str) -> str:
         """
-        Factor an expression
+        Factor an algebraic expression.
         
         Args:
-            expression: Expression to factor
-            
-        Returns:
-            Factored expression
+            expression: Expression to factor, e.g., "x**2 - 4"
         """
-        expression = kwargs.get("expression")
-        
-        if not expression:
-            return "ERROR: expression parameter is required"
+        sp = _import_sympy()
         
         try:
             expr = sp.sympify(expression)
@@ -477,97 +319,53 @@ class MathTools(ToolSource):
     
     # ------ Numerical Optimization Tools ------
     
-    @json_schema(
-        description="Find the local minimum value of a function",
-        params={
-            "expression": {
-                "type": "string",
-                "description": "Function expression, e.g., \"x**2 + 2*x\"",
-                "required": True
-            },
-            "lower_bound": {
-                "type": "number",
-                "description": "Lower bound of the search range",
-                "required": True
-            },
-            "upper_bound": {
-                "type": "number",
-                "description": "Upper bound of the search range",
-                "required": True
-            }
-        }
-    )
-    async def find_minimum(self, **kwargs) -> str:
+    @agentc_tool()
+    async def find_minimum(
+        self,
+        expression: str,
+        lower_bound: float,
+        upper_bound: float
+    ) -> Dict[str, Any]:
         """
-        Find the local minimum value of a function
+        Find the local minimum value of a function in a given range.
         
         Args:
             expression: Function expression, e.g., "x**2 + 2*x"
             lower_bound: Lower bound of the search range
             upper_bound: Upper bound of the search range
-            
-        Returns:
-            Dictionary containing the minimum value and corresponding x value
         """
-        expression = kwargs.get("expression")
-        lower_bound = kwargs.get("lower_bound")
-        upper_bound = kwargs.get("upper_bound")
-        
-        if not expression or lower_bound is None or upper_bound is None:
-            return "ERROR: expression, lower_bound, and upper_bound parameters are required"
+        from agent_c_tools.tools.math.safe_eval import create_safe_function
+        _, optimize, _ = _import_scipy()
         
         try:
             f = create_safe_function(expression)
             result = optimize.minimize_scalar(f, bounds=(lower_bound, upper_bound), method='bounded')
             
-            result_dict = {
+            return {
                 "x_value": float(result.x),
                 "min_value": float(result.fun),
                 "success": bool(result.success)
             }
-            
-            return yaml.dump(result_dict, allow_unicode=True)
         except Exception as e:
-            return f"ERROR: {str(e)}"
+            return {"error": str(e)}
     
-    @json_schema(
-        description="Find the root (zero) of a function",
-        params={
-            "expression": {
-                "type": "string",
-                "description": "Function expression, e.g., \"x**2 - 4\"",
-                "required": True
-            },
-            "lower_bound": {
-                "type": "number",
-                "description": "Lower bound of the search range",
-                "required": True
-            },
-            "upper_bound": {
-                "type": "number",
-                "description": "Upper bound of the search range",
-                "required": True
-            }
-        }
-    )
-    async def find_root(self, **kwargs) -> str:
+    @agentc_tool()
+    async def find_root(
+        self,
+        expression: str,
+        lower_bound: float,
+        upper_bound: float
+    ) -> str:
         """
-        Find the root (zero) of a function
+        Find the root (zero) of a function in a given range.
         
         Args:
             expression: Function expression, e.g., "x**2 - 4"
             lower_bound: Lower bound of the search range
             upper_bound: Upper bound of the search range
-            
-        Returns:
-            Root of the function
         """
-        expression = kwargs.get("expression")
-        lower_bound = kwargs.get("lower_bound")
-        upper_bound = kwargs.get("upper_bound")
-        
-        if not expression or lower_bound is None or upper_bound is None:
-            return "ERROR: expression, lower_bound, and upper_bound parameters are required"
+        from agent_c_tools.tools.math.safe_eval import create_safe_function
+        _, optimize, _ = _import_scipy()
         
         try:
             f = create_safe_function(expression)
@@ -578,47 +376,22 @@ class MathTools(ToolSource):
     
     # ------ Matrix Calculation Tools ------
     
-    @json_schema(
-        description="Perform matrix operations",
-        params={
-            "operation": {
-                "type": "string",
-                "description": "Operation type, e.g., \"multiply\", \"inverse\", \"determinant\", \"eigenvalues\", \"transpose\"",
-                "required": True,
-                "enum": ["multiply", "inverse", "determinant", "eigenvalues", "transpose", "add", "subtract"]
-            },
-            "matrix_a": {
-                "type": "array",
-                "items": {"type": "array", "items": {"type": "number"}},
-                "description": "First matrix, format like [[1, 2], [3, 4]]",
-                "required": True
-            },
-            "matrix_b": {
-                "type": "array",
-                "items": {"type": "array", "items": {"type": "number"}},
-                "description": "Second matrix (if needed), same format as above",
-                "required": False
-            }
-        }
-    )
-    async def matrix_operation(self, **kwargs) -> str:
+    @agentc_tool()
+    async def matrix_operation(
+        self,
+        operation: Literal["multiply", "inverse", "determinant", "eigenvalues", "transpose", "add", "subtract"],
+        matrix_a: List[List[float]],
+        matrix_b: Optional[List[List[float]]] = None
+    ) -> str:
         """
-        Perform matrix operations
+        Perform matrix operations.
         
         Args:
-            operation: Operation type, e.g., "multiply", "inverse", "determinant", "eigenvalues", "transpose"
+            operation: Operation type (multiply, inverse, determinant, eigenvalues, transpose, add, subtract)
             matrix_a: First matrix, format like [[1, 2], [3, 4]]
-            matrix_b: Second matrix (if needed), same format as above
-            
-        Returns:
-            Operation result
+            matrix_b: Second matrix (required for multiply, add, subtract), same format as matrix_a
         """
-        operation = kwargs.get("operation")
-        matrix_a = kwargs.get("matrix_a")
-        matrix_b = kwargs.get("matrix_b")
-        
-        if not operation or not matrix_a:
-            return "ERROR: operation and matrix_a parameters are required"
+        np = _import_numpy()
         
         try:
             # Convert to numpy arrays
@@ -655,56 +428,31 @@ class MathTools(ToolSource):
     
     # ------ Visualization Tools ------
     
-    @json_schema(
-        description="Plot a function graph",
-        params={
-            "expression": {
-                "type": "string",
-                "description": "Function expression, e.g., \"x**2 + 2*x\"",
-                "required": True
-            },
-            "x_min": {
-                "type": "number",
-                "description": "Minimum x-axis value",
-                "required": False
-            },
-            "x_max": {
-                "type": "number",
-                "description": "Maximum x-axis value",
-                "required": False
-            },
-            "points": {
-                "type": "integer",
-                "description": "Number of sampling points",
-                "required": False
-            }
-        }
-    )
-    async def plot_function(self, **kwargs) -> str:
+    @agentc_tool()
+    async def plot_function(
+        self,
+        context: 'AbstractInteractionContext',
+        expression: str,
+        x_min: float = -10,
+        x_max: float = 10,
+        points: int = 1000
+    ) -> str:
         """
-        Plot a function graph
+        Plot a function graph and display it to the user.
         
         Args:
             expression: Function expression, e.g., "x**2 + 2*x"
-            x_min: Minimum x-axis value
-            x_max: Maximum x-axis value
-            points: Number of sampling points
-            
-        Returns:
-            Function graph image
+            x_min: Minimum x-axis value (default: -10)
+            x_max: Maximum x-axis value (default: 10)
+            points: Number of sampling points (default: 1000)
         """
-        expression = kwargs.get("expression")
-        x_min = kwargs.get("x_min", -10)
-        x_max = kwargs.get("x_max", 10)
-        points = kwargs.get("points", 1000)
-        
-        if not expression:
-            return "ERROR: expression parameter is required"
+        from agent_c_tools.tools.math.safe_eval import create_safe_function
+        np = _import_numpy()
+        plt = _import_matplotlib()
         
         # Generate x values
         x_values = np.linspace(x_min, x_max, points)
         
-        # Safely calculate y values
         try:
             f = create_safe_function(expression)
             y_values = [f(x_val) for x_val in x_values]
@@ -725,22 +473,19 @@ class MathTools(ToolSource):
             plt.close()
             buffer.seek(0)
             
-            # Get binary data and base64 encode it
+            # Get binary data
             img_bytes = buffer.getvalue()
-            base64_img = b64encode(img_bytes).decode('utf-8')
             
             # Create a name for the plot
             img_name = f"plot_{expression.replace(' ', '_')[:30]}.png"
             
-            # Return the image by raising a render media event
-            await self._raise_render_media(
-                sent_by_class=self.__class__.__name__,
-                sent_by_function='plot_function',
+            # Display the image using the context
+            await context.render_media(
                 content_type="image/png",
                 name=img_name,
                 content_bytes=img_bytes,
-                content=base64_img,
-                tool_context=kwargs.get('tool_context')
+                sent_by_class=self.__class__.__name__,
+                sent_by_function='plot_function'
             )
             
             return f"Plot created for y = {expression}"
@@ -749,60 +494,29 @@ class MathTools(ToolSource):
             plt.close()
             return f"ERROR: Error when plotting function: {str(e)}"
     
-    @json_schema(
-        description="Plot graphs of multiple functions",
-        params={
-            "expressions": {
-                "type": "array",
-                "items": {"type": "string"},
-                "description": "List of function expressions, e.g., [\"x**2\", \"2*x + 1\"]",
-                "required": True
-            },
-            "labels": {
-                "type": "array",
-                "items": {"type": "string"},
-                "description": "List of legend labels (optional)",
-                "required": False
-            },
-            "x_min": {
-                "type": "number",
-                "description": "Minimum x-axis value",
-                "required": False
-            },
-            "x_max": {
-                "type": "number",
-                "description": "Maximum x-axis value",
-                "required": False
-            },
-            "points": {
-                "type": "integer",
-                "description": "Number of sampling points",
-                "required": False
-            }
-        }
-    )
-    async def plot_multiple_functions(self, **kwargs) -> str:
+    @agentc_tool()
+    async def plot_multiple_functions(
+        self,
+        context: 'AbstractInteractionContext',
+        expressions: List[str],
+        labels: Optional[List[str]] = None,
+        x_min: float = -10,
+        x_max: float = 10,
+        points: int = 500
+    ) -> str:
         """
-        Plot graphs of multiple functions
+        Plot graphs of multiple functions on the same plot.
         
         Args:
             expressions: List of function expressions, e.g., ["x**2", "2*x + 1"]
-            labels: List of legend labels (optional)
-            x_min: Minimum x-axis value
-            x_max: Maximum x-axis value
-            points: Number of sampling points
-            
-        Returns:
-            Function graph image
+            labels: List of legend labels (optional, auto-generated if not provided)
+            x_min: Minimum x-axis value (default: -10)
+            x_max: Maximum x-axis value (default: 10)
+            points: Number of sampling points (default: 500)
         """
-        expressions = kwargs.get("expressions")
-        labels = kwargs.get("labels")
-        x_min = kwargs.get("x_min", -10)
-        x_max = kwargs.get("x_max", 10)
-        points = kwargs.get("points", 500)
-        
-        if not expressions:
-            return "ERROR: expressions parameter is required"
+        from agent_c_tools.tools.math.safe_eval import create_safe_function
+        np = _import_numpy()
+        plt = _import_matplotlib()
         
         try:
             if labels is None:
@@ -823,8 +537,7 @@ class MathTools(ToolSource):
                     y_values = [f(x_val) for x_val in x_values]
                     plt.plot(x_values, y_values, label=labels[i])
                 except Exception as e:
-                    self.logger.error(f"Error plotting function '{expr}': {str(e)}")
-                    return f"Error when plotting function '{expr}': {str(e)}"
+                    return f"ERROR: Error when plotting function '{expr}': {str(e)}"
             
             plt.grid(True)
             plt.title("Function Comparison")
@@ -840,22 +553,19 @@ class MathTools(ToolSource):
             plt.close()
             buffer.seek(0)
             
-            # Get binary data and base64 encode it
+            # Get binary data
             img_bytes = buffer.getvalue()
-            base64_img = b64encode(img_bytes).decode('utf-8')
             
             # Create a name for the plot
             img_name = f"multiplot_{len(expressions)}_functions.png"
             
-            # Return the image by raising a render media event
-            await self._raise_render_media(
-                sent_by_class=self.__class__.__name__,
-                sent_by_function='plot_multiple_functions',
+            # Display the image using the context
+            await context.render_media(
                 content_type="image/png",
                 name=img_name,
                 content_bytes=img_bytes,
-                content=base64_img,
-                tool_context=kwargs.get('tool_context')
+                sent_by_class=self.__class__.__name__,
+                sent_by_function='plot_multiple_functions'
             )
             
             return f"Plot created comparing {len(expressions)} functions"
@@ -865,39 +575,20 @@ class MathTools(ToolSource):
 
     # ------ Statistics Analysis Tools ------
 
-    @json_schema(
-        description="Perform statistical analysis",
-        params={
-            "data": {
-                "type": "array",
-                "items": {"type": "number"},
-                "description": "List of data points, e.g., [1, 2, 3, 4, 5]",
-                "required": True
-            },
-            "operation": {
-                "type": "string",
-                "description": "Statistical operation, such as \"mean\", \"median\", \"std\", \"var\", \"min\", \"max\"",
-                "required": True,
-                "enum": ["mean", "median", "std", "var", "min", "max", "sum", "count"]
-            }
-        }
-    )
-    async def statistics(self, **kwargs) -> str:
+    @agentc_tool()
+    async def statistics(
+        self,
+        data: List[float],
+        operation: Literal["mean", "median", "std", "var", "min", "max", "sum", "count"]
+    ) -> str:
         """
-        Perform statistical analysis
+        Perform statistical analysis on a dataset.
         
         Args:
             data: List of data points, e.g., [1, 2, 3, 4, 5]
-            operation: Statistical operation, such as "mean", "median", "std", "var", "min", "max"
-            
-        Returns:
-            Statistical result
+            operation: Statistical operation (mean, median, std, var, min, max, sum, count)
         """
-        data = kwargs.get("data")
-        operation = kwargs.get("operation")
-        
-        if not data or not operation:
-            return "ERROR: data and operation parameters are required"
+        np = _import_numpy()
         
         try:
             values = np.array(data)
@@ -925,36 +616,20 @@ class MathTools(ToolSource):
         except Exception as e:
             return f"ERROR: {str(e)}"
 
-    @json_schema(
-        description="Generate statistical summary of data",
-        params={
-            "data": {
-                "type": "array",
-                "items": {"type": "number"},
-                "description": "List of data points, e.g., [1, 2, 3, 4, 5]",
-                "required": True
-            }
-        }
-    )
-    async def summarize_data(self, **kwargs) -> str:
+    @agentc_tool()
+    async def summarize_data(self, data: List[float]) -> Dict[str, float]:
         """
-        Generate statistical summary of data
+        Generate a comprehensive statistical summary of a dataset.
         
         Args:
             data: List of data points, e.g., [1, 2, 3, 4, 5]
-            
-        Returns:
-            Dictionary containing multiple statistical values
         """
-        data = kwargs.get("data")
-        
-        if not data:
-            return "ERROR: data parameter is required"
+        np = _import_numpy()
         
         try:
             values = np.array(data)
             
-            result_dict = {
+            return {
                 "count": len(values),
                 "mean": float(np.mean(values)),
                 "median": float(np.median(values)),
@@ -964,59 +639,37 @@ class MathTools(ToolSource):
                 "q1": float(np.percentile(values, 25)),
                 "q3": float(np.percentile(values, 75)),
             }
-            
-            return yaml.dump(result_dict, allow_unicode=True)
         except Exception as e:
-            return f"ERROR: {str(e)}"
+            return {"error": str(e)}
 
-    @json_schema(
-        description="Calculate correlation between two sets of data",
-        params={
-            "data_x": {
-                "type": "array",
-                "items": {"type": "number"},
-                "description": "First set of data, e.g., [1, 2, 3, 4, 5]",
-                "required": True
-            },
-            "data_y": {
-                "type": "array",
-                "items": {"type": "number"},
-                "description": "Second set of data, e.g., [2, 3, 4, 5, 6]",
-                "required": True
-            }
-        }
-    )
-    async def correlation(self, **kwargs) -> str:
+    @agentc_tool()
+    async def correlation(
+        self,
+        data_x: List[float],
+        data_y: List[float]
+    ) -> Dict[str, float]:
         """
-        Calculate correlation between two sets of data
+        Calculate the Pearson correlation coefficient between two datasets.
         
         Args:
             data_x: First set of data, e.g., [1, 2, 3, 4, 5]
             data_y: Second set of data, e.g., [2, 3, 4, 5, 6]
-            
-        Returns:
-            Dictionary containing correlation coefficient and p-value
         """
-        data_x = kwargs.get("data_x")
-        data_y = kwargs.get("data_y")
-        
-        if not data_x or not data_y:
-            return "ERROR: data_x and data_y parameters are required"
+        np = _import_numpy()
+        _, _, stats = _import_scipy()
         
         try:
             x = np.array(data_x)
             y = np.array(data_y)
             
             if len(x) != len(y):
-                return "ERROR: The two data sets must have the same length"
+                return {"error": "The two data sets must have the same length"}
             
             r, p = stats.pearsonr(x, y)
             
-            result_dict = {
+            return {
                 "correlation": float(r),
                 "p_value": float(p)
             }
-            
-            return yaml.dump(result_dict, allow_unicode=True)
         except Exception as e:
-            return f"ERROR: {str(e)}"
+            return {"error": str(e)}

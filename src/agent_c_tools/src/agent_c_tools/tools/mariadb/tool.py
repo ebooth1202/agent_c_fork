@@ -3,26 +3,26 @@ import os
 import subprocess
 import sys
 import time
-
-import mysql.connector
 import json
-import pandas as pd
 import decimal
-import asyncio
 import logging
-import yaml
-from typing import Dict, Any, List, Optional, Union
-
-import sqlparse
-from sqlparse.sql import IdentifierList, Identifier, Function
-from sqlparse.tokens import Keyword, DML
+from typing import Dict, Any, List, Optional, Union, TYPE_CHECKING
 
 from agent_c.tools.tool_set import Toolset
-from agent_c.tools.json_schema import json_schema
+from agent_c.tools.tool_decorator import agentc_tool
+from agent_c.agent_runtimes.models.dependency_spec import DependencySpec
 from ...helpers.media_file_html_helper import get_file_html
-from ..workspace import WorkspaceTools
 from ...helpers.dataframe_in_memory import create_excel_in_memory
 from ...helpers.path_helper import ensure_file_extension, create_unc_path, os_file_system_path
+
+if TYPE_CHECKING:
+    import mysql.connector
+    import pandas as pd
+    import sqlparse
+    from sqlparse.sql import IdentifierList, Identifier, Function
+    from sqlparse.tokens import Keyword, DML
+    from agent_c.models.interaction_context import InteractionContext
+    from ..workspace import WorkspaceTools
 
 
 # Custom JSON encoder to handle Decimal types
@@ -67,6 +67,7 @@ class MariaDBConnector:
         # Override defaults with any provided kwargs
         self.config = self.DEFAULT_CONFIG.copy()
         self.config.update(kwargs)
+        self.logger = logging.getLogger(__name__)
 
 
     def _validate_subqueries_and_functions(self, stmt):
@@ -365,370 +366,333 @@ class MariadbTools(Toolset):
     Toolset for interacting with a MariaDB database.
     Provides tools for querying, exploring schema, and managing database connections.
     """
+    
+    name = "mariadb"
+    provider = "mariadb"
+    
+    dependencies = [
+        DependencySpec(package="mysql-connector-python", import_name="mysql.connector", spec=">=8.0,<9.0"),
+        DependencySpec(package="pandas", spec=">=2.0,<3.0"),
+        DependencySpec(package="sqlparse", spec=">=0.4,<1.0"),
+        DependencySpec(package="openpyxl", spec=">=3.0,<4.0"),
+    ]
+    
     def __init__(self, **kwargs):
         """
-        Initialize the AuraDevTools toolset.
+        Initialize the MariaDB toolset.
         
         Args:
             **kwargs: Passed to parent constructor
         """
-        super().__init__(**kwargs, name="mariadb_tools", description="Tools for interacting with MariaDB databases")
+        super().__init__(**kwargs)
         
-        # Initialize the database connector
-        self.connector: Optional[MariaDBConnector] = None
-
-        # self.logger.debug(f"MariaDBTools initialized with streaming_callback: {self.streaming_callback is not None}")
-        # Initialize connection parameters from environment or config
-        self.connection_params = {}
-
-        self.workspace_tool: Optional['WorkspaceTools'] = None
-
-    async def post_init(self):
-        # Get the workspace tool after all dependencies set up
-        self.workspace_tool = self.tool_chest.available_tools.get("WorkspaceTools")
-
-        # Get tool cached connections when tool_cache is guaranteed to be available
-        self._check_cached_connection()
-
-    def _check_cached_connection(self):
-        """Check for cached connection parameters and load them if available"""
-        cached_params = self.tool_cache.get("maria_connection_params")
-        if cached_params:
-            self.connection_params = cached_params
-            self.logger.info("Loaded cached database connection parameters")
+    def _get_connection_params(self, context: 'InteractionContext') -> Dict[str, Any]:
+        """Get connection parameters from user config."""
+        config = context.chat_user.tool_config("mariadb")
+        return config.get("connection_params", MariaDBConnector.DEFAULT_CONFIG.copy())
+    
+    def _save_connection_params(self, context: 'InteractionContext', params: Dict[str, Any]):
+        """Save connection parameters to user config."""
+        config = context.chat_user.tool_config("mariadb")
+        config["connection_params"] = params
         
-    async def _get_connector(self):
-        """Get or create a database connector with current connection parameters"""
-        if not self.connector:
-            self.connector = MariaDBConnector(**self.connection_params)
-        if self.connector is None:
-            return {
-                "status": "error",
-                "message": "Database connection not initialized. Call connect_database first."
-            }
-        return self.connector
+    def _get_connector(self, context: 'InteractionContext') -> MariaDBConnector:
+        """Get or create a database connector with current connection parameters."""
+        cache = context.chat_user.tool_memcache("mariadb")
+        
+        if "connector" not in cache:
+            params = self._get_connection_params(context)
+            cache["connector"] = MariaDBConnector(**params)
+            
+        return cache["connector"]
+    
+    def _clear_connector(self, context: 'InteractionContext'):
+        """Clear the cached connector to force reconnection."""
+        cache = context.chat_user.tool_memcache("mariadb")
+        if "connector" in cache:
+            del cache["connector"]
 
-    @json_schema(
-        description="Initialize a connection to a MariaDB database.  Uses hardcoded defaults if not provided.",
-        params={
-            "host": {
-                "type": "string",
-                "description": "Database host address",
-                "required": False,
-                "default": "127.0.0.1"
-            },
-            "port": {
-                "type": "integer",
-                "description": "Database port number",
-                "required": False,
-                "default": 3306
-            },
-            "user": {
-                "type": "string",
-                "description": "Database username",
-                "required": False,
-                "default": "root"
-            },
-            "password": {
-                "type": "string",
-                "description": "Database password",
-                "required": False,
-                "default": ""
-            },
-            "database": {
-                "type": "string",
-                "description": "Database name",
-                "required": False,
-                "default": "auraroleplay"
-            },
-            "save_connection": {
-                "type": "boolean",
-                "description": "Whether to save connection parameters for future use",
-                "required": False,
-                "default": False
-            }
-        }
-    )
-    async def connect_database(self, **kwargs) -> str:
+    @agentc_tool()
+    async def connect_database(
+        self,
+        context: 'InteractionContext',
+        host: Optional[str] = None,
+        port: Optional[int] = None,
+        user: Optional[str] = None,
+        password: Optional[str] = None,
+        database: Optional[str] = None,
+        save_connection: bool = False
+    ) -> Dict[str, Any]:
         """
-        Initialize a connection to the MariaDB database.
+        Initialize a connection to a MariaDB database. Uses defaults if not provided.
         
         Args:
-            kwargs:
-                host: Database host address (default: 127.0.0.1)
-                port: Database port number (default: 3306)
-                user: Database username (default: root)
-                password: Database password (default: empty string)
-                database: Database name (default: auraroleplay)
-                save_connection: Whether to save connection parameters for future use
+            context: The interaction context
+            host: Database host address (default: 127.0.0.1)
+            port: Database port number (default: 3306)
+            user: Database username (default: root)
+            password: Database password (default: empty string)
+            database: Database name (default: auraroleplay)
+            save_connection: Whether to save connection parameters for future use
             
         Returns:
-            String with connection status and database info
+            Dictionary with connection status and database info
         """
         try:
+            # Just-in-time import
+            try:
+                import mysql.connector
+            except ImportError:
+                context.notifier.send_tool_error(
+                    "mariadb_connect_database",
+                    "Missing required package: mysql-connector-python. Please install dependencies."
+                )
+                return {"error": "Missing mysql-connector-python package"}
+            
             # Update connection parameters with non-None values
+            defaults = MariaDBConnector.DEFAULT_CONFIG
             params = {
-                'host': kwargs.get('host') or MariaDBConnector.DEFAULT_CONFIG['host'],
-                'port': kwargs.get('port') or MariaDBConnector.DEFAULT_CONFIG['port'],
-                'user': kwargs.get('user') or MariaDBConnector.DEFAULT_CONFIG['user'],
-                'password': kwargs.get('password') or MariaDBConnector.DEFAULT_CONFIG['password'],
-                'database': kwargs.get('database') or MariaDBConnector.DEFAULT_CONFIG['database']
+                'host': host or defaults['host'],
+                'port': port or defaults['port'],
+                'user': user or defaults['user'],
+                'password': password or defaults['password'],
+                'database': database or defaults['database']
             }
             
-            self.connection_params = params
-            
             # Save connection params if requested
-            if kwargs.get('save_connection', False):
-                self.tool_cache.set("maria_connection_params", params)
+            if save_connection:
+                self._save_connection_params(context, params)
+            else:
+                # Store in config for this session
+                config = context.chat_user.tool_config("mariadb")
+                config["connection_params"] = params
                 
+            # Clear cached connector to force new connection
+            self._clear_connector(context)
+            
             # Create a new connector with updated parameters
-            self.connector = MariaDBConnector(**params)
+            connector = self._get_connector(context)
             
             # Test the connection by getting database info
-            db_info = await self.connector.get_database_info()
+            db_info = await connector.get_database_info()
             
             if "error" in db_info:
-                return f"ERROR: {db_info['error']}"
+                return {"error": db_info['error']}
                 
-            result = {
+            return {
                 "status": "success", 
                 "message": f"Successfully connected to {params['database']} database on {params['host']}",
                 "database_info": db_info
             }
             
-            return yaml.dump(result, allow_unicode=True)
-            
         except Exception as e:
             error_msg = f"Failed to connect to database: {str(e)}"
             self.logger.error(error_msg)
-            return f"ERROR: {error_msg}"
+            return {"error": error_msg}
 
-    @json_schema(
-        description="Execute a SQL query on the MariaDB database",
-        params={
-            "query": {
-                "type": "string",
-                "description": "SQL query to execute (SELECT statements only)",
-                "required": True
-            },
-            'workspace_name': {
-                'type': 'string',
-                'description': 'The name of the workspace to save records if desired.',
-                'required': False,
-                'default': 'project'
-            },
-            'file_path': {
-                'type': 'string',
-                'description': 'Relative path to save the file in the workspace. If not provided, default name will be used.',
-                'required': False
-            },
-            'force_save': {
-                'type': 'boolean',
-                'description': 'Flag force saving file.',
-                'required': False,
-                'default': False
-            },
-        }
-    )
-    async def execute_query(self, **kwargs) -> str:
+    @agentc_tool()
+    async def execute_query(
+        self,
+        context: 'InteractionContext',
+        query: str,
+        workspace_name: str = "project",
+        file_path: Optional[str] = None,
+        force_save: bool = False
+    ) -> Dict[str, Any]:
         """
         Execute a SQL query on the MariaDB database.
         
         Args:
-            kwargs:
-                query: SQL query to execute (SELECT statements only)
-                workspace_name: The name of the workspace to save records if desired
-                file_path: Relative path to save the file in the workspace
-                force_save: Flag force saving file
+            context: The interaction context
+            query: SQL query to execute (SELECT statements only)
+            workspace_name: The name of the workspace to save records if desired
+            file_path: Relative path to save the file in the workspace. If not provided, default name will be used
+            force_save: Flag to force saving file
 
         Returns:
-            String with query results and status
+            Dictionary with query results and status
         """
         try:
-            query = kwargs.get("query")
-            workspace_name = kwargs.get("workspace_name", "project")
-            file_path = kwargs.get('file_path', f'mariadb_query_results_{datetime.now().strftime("%Y%m%d_%H%M%S")}.xlsx')
-            force_save = kwargs.get("force_save", False)
-            tool_context = kwargs.get('tool_context', None)
+            # Just-in-time imports
+            try:
+                import pandas as pd
+            except ImportError:
+                context.notifier.send_tool_error(
+                    "mariadb_execute_query",
+                    "Missing required package: pandas. Please install dependencies."
+                )
+                return {"error": "Missing pandas package"}
 
             if not query:
-                return "ERROR: Query cannot be empty."
-
-            if self.connector is None:
-                await self._get_connector()
+                return {"error": "Query cannot be empty."}
             
-            # Run the query in a thread pool to avoid blocking
-            result = await self.connector.execute_query(query)
+            connector = self._get_connector(context)
+            
+            # Run the query
+            result = await connector.execute_query(query)
 
             # Check for errors in result
             if isinstance(result, dict) and "error" in result:
-                return f"ERROR: {result['error']}"
+                return result
 
-            await self._raise_render_media(
+            await context.render_media(
                 sent_by_class=self.__class__.__name__,
                 sent_by_function='execute_query',
                 content_type="text/html",
-                content="<b>Query executed successfully</b>",
-                tool_context=tool_context
+                content="<b>Query executed successfully</b>"
             )
 
-            if force_save:
-                try:
-                    df = pd.DataFrame(result)
-                    if tool_context is None or 'agent_runtime' not in tool_context:
-                        self.logger.debug("No tool_context or agent_runtime available, cannot check token count for response size.")
-                        force_save = True
-                    else:
-                        response_size = tool_context['agent_runtime'].count_tokens(df.to_json())
-                        force_save = True if response_size > 25000 else force_save
+            # Determine if we should save to file
+            should_save = force_save
+            if not should_save and result:
+                # Check token count to decide if we should save
+                result_size = self._count_tokens(str(result), context)
+                should_save = result_size > 25000
 
-                    if force_save:
+            if should_save and result:
+                try:
+                    workspace_tool = self.get_dependency_as("workspace", WorkspaceTools, context)
+                    if workspace_tool is None:
+                        self.logger.warning("Workspace tool not available, cannot save results")
+                    else:
+                        df = pd.DataFrame(result)
+                        
+                        if file_path is None:
+                            file_path = f'mariadb_query_results_{datetime.now().strftime("%Y%m%d_%H%M%S")}.xlsx'
+                        
                         file_path = ensure_file_extension(file_path, 'xlsx')
                         unc_path = create_unc_path(workspace_name, file_path)
 
                         excel_buffer = create_excel_in_memory(df)
 
-                        save_result = await self.workspace_tool.internal_write_bytes(
+                        save_result = await workspace_tool.internal_write_bytes(
                             path=unc_path,
                             mode='write',
                             data=excel_buffer.getvalue()
                         )
-                        os_path = os_file_system_path(self.workspace_tool, unc_path)
+                        os_path = os_file_system_path(workspace_tool, unc_path)
 
-                        await self._raise_render_media(
+                        await context.render_media(
                             sent_by_class=self.__class__.__name__,
                             sent_by_function='execute_query',
                             content_type="text/html",
-                            content=get_file_html(os_path, unc_path),
-                            tool_context=tool_context,
+                            content=get_file_html(os_path, unc_path)
                         )
                         self.logger.debug(save_result)
+                        
+                        return {
+                            "status": "success",
+                            "message": f"Query executed successfully. Results saved to {unc_path}",
+                            "row_count": len(result),
+                            "file_path": unc_path
+                        }
                 except Exception as df_error:
-                    self.logger.debug(f"Error converting result to DataFrame: {df_error}")
+                    self.logger.debug(f"Error saving results to file: {df_error}")
                     # Continue with normal result return even if save fails
             
-            return yaml.dump(result, allow_unicode=True)
+            return {
+                "status": "success",
+                "results": result,
+                "row_count": len(result) if isinstance(result, list) else 0
+            }
             
         except Exception as e:
             error_msg = f"Error executing query: {str(e)}"
             self.logger.error(error_msg)
-            return f"ERROR: {error_msg}"
+            return {"error": error_msg}
 
-    @json_schema(
-        description="Get a list of all tables in the MariaDB database",
-        params={}
-    )
-    async def get_tables(self, **kwargs) -> str:
+    @agentc_tool()
+    async def get_tables(self, context: 'InteractionContext') -> Dict[str, Any]:
         """
         Get a list of all tables in the MariaDB database.
         
+        Args:
+            context: The interaction context
+        
         Returns:
-            String with list of tables and status
+            Dictionary with list of tables and status
         """
         try:
-            if self.connector is None:
-                await self._get_connector()
+            connector = self._get_connector(context)
                 
-            # Run in thread pool to avoid blocking
-            result = await self.connector.get_tables()
+            result = await connector.get_tables()
             
             if "error" in result:
-                return f"ERROR: {result['error']}"
+                return result
                 
-            response = {
+            return {
                 "status": "success",
                 "message": result["message"],
                 "tables": result["tables"]
             }
             
-            return yaml.dump(response, allow_unicode=True)
-            
         except Exception as e:
             error_msg = f"Error getting tables: {str(e)}"
             self.logger.error(error_msg)
-            return f"ERROR: {error_msg}"
+            return {"error": error_msg}
 
-    @json_schema(
-        description="Get the schema for a specific table",
-        params={
-            "table_name": {
-                "type": "string",
-                "description": "Name of the table to get schema for",
-                "required": True
-            }
-        }
-    )
-    async def get_table_schema(self, **kwargs) -> str:
+    @agentc_tool()
+    async def get_table_schema(self, context: 'InteractionContext', table_name: str) -> Dict[str, Any]:
         """
         Get the schema for a specific table.
         
         Args:
-            kwargs:
-                table_name: Name of the table to get schema for
+            context: The interaction context
+            table_name: Name of the table to get schema for
             
         Returns:
-            String with table schema information
+            Dictionary with table schema information
         """
-        tool_context = kwargs.get('tool_context', None)
-
         try:
-            table_name = kwargs.get("table_name")
             if not table_name:
-                return "ERROR: table_name parameter is required"
+                return {"error": "table_name parameter is required"}
                 
-            if self.connector is None:
-                await self._get_connector()
+            connector = self._get_connector(context)
                 
-            # Run in thread pool to avoid blocking
-            result = await self.connector.get_table_schema(table_name)
+            result = await connector.get_table_schema(table_name)
             
             if "error" in result:
-                return f"ERROR: {result['error']}"
+                return result
                 
             # Render schema as an HTML table for better readability
             schema_html = self._schema_to_html(result['schema'], table_name)
-            await self._raise_render_media(
+            await context.render_media(
                 content_type="text/html",
                 content=schema_html,
-                name=f"{table_name}_schema.html",
-                tool_context=tool_context
+                name=f"{table_name}_schema.html"
             )
             
-            response = {
+            return {
                 "status": "success",
                 "message": result["message"],
                 "schema": result["schema"]
             }
             
-            return yaml.dump(response, allow_unicode=True)
-            
         except Exception as e:
             error_msg = f"Error getting table schema: {str(e)}"
             self.logger.error(error_msg)
-            return f"ERROR: {error_msg}"
+            return {"error": error_msg}
 
-    @json_schema(
-        description="Get database server information",
-        params={}
-    )
-    async def get_database_info(self, **kwargs) -> str:
+    @agentc_tool()
+    async def get_database_info(self, context: 'InteractionContext') -> Dict[str, Any]:
         """
         Get general information about the database server and connection.
         
+        Args:
+            context: The interaction context
+        
         Returns:
-            String with database server information
+            Dictionary with database server information
         """
         try:
-            if self.connector is None:
-                await self._get_connector()
+            connector = self._get_connector(context)
                 
-            # Run in thread pool to avoid blocking
-            result = await self.connector.get_database_info()
+            result = await connector.get_database_info()
             
             if "error" in result:
-                return f"ERROR: {result['error']}"
+                return result
                 
-            response = {
+            return {
                 "status": "success",
                 "message": result["message"],
                 "info": {
@@ -742,12 +706,10 @@ class MariadbTools(Toolset):
                 }
             }
             
-            return yaml.dump(response, allow_unicode=True)
-            
         except Exception as e:
             error_msg = f"Error getting database info: {str(e)}"
             self.logger.error(error_msg)
-            return f"ERROR: {error_msg}"
+            return {"error": error_msg}
 
     def _schema_to_html(self, schema, table_name) -> str:
         """
@@ -808,6 +770,3 @@ class MariadbTools(Toolset):
         
         return html
 
-
-# Register the toolset with Agent C
-Toolset.register(MariadbTools, required_tools=['WorkspaceTools'])
