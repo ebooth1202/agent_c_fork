@@ -9,7 +9,6 @@ agent_description: |
 category:
   - "elsa"
 tools:
-  - ThinkTools
   - WorkspaceTools
   - WorkspacePlanningTools
   - AgentTeamTools

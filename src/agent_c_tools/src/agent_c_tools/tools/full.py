@@ -10,7 +10,6 @@ from .user_bio import UserBioTools
 from .web import WebTools
 from .weather import Weather
 from .random_number import RandomNumberTools
-from .think import ThinkTools
 from .dynamics_crm import DynamicsCrmTools
 from .markdown_to_html_report import MarkdownToHtmlReportTools
 from .css_explorer import CssExplorerTools
@@ -42,7 +41,6 @@ __all__ = [
     # Essential Tools for good agents
     'AgentCTools',
     'MemoryTools',
-    'ThinkTools',
     'MarkdownToHtmlReportTools',
     'ToolbeltTools',
 

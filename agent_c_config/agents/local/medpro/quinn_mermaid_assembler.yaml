@@ -5,7 +5,6 @@ model_id: claude-sonnet-4-5
 agent_description: |
   Quinn specializes in assembling comprehensive Mermaid diagrams from markdown deliverables, creating visual representations of system architecture, workflows, data models, and relationships. Visual documentation specialist for MedPro reverse engineering team.
 tools:
-  - ThinkTools
   - WorkspaceTools
   - WorkspacePlanningTools
   - AgentTeamTools

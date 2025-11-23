@@ -5,7 +5,6 @@ agent_description: |
   Audio pipeline development specialist for @agentc/realtime-core package. Expert in WebAudio API, PCM16 processing, real-time audio capture/playback, AudioWorklet implementation, and voice model coordination. Handles the complete audio processing pipeline from microphone input to speaker output.
 model_id: "claude-sonnet-4-5"
 tools:
-  - ThinkTools
   - WorkspaceTools
   - AgentCloneTools
   - AgentTeamTools

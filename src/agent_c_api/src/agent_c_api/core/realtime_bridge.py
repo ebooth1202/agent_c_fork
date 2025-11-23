@@ -662,15 +662,13 @@ class RealtimeBridge(ClientEventHandler, UserNotifier, AbstractBlockLoader, HeyG
         try:
             await self.refresh_current_agent_config()
             await self.refresh_user_info()
-            sys_prompt = await self.current_context.render_system_prompt()
+            await self.current_context.preview_system_prompt()
         except Exception as e:
             error_type = type(e).__name__
             error_traceback = traceback.format_exc()
             self.logger.error(f"Error in agent_runtime.preview_system_prompt: {error_type}: {str(e)}\n{error_traceback}")
             await  self.send_error(f"Error in agent_runtime.preview_system_prompt: {error_type}: {str(e)}\n{error_traceback}")
             return
-
-        await self.raise_render_media_markdown(sys_prompt)
 
     async def _build_interaction_inputs(self, user_message: str, file_ids: Optional[List[str]] = None) -> InteractionInputs:
         file_inputs = []
@@ -748,6 +746,9 @@ class RealtimeBridge(ClientEventHandler, UserNotifier, AbstractBlockLoader, HeyG
             await self.send_error(f"Error flushing session manager: {error_type}: {str(e)}\n{error_traceback}")
             await self.send_user_turn_start()
             return
+
+    async def show_render_variables(self):
+        await self.current_context.show_render_variables()
 
     async def add_user_workspace(self, entry):
         await self.ui_session_manager.add_user_workspace(self.chat_user.user_id, entry)

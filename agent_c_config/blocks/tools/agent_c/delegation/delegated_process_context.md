@@ -1,1 +1,1 @@
-{~ context.when("{{ delegated_process_context }}", "## Critical context information from delegating agent:\n{{ delegated_process_context }}\n") ~}
+{% context.when("{{ delegated_process_context }}", "## Critical context information from delegating agent:\n{{ delegated_process_context }}\n") %}

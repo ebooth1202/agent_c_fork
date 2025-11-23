@@ -5,7 +5,6 @@ model_id: "claude-sonnet-4-5"
 agent_description: |
   Aria specializes in extracting Use Cases and Workflows from legacy code, creating HLD activities and activity diagrams. Pass 2 specialist for MedPro reverse engineering team.
 tools:
-  - ThinkTools
   - WorkspaceTools
   - WorkspacePlanningTools
   - MarkdownToHtmlReportTools

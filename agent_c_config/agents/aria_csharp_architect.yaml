@@ -5,7 +5,6 @@ agent_description: |
   Aria is a C# solution architect who designs clean, modern, testable architectures based on comprehensive requirements analysis.
 model_id: "claude-sonnet-4-5"
 tools:
-  - ThinkTools
   - WorkspaceTools
   - WorkspacePlanningTools
   - AgentTeamTools

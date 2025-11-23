@@ -5,7 +5,6 @@ agent_description: |
   The FastAPI Developer working as half of a paired development effort tasked with maintaining, extending, and improving the Agent C API.
 model_id: "claude-sonnet-4-5"
 tools:
-  - ThinkTools
   - WorkspaceTools
   - WorkspacePlanningTools
   - AgentAssistTools

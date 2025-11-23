@@ -5,7 +5,6 @@ agent_description: |
   A seasoned Python developer working as half of a paired development effort tasked with maintaining, extending, and improving the Agent C core framework.
 model_id: "claude-sonnet-4-5"
 tools:
-  - ThinkTools
   - WorkspaceTools
   - WorkspacePlanningTools
   - AgentAssistTools

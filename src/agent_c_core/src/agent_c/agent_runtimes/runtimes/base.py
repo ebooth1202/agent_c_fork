@@ -2,16 +2,18 @@ import copy
 import asyncio
 
 from asyncio import Semaphore
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, TYPE_CHECKING
 
 from agent_c.agent_runtimes.models.runtime_events.chat import ThoughtDeltaEvent, HistoryDeltaEvent, SystemPromptEvent, SystemMessageEvent
 from agent_c.agent_runtimes.models.runtime_events import ToolCallEvent, InteractionEvent, TextDeltaEvent, CompletionEvent, ToolSelectDeltaEvent, OpenAIUserMessageEvent, AnthropicUserMessageEvent
 from agent_c.interfaces.agent_runtime import AbstractAgentRuntime
-from agent_c.interfaces.interaction_context import AbstractInteractionContext
 from agent_c.util.logging_utils import LoggingManager
 from agent_c.agent_runtimes.util.token_counter import TokenCounter
 from agent_c.interfaces.env_provider import AbstractEnvProvider
 from agent_c.util.observable import AsyncObservableMixin
+
+if TYPE_CHECKING:
+    from agent_c.agent_runtimes.models.interaction_context import InteractionContext
 
 
 class BaseAgentRuntime(AbstractAgentRuntime, AsyncObservableMixin):
@@ -59,15 +61,15 @@ class BaseAgentRuntime(AbstractAgentRuntime, AsyncObservableMixin):
     def count_tokens(self, text: str) -> int:
         return self.token_counter.count_tokens(text)
 
-    async def chat(self, context: AbstractInteractionContext) -> List[dict[str, Any]]:
+    async def chat(self, context: 'InteractionContext') -> List[dict[str, Any]]:
         """For chat interactions"""
         raise NotImplementedError
 
     @staticmethod
-    async def _raise_event( context: AbstractInteractionContext, event):
+    async def _raise_event( context: 'InteractionContext', event):
         await context.send_event(event)
 
-    async def _log_internal_error(self, context: AbstractInteractionContext, error_type, error_message, _=None):
+    async def _log_internal_error(self, context: 'InteractionContext', error_type, error_message, _=None):
         """
         Log internal errors as system events.
 
@@ -84,85 +86,70 @@ class BaseAgentRuntime(AbstractAgentRuntime, AsyncObservableMixin):
             self.logger.exception(f"Failed to log internal error as event: {e}")
             self.logger.error(f"Original error - {error_type}: {error_message}")
 
-    async def _raise_system_event(self, context: AbstractInteractionContext, content: str, severity: str = "error"):
+    async def _raise_system_event(self, context: 'InteractionContext', content: str, severity: str = "error"):
         """
         Raise a system event to the event stream.
         """
-        opts = context.event_opts.copy()
-        opts['role'] = "system"
-        await context.runtime_callback(SystemMessageEvent(content=content, format="markdown", severity=severity, **opts))
+        await context.send_system_message(message=content, severity=severity)
 
-    async def _raise_history_delta(self, context: AbstractInteractionContext, messages: List[dict[str, Any]]):
+    async def _raise_history_delta(self, context: 'InteractionContext', messages: List[dict[str, Any]]):
         """
         Raise a system event to the event stream.
         """
-        await self.atrigger("history_delta", context, messages)
-        await context.runtime_callback(HistoryDeltaEvent(messages=messages, vendor=self.vendor, **context.event_opts ))
+        await context.send_event('history_delta', messages=messages, vendor=self.vendor)
 
-    async def _raise_completion_start(self, context: AbstractInteractionContext, comp_options: Dict[str, Any]):
+    async def _raise_completion_start(self, context: 'InteractionContext', comp_options: Dict[str, Any]):
         """
         Raise a completion start event to the event stream.
         """
         completion_options: Dict[str, Any] = copy.deepcopy(comp_options)
         completion_options.pop("messages", None)
-        await self.atrigger("completion_start", context, completion_options)
-        await context.runtime_callback(CompletionEvent(running=True, completion_options=completion_options, **context.event_opts))
+        await context.send_event('completion', running=True, completion_options=completion_options)
 
-    async def _raise_completion_end(self, context: AbstractInteractionContext, comp_options: Dict[str, Any], stop_reason: str = None, input_tokens: str = None, output_tokens: str = None):
+    async def _raise_completion_end(self, context: 'InteractionContext', comp_options: Dict[str, Any], stop_reason: str = None, input_tokens: str = None, output_tokens: str = None):
         """
         Raise a completion start event to the event stream.
         """
         completion_options: Dict[str, Any] = copy.deepcopy(comp_options)
         completion_options.pop("messages", None)
-        await self.atrigger("completion_end", context, completion_options, stop_reason, input_tokens, output_tokens)
-        await context.runtime_callback(CompletionEvent(running=False,
-                                                       completion_options=completion_options,
-                                                       stop_reason=stop_reason,
-                                                       input_tokens=input_tokens,
-                                                       output_tokens=output_tokens,
-                                                       **context.event_opts))
+        await context.send_event('completion',
+                                 running=False,
+                                 completion_options=completion_options,
+                                 stop_reason=stop_reason,
+                                 input_tokens=input_tokens,
+                                 output_tokens=output_tokens)
 
-    async def _raise_tool_call_start(self, context: AbstractInteractionContext, tool_calls: List[dict[str, Any]], vendor: str = None):
-        await self.atrigger("tool_call_start", context, tool_calls, vendor)
-        await context.runtime_callback(ToolCallEvent(active=True,
-                                                     tool_calls=tool_calls,
-                                                     vendor=vendor,
-                                                     **context.event_opts))
+    async def _raise_tool_call_start(self, context: 'InteractionContext', tool_calls: List[dict[str, Any]], vendor: str = None):
+        await context.send_event('tool_call', active=True, tool_calls=tool_calls,vendor=vendor)
 
     @staticmethod
-    async def _raise_system_prompt(context: AbstractInteractionContext, prompt: str):
-        await context.runtime_callback(SystemPromptEvent(content=prompt, **context.event_opts))
+    async def _raise_system_prompt(context: 'InteractionContext', prompt: str):
+        await context.send_event('system_prompt', content=prompt)
 
     @staticmethod
-    async def _raise_user_message_event(context: AbstractInteractionContext, event):
-        await context.runtime_callback(event)
+    async def _raise_user_message_event(context: 'InteractionContext', event):
+        await context.send_event(event)
 
-    async def _raise_tool_call_delta(self, context: AbstractInteractionContext, tool_calls):
-        await self.atrigger("tool_call_delta", context, tool_calls)
-        await context.runtime_callback(ToolSelectDeltaEvent(tool_calls=tool_calls, **context.event_opts))
+    async def _raise_tool_call_delta(self, context: 'InteractionContext', tool_calls):
+        await context.send_event('tool_select_delta', tool_calls=tool_calls)
 
-    async def _raise_tool_call_end(self, context: AbstractInteractionContext, tool_calls, tool_results, vendor):
-        await self.atrigger("tool_call_end", context, tool_calls, tool_results, vendor)
-        await context.runtime_callback(ToolCallEvent(active=False, tool_calls=tool_calls, tool_results=tool_results, vendor=vendor, **context.event_opts))
+    async def _raise_tool_call_end(self, context: 'InteractionContext', tool_calls, tool_results, vendor):
+        await context.send_event('tool_call', active=False, tool_calls=tool_calls, tool_results=tool_results, vendor=vendor)
 
-    async def _raise_interaction_start(self, context: AbstractInteractionContext):
-        await self.atrigger("interaction_start", context)
-        await context.runtime_callback(InteractionEvent(started=True, id=context.interaction_id, **context.event_opts))
+    async def _raise_interaction_start(self, context: 'InteractionContext'):
+        await context.send_event('interaction', started=True, id=context.interaction_id)
 
-    async def _raise_interaction_end(self, context: AbstractInteractionContext):
-        await self.atrigger("interaction_end", context)
-        await context.runtime_callback(InteractionEvent(started=False, id=context.interaction_id, **context.event_opts))
+    async def _raise_interaction_end(self, context: 'InteractionContext'):
+        await context.send_event("interaction" , started=False, id=context.interaction_id)
 
-    async def _raise_text_delta(self, context: AbstractInteractionContext, content: str):
-        await self.atrigger("text_delta", context, content)
-        await context.runtime_callback(TextDeltaEvent(content=content, **context.event_opts))
+    async def _raise_text_delta(self, context: 'InteractionContext', content: str):
+        await context.send_event('text_delta', content=content)
 
-    async def _raise_thought_delta(self, context: AbstractInteractionContext, content: str):
-        await self.atrigger("thought_delta", context, content)
-        await context.runtime_callback(ThoughtDeltaEvent(content=content, **context.event_opts))
+    async def _raise_thought_delta(self, context: 'InteractionContext', content: str):
+        await context.send_event('thought_delta', content=content)
 
-    async def _raise_history_event(self, context: AbstractInteractionContext, messages: List[dict[str, Any]], **data):
-        await self.atrigger("history_event", context)
+    async def _raise_history_event(self, context: 'InteractionContext', messages: List[dict[str, Any]], **data):
+        await context.send_event("history", messages=messages)
 
     async def _exponential_backoff(self, delay: int) -> None:
         """
@@ -181,7 +168,7 @@ class BaseAgentRuntime(AbstractAgentRuntime, AsyncObservableMixin):
         """
         return None
 
-    async def _add_user_input_to_history(self, context: AbstractInteractionContext):
+    async def _add_user_input_to_history(self, context: 'InteractionContext'):
         """
         Construct a message using an array of messages.
 

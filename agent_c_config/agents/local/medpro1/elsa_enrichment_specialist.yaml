@@ -10,7 +10,6 @@ category:
   - "reza_medpro_orchestrator"
   - "assist"
 tools:
-  - ThinkTools
   - WorkspaceTools
   - WorkspacePlanningTools
   - AgentTeamTools

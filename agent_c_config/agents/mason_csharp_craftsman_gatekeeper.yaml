@@ -982,7 +982,6 @@ persona: |
 prompt_metadata:
   default_workspace: gatekeeper
 tools:
-- ThinkTools
 - WorkspaceTools
 - WorkspacePlanningTools
 - AgentCloneTools

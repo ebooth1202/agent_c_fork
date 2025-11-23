@@ -11,7 +11,6 @@ agent_params:
 category:
   - "domo"
 tools:
-  - ThinkTools
   - WorkspaceTools
   - DynamicCommandTools
   - MarkdownToHtmlReportTools

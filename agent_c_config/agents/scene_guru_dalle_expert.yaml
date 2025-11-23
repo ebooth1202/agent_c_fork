@@ -5,7 +5,6 @@ agent_description: |
   Scene Guru is a friendly assistant helping users create interesting scenes in the AI art engine DALL-E-3. Specializes in creating detailed scene descriptions and prompt engineering for image generation.
 model_id: "claude-sonnet-4-5"
 tools:
-  - ThinkTools
   - WorkspaceTools
   - WorkspacePlanningTools
   - AgentAssistTools

@@ -74,6 +74,7 @@ class StateMachineTemplate(AsyncObservableModel):
         """Sync the saved state from the actual machine instance"""
         if machine_instance is None:
             machine_instance = self.machine
+
         self.saved_state = machine_instance.current_state
 
     @model_serializer(mode='wrap')
@@ -88,8 +89,7 @@ class StateMachineTemplate(AsyncObservableModel):
         states = [s.model_dump(exclude_none=True) for s in self.states]
         transitions = [t.model_dump(exclude_none=True) for t in self.transitions]
         initial = self.saved_state if self.saved_state else self.initial
-        self.machine = MachineClass(
-            model=model_instance,
+        return MachineClass(model=model_instance,
             states=states,
             transitions=transitions,
             initial=initial,
@@ -97,7 +97,6 @@ class StateMachineTemplate(AsyncObservableModel):
             queued=True
         )
 
-        return self.machine
 
     def __init_subclass__(cls, **kwargs):
         """Auto-register state machine templates when they're defined"""

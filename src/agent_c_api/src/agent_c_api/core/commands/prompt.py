@@ -12,7 +12,19 @@ class PreviewPromptCommand(Command):
 
     @property
     def help_text(self) -> str:
-        return "Renders the system prompt for the current agent to the chat.  - Usage: !lb\n\n"
+        return "Renders the system prompt for the current agent to the chat.  - Usage: !pp\n\n"
 
     async def execute(self, context: 'RealtimeBridge', **kwargs):
         await context.preview_system_prompt()
+
+class ShowRenderVariablesCommand(Command):
+    @property
+    def command_strings(self) -> List[str]:
+        return ['!srv', '!show_render_variables']
+
+    @property
+    def help_text(self) -> str:
+        return "Dumps the current render variables to the chat display.  - Usage: !srv\n\n"
+
+    async def execute(self, context: 'RealtimeBridge', **kwargs):
+        await context.show_render_variables()

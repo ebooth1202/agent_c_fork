@@ -5,7 +5,6 @@ model_id: "claude-sonnet-4-5"
 agent_description: |
   Douglas orchestrates a multi-agent team to reverse engineer MedPro legacy codebase into Sparx EA JSON format. Coordinates sequential pass analysis, manages quality gates, and ensures proper JSON assembly following strict dependency chains.
 tools:
-  - ThinkTools
   - WorkspaceTools
   - WorkspacePlanningTools
   - AgentTeamTools

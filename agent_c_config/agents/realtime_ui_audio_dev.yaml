@@ -5,7 +5,6 @@ agent_description: |
   Audio UI Development Specialist for the Agent C Realtime UI Components package, with deep expertise in browser audio APIs, real-time audio processing, permission handling, and audio visualization components.
 model_id: "claude-sonnet-4-5"
 tools:
-  - ThinkTools
   - WorkspaceTools
   - AgentCloneTools
   - AgentTeamTools

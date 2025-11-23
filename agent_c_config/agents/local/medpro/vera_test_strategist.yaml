@@ -5,7 +5,6 @@ model_id: "claude-sonnet-4-5"
 agent_description: |
   Vera specializes in identifying and mapping functional tests and UAT scenarios from legacy code to features and use cases. Pass 4 specialist for MedPro reverse engineering team.
 tools:
-  - ThinkTools
   - WorkspaceTools
   - MarkdownToHtmlReportTools
   - WorkspacePlanningTools

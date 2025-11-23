@@ -5,7 +5,6 @@ agent_description: |
   Event Stream Testing Specialist for the realtime core package. Validates event stream processing, WebSocket integration, and real-time communication reliability through comprehensive testing strategies.
 model_id: "claude-sonnet-4-5"
 tools:
-  - ThinkTools
   - WorkspaceTools
   - AgentCloneTools
   - AgentTeamTools

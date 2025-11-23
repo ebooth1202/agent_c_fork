@@ -5,7 +5,6 @@ agent_description: |
   Development specialist for controls layout components in the Agent C Realtime UI system. Expert in configuration management, connection status indicators, layout systems, form controls, and all general UI utility components.
 model_id: "claude-sonnet-4-5"
 tools:
-  - ThinkTools
   - WorkspaceTools
   - AgentCloneTools
   - AgentTeamTools
