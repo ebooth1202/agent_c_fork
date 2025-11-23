@@ -66,7 +66,7 @@ class PromptBuilder:
             template = JinjaLikeTemplate(rendered_section)
             template_vars = template.get_identifiers()
 
-        render_expressions_used: set = context.chat_session.metadata.get('render_expressions_used')
+        render_expressions_used: set = set(context.chat_session.metadata.get('render_expressions_used'))
         if render_expressions_used is not None:
             render_expressions_used = render_expressions_used.union(expressions_used)
         else:
@@ -97,8 +97,14 @@ class PromptBuilder:
         """
         if data is None:
             data = {}
-        context.chat_session.metadata['missing_blocks'] = set()
+
+        data['missing_blocks'] = set()
+        data['render_expressions_used'] = set()
+        data['blocks_used_in_last_render'] = set()
         context.chat_session.metadata['render_expressions_used'] = set()
+        context.chat_session.metadata['blocks_used_in_last_render'] = set()
+        context.chat_session.metadata['missing_blocks']  = set()
+
 
         data.update({'context': context, "timestamp": platform_timestamp()})
         context.populate_render_variables(context, data)
@@ -196,7 +202,7 @@ class PromptBuilder:
                     data[var] = block.template.template
                 else:
                     self.logger.warning(f"Warning! The block '{var}' could not be found.")
-                    missing_blocks_list: set[str] = data.get('missing_blocks', set())
+                    missing_blocks_list: set= data.get('missing_blocks', set())
                     missing_blocks_list.add(var)
                     data['missing_blocks'] = missing_blocks_list
 

@@ -1,5 +1,5 @@
 ## Complete Toolset Example
-{% if toggle('complete_toolset_example', default='closed') %}
+{% if toggle('complete_toolset_example') %}
 Here's a complete example with async methods, context usage, caching, etc.
 
 ```python
@@ -123,3 +123,4 @@ You have access to GitHub repository tools. ^{^{ blocks/tools/agent_c/github/rat
 ```
 
 Additional examples of alternative ways of declaring tools, for non-sourced tools and adapting existing classes can be found at `//project/examples/tools_example.py`
+{% endif %}

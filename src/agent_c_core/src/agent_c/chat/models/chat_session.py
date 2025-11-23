@@ -274,7 +274,11 @@ class ChatSession(UpdatableModel, ChatSubsessionMixin, AgentMemoryProvider):
             return
 
         if isinstance(template, str):
-            instance = StateMachineRegistry.create(template)
+            instance = StateMachineRegistry.create(instance_name)
+            template = instance.template
+        else:
+            instance = StateMachineRegistry.create(instance_name, template)
+
 
         if instance_name not in self.state_machines:
             self.state_machines[instance_name] = template.template
@@ -282,7 +286,7 @@ class ChatSession(UpdatableModel, ChatSubsessionMixin, AgentMemoryProvider):
         if instance_name not in self.machine_orchestrator.machines:
             self.machine_orchestrator.add_machine(instance_name, instance)
 
-        self.trigger("state_machine_added", instance_name, template, self.machine_orchestrator.machines[name])
+        self.trigger("state_machine_added", instance_name, template, self.machine_orchestrator.machines[instance_name])
 
     def get_toggle_state(self, name: str, default: Optional[Union[Literal['open', 'closed'], bool]] = 'closed') -> str:
         """

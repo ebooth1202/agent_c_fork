@@ -365,6 +365,10 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
         try:
 
             if isinstance(event, str):
+                for field in self.event_opts.keys():
+                    if field in kwargs:
+                        kwargs.pop(field)
+
                 event = EventRegistry.create_event(event, **self.event_opts, **kwargs)
 
             await self.parent_runtime_callback(event)
