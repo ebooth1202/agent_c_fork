@@ -1,23 +1,21 @@
-from typing import Any, Dict,  Optional,  cast, TYPE_CHECKING
 import os
 import tempfile
 import uuid
-import yaml
 from datetime import datetime
+from typing import Any, Dict, Optional, List, Union, TYPE_CHECKING
 
+from agent_c.agent_runtimes.models.dependency_spec import DependencySpec
+from agent_c.agent_runtimes.models.interaction_context import InteractionContext
 from agent_c.tools.tool_set import Toolset
-from agent_c.tools.json_schema import json_schema
-
-
+from agent_c.tools.tool_decorator import agentc_tool
 
 from agent_c_tools.tools.browser_playwright.models import (
     BrowserSessionModel, SnapshotModel, TabModel, ElementModel
 )
-from agent_c_tools.tools.workspace.tool import WorkspaceTools
 
 if TYPE_CHECKING:
-    from agent_c.agent_runtimes.models.interaction_context import InteractionContext
-
+    from playwright.async_api import async_playwright, Browser, BrowserContext, Page, Playwright
+    from agent_c_tools.tools.workspace.tool import WorkspaceTools
 
 
 class BrowserPlaywrightTools(Toolset):
@@ -28,80 +26,91 @@ class BrowserPlaywrightTools(Toolset):
     """
     name = "browser"
     agent_instructions = "{{ blocks/tools/browser/agent_instructions }}"
-    required_tools = ['workspace']
-
-    def __init__(self, **kwargs: Any):
-        super().__init__(**kwargs)
-        self.workspace_tool: Optional[WorkspaceTools] = None
-        self.sessions: Dict[str, Any] = {}  # Will hold Playwright browser sessions
-        self.current_session_id: Optional[str] = None
-        self.temp_dir = tempfile.mkdtemp(prefix="browser_playwright_")
-
-    async def post_init(self):
-        self.workspace_tool = cast(WorkspaceTools, self.tool_chest.available_tools.get('WorkspaceTools'))
+    
+    dependencies = [
+        DependencySpec(
+            package="playwright",
+            spec=">=1.40.0",
+            import_name="playwright"
+        ),
+    ]
+    
+    def _get_sessions(self, context: InteractionContext) -> Dict[str, Any]:
+        """Get the browser sessions dictionary for the current user."""
+        cache = context.chat_user.tool_memcache(self.name)
+        if 'sessions' not in cache:
+            cache['sessions'] = {}
+        return cache['sessions']
+    
+    def _get_current_session_id(self, context: InteractionContext) -> Optional[str]:
+        """Get the current session ID for the user."""
+        cache = context.chat_user.tool_memcache(self.name)
+        return cache.get('current_session_id')
+    
+    def _set_current_session_id(self, context: InteractionContext, session_id: Optional[str]) -> None:
+        """Set the current session ID for the user."""
+        cache = context.chat_user.tool_memcache(self.name)
+        cache['current_session_id'] = session_id
+    
+    def _get_temp_dir(self, context: InteractionContext) -> str:
+        """Get or create the temp directory for this user's browser screenshots."""
+        cache = context.chat_user.tool_memcache(self.name)
+        if 'temp_dir' not in cache:
+            cache['temp_dir'] = tempfile.mkdtemp(prefix=f"browser_{context.chat_user.user_name}_")
+        return cache['temp_dir']
     
     async def _initialize_playwright(self):
         """
-        Initialize the Playwright engine and set up any necessary configurations.
+        Initialize the Playwright engine and verify it's available.
+        
+        Returns True if successful, False otherwise.
         """
         try:
             from playwright.async_api import async_playwright
             self.playwright_module = async_playwright
-            self.logger.info("Playwright module loaded successfully")
             return True
         except ImportError:
-            self.logger.error("Failed to import playwright module. Make sure it's installed.")
             return False
 
-    @json_schema(
-        description="Initialize a new browser session",
-        params={
-            "browser_type": {
-                "type": "string",
-                "description": "Type of browser to launch: 'chromium', 'firefox', or 'webkit'",
-                "enum": ["chromium", "firefox", "webkit"],
-                "required": True
-            },
-            "headless": {
-                "type": "boolean",
-                "description": "Whether to run browser in headless mode"
-            },
-            "user_agent": {
-                "type": "string",
-                "description": "Custom user agent string"
-            },
-            "viewport_width": {
-                "type": "integer",
-                "description": "Width of the browser viewport in pixels"
-            },
-            "viewport_height": {
-                "type": "integer",
-                "description": "Height of the browser viewport in pixels"
-            }
-        }
-    )
-    async def initialize_browser(self, **kwargs) -> str:
+    @agentc_tool()
+    async def initialize_browser(
+        self,
+        context: InteractionContext,
+        browser_type: str,
+        headless: bool = False,
+        user_agent: Optional[str] = None,
+        viewport_width: int = 1280,
+        viewport_height: int = 720
+    ) -> Union[Dict[str, Any], str]:
         """
         Initialize a new browser session with the specified parameters.
-        """
-        browser_type = kwargs.get("browser_type")
-        headless = kwargs.get("headless", False)
-        user_agent = kwargs.get("user_agent")
-        viewport_width = kwargs.get("viewport_width", 1280)
-        viewport_height = kwargs.get("viewport_height", 720)
         
-        if not browser_type:
-            return "ERROR: browser_type parameter is required"
+        Creates a new browser instance that can be used to navigate websites,
+        interact with pages, and automate web tasks. The browser runs in a
+        sandboxed environment for security.
+        
+        Args:
+            browser_type: Type of browser to launch: 'chromium', 'firefox', or 'webkit'
+            headless: Whether to run browser in headless mode (no visible window)
+            user_agent: Custom user agent string to identify the browser
+            viewport_width: Width of the browser viewport in pixels
+            viewport_height: Height of the browser viewport in pixels
+        """
+        if browser_type not in ['chromium', 'firefox', 'webkit']:
+            return f"ERROR: Invalid browser_type. Must be one of: chromium, firefox, webkit"
         
         # Verify Playwright is available
         if not hasattr(self, 'playwright_module'):
             init_success = await self._initialize_playwright()
             if not init_success:
-                return "ERROR: Failed to initialize Playwright. Please ensure the playwright package is installed."
+                return ("ERROR: Playwright is not installed. Install it with: "
+                       "pip install playwright && playwright install")
         
         try:
             # Start a new browser instance
-            playwright = await self.playwright_module().__aenter__()
+            from playwright.async_api import async_playwright
+            
+            playwright = await async_playwright().__aenter__()
             browser_obj = getattr(playwright, browser_type)
             
             # Set up browser launch options
@@ -115,19 +124,20 @@ class BrowserPlaywrightTools(Toolset):
             if user_agent:
                 context_options["user_agent"] = user_agent
             
-            context = await browser.new_context(**context_options)
+            browser_context = await browser.new_context(**context_options)
             
             # Create an initial page
-            page = await context.new_page()
+            page = await browser_context.new_page()
             
             # Generate a unique session ID
             session_id = str(uuid.uuid4())
             
             # Store the session information
-            self.sessions[session_id] = {
+            sessions = self._get_sessions(context)
+            sessions[session_id] = {
                 "playwright": playwright,
                 "browser": browser,
-                "context": context,
+                "context": browser_context,
                 "page": page
             }
             
@@ -139,55 +149,53 @@ class BrowserPlaywrightTools(Toolset):
             )
             
             # Set this as the current session
-            self.current_session_id = session_id
+            self._set_current_session_id(context, session_id)
             
-            result = {
+            return {
                 "success": True,
                 "session": session_model.model_dump(),
                 "message": f"Browser session initialized with {browser_type}"
             }
-            return yaml.dump(result, allow_unicode=True)
+        except ImportError:
+            return ("ERROR: Playwright browsers not installed. Run: playwright install")
         except Exception as e:
-            self.logger.error(f"Failed to initialize browser: {str(e)}")
             return f"ERROR: Failed to initialize browser: {str(e)}"
 
-    @json_schema(
-        description="Navigate to a URL in the current browser session",
-        params={
-            "url": {
-                "type": "string",
-                "description": "URL to navigate to",
-                "required": True
-            },
-            "session_id": {
-                "type": "string",
-                "description": "ID of the browser session to use"
-            },
-            "wait_until": {
-                "type": "string",
-                "description": "When to consider navigation succeeded: 'load', 'domcontentloaded', 'networkidle', or 'commit'",
-                "enum": ["load", "domcontentloaded", "networkidle", "commit"]
-            }
-        }
-    )
-    async def navigate(self, **kwargs) -> str:
+    @agentc_tool()
+    async def navigate(
+        self,
+        context: InteractionContext,
+        url: str,
+        session_id: Optional[str] = None,
+        wait_until: str = "load"
+    ) -> Union[Dict[str, Any], str]:
         """
         Navigate to a URL in the current browser session.
+        
+        Loads a web page in the browser and waits for it to be ready.
+        You can control how long to wait using the wait_until parameter.
+        
+        Args:
+            url: URL to navigate to (e.g., 'https://example.com')
+            session_id: ID of the browser session to use (optional, uses current session if not specified)
+            wait_until: When to consider navigation succeeded: 'load' (page loaded), 
+                       'domcontentloaded' (DOM ready), 'networkidle' (no network activity),
+                       or 'commit' (navigation committed)
         """
-        url = kwargs.get("url")
-        session_id = kwargs.get("session_id") or self.current_session_id
-        wait_until = kwargs.get("wait_until", "load")
+        if wait_until not in ['load', 'domcontentloaded', 'networkidle', 'commit']:
+            return f"ERROR: Invalid wait_until value. Must be one of: load, domcontentloaded, networkidle, commit"
         
-        if not url:
-            return "ERROR: url parameter is required"
+        sessions = self._get_sessions(context)
+        if not session_id:
+            session_id = self._get_current_session_id(context)
         
-        if not session_id or session_id not in self.sessions:
+        if not session_id or session_id not in sessions:
             return "ERROR: No active browser session. Initialize a browser first."
         
         try:
             # Get the current page
-            session = self.sessions[session_id]
-            page = session["page"]
+            session = sessions[session_id]
+            page: 'Page' = session["page"]
             
             # Navigate to the URL
             await page.goto(url, wait_until=wait_until)
@@ -196,45 +204,44 @@ class BrowserPlaywrightTools(Toolset):
             title = await page.title()
             current_url = page.url
             
-            # Return success with the current page information
-            result = {
+            return {
                 "success": True,
                 "url": current_url,
                 "title": title,
                 "message": f"Navigated to {url}"
             }
-            return yaml.dump(result, allow_unicode=True)
         except Exception as e:
-            self.logger.error(f"Failed to navigate to {url}: {str(e)}")
             return f"ERROR: Failed to navigate to {url}: {str(e)}"
 
-    @json_schema(
-        description="Get a snapshot of the current page",
-        params={
-            "session_id": {
-                "type": "string",
-                "description": "ID of the browser session to use"
-            },
-            "include_hidden": {
-                "type": "boolean",
-                "description": "Whether to include hidden elements in the snapshot"
-            }
-        }
-    )
-    async def get_snapshot(self, **kwargs) -> str:
+    @agentc_tool()
+    async def get_snapshot(
+        self,
+        context: InteractionContext,
+        session_id: Optional[str] = None,
+        include_hidden: bool = False
+    ) -> Union[Dict[str, Any], str]:
         """
         Get a snapshot of the current page with accessibility information.
-        """
-        session_id = kwargs.get("session_id") or self.current_session_id
-        include_hidden = kwargs.get("include_hidden", False)
         
-        if not session_id or session_id not in self.sessions:
+        Creates a structured representation of all interactive elements on the page
+        including buttons, links, inputs, and text. Each element gets a reference ID
+        that can be used with other tools like click() or type_text().
+        
+        Args:
+            session_id: ID of the browser session to use (optional, uses current session if not specified)
+            include_hidden: Whether to include hidden elements in the snapshot
+        """
+        sessions = self._get_sessions(context)
+        if not session_id:
+            session_id = self._get_current_session_id(context)
+        
+        if not session_id or session_id not in sessions:
             return "ERROR: No active browser session. Initialize a browser first."
         
         try:
             # Get the current page
-            session = self.sessions[session_id]
-            page = session["page"]
+            session = sessions[session_id]
+            page: 'Page' = session["page"]
             
             # Get the page title and URL
             title = await page.title()
@@ -281,9 +288,9 @@ class BrowserPlaywrightTools(Toolset):
                     description=node.get("name", ""),
                     text=node.get("name", ""),
                     value=node.get("value", ""),
-                    attributes={},  # We don't have direct access to attributes in the accessibility tree
+                    attributes={},
                     accessible_name=node.get("name", ""),
-                    is_visible=True,  # Assuming visible since it's in the accessibility tree
+                    is_visible=True,
                     is_enabled=not node.get("disabled", False)
                 )
                 
@@ -308,75 +315,67 @@ class BrowserPlaywrightTools(Toolset):
                 elements=elements
             )
             
-            result = {
+            return {
                 "success": True,
                 "snapshot": snapshot_model.model_dump()
             }
-            return yaml.dump(result, allow_unicode=True)
         except Exception as e:
-            self.logger.error(f"Failed to get page snapshot: {str(e)}")
             return f"ERROR: Failed to get page snapshot: {str(e)}"
 
-    @json_schema(
-        description="Click on an element in the page",
-        params={
-            "element_ref": {
-                "type": "string",
-                "description": "Reference to the element to click (from snapshot)",
-                "required": True
-            },
-            "session_id": {
-                "type": "string",
-                "description": "ID of the browser session to use"
-            },
-            "force": {
-                "type": "boolean",
-                "description": "Whether to bypass actionability checks"
-            },
-            "modifiers": {
-                "type": "array",
-                "description": "Modifier keys to press while clicking",
-                "items": {
-                    "type": "string",
-                    "enum": ["Alt", "Control", "Meta", "Shift"]
-                }
-            }
-        }
-    )
-    async def click(self, **kwargs) -> str:
+    @agentc_tool()
+    async def click(
+        self,
+        context: InteractionContext,
+        element_ref: str,
+        session_id: Optional[str] = None,
+        force: bool = False,
+        modifiers: Optional[List[str]] = None
+    ) -> Union[Dict[str, Any], str]:
         """
         Click on an element in the page.
+        
+        Simulates a user clicking on a button, link, or other interactive element.
+        Use the element reference from a snapshot to identify which element to click.
+        
+        Args:
+            element_ref: Reference to the element to click (from snapshot)
+            session_id: ID of the browser session to use (optional, uses current session if not specified)
+            force: Whether to bypass actionability checks (use with caution)
+            modifiers: Modifier keys to press while clicking (e.g., ['Control', 'Shift'])
         """
-        element_ref = kwargs.get("element_ref")
-        session_id = kwargs.get("session_id") or self.current_session_id
-        force = kwargs.get("force", False)
-        modifiers = kwargs.get("modifiers")
+        if modifiers:
+            valid_modifiers = ['Alt', 'Control', 'Meta', 'Shift']
+            for mod in modifiers:
+                if mod not in valid_modifiers:
+                    return f"ERROR: Invalid modifier '{mod}'. Must be one of: {', '.join(valid_modifiers)}"
         
-        if not element_ref:
-            return "ERROR: element_ref parameter is required"
+        sessions = self._get_sessions(context)
+        if not session_id:
+            session_id = self._get_current_session_id(context)
         
-        if not session_id or session_id not in self.sessions:
+        if not session_id or session_id not in sessions:
             return "ERROR: No active browser session. Initialize a browser first."
         
         try:
             # Get the current page
-            session = self.sessions[session_id]
-            page = session["page"]
+            session = sessions[session_id]
+            page: 'Page' = session["page"]
             
-            # Convert element_ref to a CSS selector or XPath
-            # This is a simplification - in a real implementation, you would need to map
-            # from your element_ref to an actual element on the page
-            element = await page.wait_for_selector(f"[data-ref='{element_ref}']", state="visible")
+            # Try to find element by data-ref attribute first
+            element = await page.query_selector(f"[data-ref='{element_ref}']")
             
             if not element:
-                # Try a different approach - this is just an example
-                # In reality, you'd need a more robust way to find elements from your references
-                element_index = int(element_ref)
-                elements = await page.query_selector_all("*[role]:not([role='none'])")
-                if element_index < len(elements):
-                    element = elements[element_index]
-                else:
-                    return f"ERROR: Element with reference {element_ref} not found"
+                # Try to use element_ref as an index into all interactive elements
+                try:
+                    element_index = int(element_ref.split('/')[-1])
+                    elements = await page.query_selector_all("*[role]:not([role='none']), button, a, input, select, textarea")
+                    if 0 <= element_index < len(elements):
+                        element = elements[element_index]
+                except (ValueError, IndexError):
+                    pass
+            
+            if not element:
+                return f"ERROR: Element with reference {element_ref} not found"
             
             # Set up click options
             click_options = {"force": force}
@@ -387,78 +386,69 @@ class BrowserPlaywrightTools(Toolset):
             await element.click(**click_options)
             
             # Wait a moment for any page updates
-            await page.wait_for_load_state("networkidle")
+            try:
+                await page.wait_for_load_state("networkidle", timeout=5000)
+            except:
+                # Timeout is OK, page might not have network activity
+                pass
             
-            result = {
+            return {
                 "success": True,
                 "message": f"Clicked element with reference {element_ref}"
             }
-            return yaml.dump(result, allow_unicode=True)
         except Exception as e:
-            self.logger.error(f"Failed to click element: {str(e)}")
             return f"ERROR: Failed to click element: {str(e)}"
 
-    @json_schema(
-        description="Type text into an input element",
-        params={
-            "element_ref": {
-                "type": "string",
-                "description": "Reference to the input element (from snapshot)",
-                "required": True
-            },
-            "text": {
-                "type": "string",
-                "description": "Text to type into the element",
-                "required": True
-            },
-            "session_id": {
-                "type": "string",
-                "description": "ID of the browser session to use"
-            },
-            "delay": {
-                "type": "integer",
-                "description": "Delay between keystrokes in milliseconds"
-            },
-            "clear_first": {
-                "type": "boolean",
-                "description": "Whether to clear the input first"
-            }
-        }
-    )
-    async def type_text(self, **kwargs) -> str:
+    @agentc_tool()
+    async def type_text(
+        self,
+        context: InteractionContext,
+        element_ref: str,
+        text: str,
+        session_id: Optional[str] = None,
+        delay: int = 0,
+        clear_first: bool = True
+    ) -> Union[Dict[str, Any], str]:
         """
         Type text into an input element.
+        
+        Simulates typing text into a form field, search box, or other text input.
+        Use the element reference from a snapshot to identify which field to type into.
+        
+        Args:
+            element_ref: Reference to the input element (from snapshot)
+            text: Text to type into the element
+            session_id: ID of the browser session to use (optional, uses current session if not specified)
+            delay: Delay between keystrokes in milliseconds (makes typing more human-like)
+            clear_first: Whether to clear the input field before typing
         """
-        element_ref = kwargs.get("element_ref")
-        text = kwargs.get("text")
-        session_id = kwargs.get("session_id") or self.current_session_id
-        delay = kwargs.get("delay", 0)
-        clear_first = kwargs.get("clear_first", True)
+        sessions = self._get_sessions(context)
+        if not session_id:
+            session_id = self._get_current_session_id(context)
         
-        if not element_ref:
-            return "ERROR: element_ref parameter is required"
-        if not text:
-            return "ERROR: text parameter is required"
-        
-        if not session_id or session_id not in self.sessions:
+        if not session_id or session_id not in sessions:
             return "ERROR: No active browser session. Initialize a browser first."
         
         try:
             # Get the current page
-            session = self.sessions[session_id]
-            page = session["page"]
+            session = sessions[session_id]
+            page: 'Page' = session["page"]
             
-            # Similar to click, we need to find the element
-            # This is a simplification
-            element = await page.wait_for_selector(f"[data-ref='{element_ref}']", state="visible")
+            # Try to find element by data-ref attribute first
+            element = await page.query_selector(f"[data-ref='{element_ref}']")
             
             if not element:
-                element_index = int(element_ref)
-                elements = await page.query_selector_all("input, textarea, [contenteditable='true']")
-                if element_index < len(elements):
-                    element = elements[element_index]
-                else:
-                    return f"ERROR: Input element with reference {element_ref} not found"
+                # Try to use element_ref as an index into all input elements
+                try:
+                    element_index = int(element_ref.split('/')[-1])
+                    elements = await page.query_selector_all("input, textarea, [contenteditable='true']")
+                    if 0 <= element_index < len(elements):
+                        element = elements[element_index]
+                except (ValueError, IndexError):
+                    pass
+            
+            if not element:
+                return f"ERROR: Input element with reference {element_ref} not found"
             
             # Clear the input first if requested
             if clear_first:
@@ -467,59 +457,50 @@ class BrowserPlaywrightTools(Toolset):
             # Type the text
             await element.type(text, delay=delay)
             
-            result = {
+            return {
                 "success": True,
                 "message": f"Typed text into element with reference {element_ref}"
             }
-            return yaml.dump(result, allow_unicode=True)
         except Exception as e:
-            self.logger.error(f"Failed to type text: {str(e)}")
             return f"ERROR: Failed to type text: {str(e)}"
 
-    @json_schema(
-        description="Take a screenshot of the current page or a specific element",
-        params={
-            "session_id": {
-                "type": "string",
-                "description": "ID of the browser session to use"
-            },
-            "element_ref": {
-                "type": "string",
-                "description": "Reference to the element to screenshot (from snapshot)"
-            },
-            "full_page": {
-                "type": "boolean",
-                "description": "Whether to capture the full page or just the viewport"
-            },
-            "quality": {
-                "type": "integer",
-                "description": "JPEG quality (0-100) for the screenshot"
-            },
-            "file_format": {
-                "type": "string",
-                "description": "Format of the screenshot: 'png' or 'jpeg'",
-                "enum": ["png", "jpeg"]
-            }
-        }
-    )
-    async def take_screenshot(self, context: 'InteractionContext', **kwargs) -> str:
+    @agentc_tool()
+    async def take_screenshot(
+        self,
+        context: InteractionContext,
+        session_id: Optional[str] = None,
+        element_ref: Optional[str] = None,
+        full_page: bool = False,
+        quality: int = 80,
+        file_format: str = "png"
+    ) -> Union[Dict[str, Any], str]:
         """
         Take a screenshot of the current page or a specific element.
-        """
-        session_id = kwargs.get("session_id") or self.current_session_id
-        element_ref = kwargs.get("element_ref")
-        full_page = kwargs.get("full_page", False)
-        quality = kwargs.get("quality", 80)
-        file_format = kwargs.get("file_format", "png")
-
         
-        if not session_id or session_id not in self.sessions:
+        Captures a visual image of the browser window or a specific element.
+        The screenshot is displayed in the chat and saved to a temporary file.
+        
+        Args:
+            session_id: ID of the browser session to use (optional, uses current session if not specified)
+            element_ref: Reference to the element to screenshot (optional, captures full viewport if not specified)
+            full_page: Whether to capture the full page or just the viewport
+            quality: JPEG quality (0-100) for the screenshot (only applies to JPEG format)
+            file_format: Format of the screenshot: 'png' or 'jpeg'
+        """
+        if file_format not in ['png', 'jpeg']:
+            return f"ERROR: Invalid file_format. Must be one of: png, jpeg"
+        
+        sessions = self._get_sessions(context)
+        if not session_id:
+            session_id = self._get_current_session_id(context)
+        
+        if not session_id or session_id not in sessions:
             return "ERROR: No active browser session. Initialize a browser first."
         
         try:
             # Get the current page
-            session = self.sessions[session_id]
-            page = session["page"]
+            session = sessions[session_id]
+            page: 'Page' = session["page"]
             
             # Set up screenshot options
             screenshot_options = {
@@ -533,15 +514,19 @@ class BrowserPlaywrightTools(Toolset):
             # Take the screenshot
             if element_ref:
                 # Find the element first
-                element = await page.wait_for_selector(f"[data-ref='{element_ref}']", state="visible")
+                element = await page.query_selector(f"[data-ref='{element_ref}']")
                 
                 if not element:
-                    element_index = int(element_ref)
-                    elements = await page.query_selector_all("*[role]:not([role='none'])")
-                    if element_index < len(elements):
-                        element = elements[element_index]
-                    else:
-                        return f"ERROR: Element with reference {element_ref} not found"
+                    try:
+                        element_index = int(element_ref.split('/')[-1])
+                        elements = await page.query_selector_all("*[role]:not([role='none']), button, a, input, select, textarea, div, span")
+                        if 0 <= element_index < len(elements):
+                            element = elements[element_index]
+                    except (ValueError, IndexError):
+                        pass
+                
+                if not element:
+                    return f"ERROR: Element with reference {element_ref} not found"
                 
                 # Take a screenshot of just this element
                 screenshot_bytes = await element.screenshot(**screenshot_options)
@@ -550,9 +535,10 @@ class BrowserPlaywrightTools(Toolset):
                 screenshot_bytes = await page.screenshot(**screenshot_options)
             
             # Save the screenshot to a temp file
+            temp_dir = self._get_temp_dir(context)
             timestamp = datetime.now().strftime("%Y%m%d%H%M%S")
             filename = f"screenshot_{timestamp}.{file_format}"
-            filepath = os.path.join(self.temp_dir, filename)
+            filepath = os.path.join(temp_dir, filename)
             
             with open(filepath, "wb") as f:
                 f.write(screenshot_bytes)
@@ -560,40 +546,46 @@ class BrowserPlaywrightTools(Toolset):
             # Get the media type
             media_type = f"image/{file_format}"
             
-            # Raise a media event to display the screenshot
-            await self._raise_render_media(content_type=media_type, name=filename, content_bytes=screenshot_bytes, context=context)
+            # Display the screenshot in the chat
+            await context.render_media(
+                content_type=media_type,
+                name=filename,
+                content_bytes=screenshot_bytes
+            )
             
-            result = {
+            return {
                 "success": True,
                 "file_path": filepath,
                 "message": f"Screenshot saved to {filepath}"
             }
-            return yaml.dump(result, allow_unicode=True)
         except Exception as e:
-            self.logger.error(f"Failed to take screenshot: {str(e)}")
             return f"ERROR: Failed to take screenshot: {str(e)}"
 
-    @json_schema(
-        description="Close the browser session",
-        params={
-            "session_id": {
-                "type": "string",
-                "description": "ID of the browser session to close"
-            }
-        }
-    )
-    async def close_browser(self, **kwargs) -> str:
+    @agentc_tool()
+    async def close_browser(
+        self,
+        context: InteractionContext,
+        session_id: Optional[str] = None
+    ) -> Union[Dict[str, Any], str]:
         """
         Close the browser session and clean up resources.
-        """
-        session_id = kwargs.get("session_id") or self.current_session_id
         
-        if not session_id or session_id not in self.sessions:
+        Shuts down the browser and releases all associated resources.
+        Any unsaved work in the browser will be lost.
+        
+        Args:
+            session_id: ID of the browser session to close (optional, uses current session if not specified)
+        """
+        sessions = self._get_sessions(context)
+        if not session_id:
+            session_id = self._get_current_session_id(context)
+        
+        if not session_id or session_id not in sessions:
             return "ERROR: No active browser session to close."
         
         try:
             # Get the session
-            session = self.sessions[session_id]
+            session = sessions[session_id]
             
             # Close the browser
             await session["browser"].close()
@@ -602,78 +594,71 @@ class BrowserPlaywrightTools(Toolset):
             await session["playwright"].__aexit__(None, None, None)
             
             # Remove the session from our storage
-            del self.sessions[session_id]
+            del sessions[session_id]
             
-            # If this was the current session, clear the current session ID
-            if session_id == self.current_session_id:
-                self.current_session_id = None if not self.sessions else next(iter(self.sessions))
+            # If this was the current session, clear or update the current session ID
+            if session_id == self._get_current_session_id(context):
+                new_session_id = next(iter(sessions)) if sessions else None
+                self._set_current_session_id(context, new_session_id)
             
-            result = {
+            return {
                 "success": True,
                 "message": f"Browser session {session_id} closed successfully"
             }
-            return yaml.dump(result, allow_unicode=True)
         except Exception as e:
-            self.logger.error(f"Failed to close browser session: {str(e)}")
             return f"ERROR: Failed to close browser session: {str(e)}"
 
-    @json_schema(
-        description="Manage browser tabs",
-        params={
-            "action": {
-                "type": "string",
-                "description": "Tab action to perform: 'new', 'close', 'select', or 'list'",
-                "enum": ["new", "close", "select", "list"],
-                "required": True
-            },
-            "session_id": {
-                "type": "string",
-                "description": "ID of the browser session to use"
-            },
-            "url": {
-                "type": "string",
-                "description": "URL to navigate to (for 'new' action)"
-            },
-            "tab_index": {
-                "type": "integer",
-                "description": "Index of the tab to operate on (for 'close' and 'select' actions)"
-            }
-        }
-    )
-    async def manage_tabs(self, **kwargs) -> str:
+    @agentc_tool()
+    async def manage_tabs(
+        self,
+        context: InteractionContext,
+        action: str,
+        session_id: Optional[str] = None,
+        url: Optional[str] = None,
+        tab_index: Optional[int] = None
+    ) -> Union[Dict[str, Any], str]:
         """
         Manage browser tabs: create, close, select, or list tabs.
+        
+        Allows you to work with multiple tabs in a browser session, similar to
+        how a user would manage tabs in their browser.
+        
+        Args:
+            action: Tab action to perform: 'new' (create tab), 'close' (close tab), 
+                   'select' (switch to tab), or 'list' (show all tabs)
+            session_id: ID of the browser session to use (optional, uses current session if not specified)
+            url: URL to navigate to when creating a new tab (optional, for 'new' action)
+            tab_index: Index of the tab to operate on (required for 'close' and 'select' actions)
         """
-        action = kwargs.get("action")
-        session_id = kwargs.get("session_id") or self.current_session_id
-        url = kwargs.get("url")
-        tab_index = kwargs.get("tab_index")
+        if action not in ['new', 'close', 'select', 'list']:
+            return f"ERROR: Invalid action. Must be one of: new, close, select, list"
         
-        if not action:
-            return "ERROR: action parameter is required"
+        sessions = self._get_sessions(context)
+        if not session_id:
+            session_id = self._get_current_session_id(context)
         
-        if not session_id or session_id not in self.sessions:
+        if not session_id or session_id not in sessions:
             return "ERROR: No active browser session. Initialize a browser first."
         
         try:
             # Get the session
-            session = self.sessions[session_id]
-            context = session["context"]
+            session = sessions[session_id]
+            browser_context: 'BrowserContext' = session["context"]
             
             # Helper to get all pages and update the session model
             async def update_tabs_model():
-                pages = context.pages
+                pages = browser_context.pages
                 tabs = []
                 
-                for i, page in enumerate(pages):
-                    is_active = page == session["page"]
-                    title = await page.title() or "New Tab"
-                    url = page.url or "about:blank"
+                for i, p in enumerate(pages):
+                    is_active = p == session["page"]
+                    page_title = await p.title() or "New Tab"
+                    page_url = p.url or "about:blank"
                     
                     tabs.append(TabModel(
                         index=i,
-                        title=title,
-                        url=url,
+                        title=page_title,
+                        url=page_url,
                         is_active=is_active
                     ))
                 
@@ -685,7 +670,7 @@ class BrowserPlaywrightTools(Toolset):
             # Perform the requested action
             if action == "new":
                 # Create a new tab
-                new_page = await context.new_page()
+                new_page = await browser_context.new_page()
                 
                 # If a URL was provided, navigate to it
                 if url:
@@ -697,13 +682,12 @@ class BrowserPlaywrightTools(Toolset):
                 # Update the tabs model
                 tabs, active_tab_index = await update_tabs_model()
                 
-                result = {
+                return {
                     "success": True,
                     "tabs": [tab.model_dump() for tab in tabs],
                     "active_tab_index": active_tab_index,
                     "message": "New tab created"
                 }
-                return yaml.dump(result, allow_unicode=True)
             
             elif action == "close":
                 # Close a tab
@@ -711,7 +695,7 @@ class BrowserPlaywrightTools(Toolset):
                     return "ERROR: Tab index must be provided for 'close' action"
                 
                 # Get all pages
-                pages = context.pages
+                pages = browser_context.pages
                 
                 if tab_index < 0 or tab_index >= len(pages):
                     return f"ERROR: Invalid tab index: {tab_index}"
@@ -722,20 +706,19 @@ class BrowserPlaywrightTools(Toolset):
                 
                 # If we closed the active page, set a new active page
                 if page_to_close == session["page"]:
-                    pages = context.pages
+                    pages = browser_context.pages
                     if pages:
                         session["page"] = pages[0]
                 
                 # Update the tabs model
                 tabs, active_tab_index = await update_tabs_model()
                 
-                result = {
+                return {
                     "success": True,
                     "tabs": [tab.model_dump() for tab in tabs],
                     "active_tab_index": active_tab_index,
                     "message": f"Tab {tab_index} closed"
                 }
-                return yaml.dump(result, allow_unicode=True)
             
             elif action == "select":
                 # Select a tab
@@ -743,7 +726,7 @@ class BrowserPlaywrightTools(Toolset):
                     return "ERROR: Tab index must be provided for 'select' action"
                 
                 # Get all pages
-                pages = context.pages
+                pages = browser_context.pages
                 
                 if tab_index < 0 or tab_index >= len(pages):
                     return f"ERROR: Invalid tab index: {tab_index}"
@@ -754,31 +737,24 @@ class BrowserPlaywrightTools(Toolset):
                 # Update the tabs model
                 tabs, active_tab_index = await update_tabs_model()
                 
-                result = {
+                return {
                     "success": True,
                     "tabs": [tab.model_dump() for tab in tabs],
                     "active_tab_index": active_tab_index,
                     "message": f"Tab {tab_index} selected"
                 }
-                return yaml.dump(result, allow_unicode=True)
             
             elif action == "list":
                 # List all tabs
                 tabs, active_tab_index = await update_tabs_model()
                 
-                result = {
+                return {
                     "success": True,
                     "tabs": [tab.model_dump() for tab in tabs],
                     "active_tab_index": active_tab_index
                 }
-                return yaml.dump(result, allow_unicode=True)
             
             else:
                 return f"ERROR: Invalid action: {action}"
         except Exception as e:
-            self.logger.error(f"Failed to manage tabs: {str(e)}")
             return f"ERROR: Failed to manage tabs: {str(e)}"
-
-
-# Register the toolset with required dependencies
-Toolset.register(BrowserPlaywrightTools, required_tools=['WorkspaceTools'])

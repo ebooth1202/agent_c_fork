@@ -32,30 +32,38 @@ The tool works best with CSS files that use a consistent component-based structu
 }
 ```
 
+## Available Tools
+
+- **css_overview**: Get a high-level overview of CSS file structure and components
+- **css_get_component**: Get detailed styles for a specific component
+- **css_update_style**: Update a specific CSS class within a component
+- **css_get_component_source**: Get raw CSS source for an entire component
+- **css_get_style_source**: Get raw CSS source for a specific style
+
 ## Usage Examples
 
 ### Scanning a CSS File
 
-```python
-css_explorer-scan(path="//workspace/styles/main.css")
+```
+css_overview(path="//workspace/styles/main.css")
 ```
 
 Returns a Markdown overview of components and their locations.
 
 ### Getting Component Details
 
-```python
-css_explorer-get_component(path="//workspace/styles/main.css", component="Button")
+```
+css_get_component(path="//workspace/styles/main.css", component="Button")
 ```
 
 Returns a detailed Markdown view of all styles in the Button component section.
 
 ### Updating a Style
 
-```python
+```
 new_style = ".btn-primary {\n  background-color: #3b82f6;\n  color: white;\n  padding: 0.5rem 1rem;\n}"
 
-css_explorer-update_style(
+css_update_style(
     path="//workspace/styles/main.css", 
     component="Button", 
     class_name=".btn-primary", 
@@ -64,3 +72,23 @@ css_explorer-update_style(
 ```
 
 Updates just the `.btn-primary` style within the Button component section.
+
+### Getting Component Source
+
+```
+css_get_component_source(path="//workspace/styles/main.css", component="Button")
+```
+
+Returns the raw CSS source code for the entire Button component, including its header comment.
+
+### Getting Style Source
+
+```
+css_get_style_source(
+    path="//workspace/styles/main.css", 
+    component="Button",
+    class_name=".btn-primary"
+)
+```
+
+Returns the raw CSS source for a specific style, including its preceding comment.
