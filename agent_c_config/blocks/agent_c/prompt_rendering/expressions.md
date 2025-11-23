@@ -57,12 +57,12 @@ Used for **control flow** (conditionals, loops) and **helper function calls**.
 ^{^% context.machine_state_block('help_level', 'help/', '_mode') ^%^}
 ```
 
-### 3. Async Expressions: `^{~ expression ~}`
+### 3. Async Expressions: `^{^~ expression ~^}`
 
 Used for **asynchronous operations** (rarely needed in prompt rendering).
 
 ```markdown
-^{~ await some_async_function() ~}
+^{^~  some_async_function() ~^}
 ```
 
 **Note:** You'll almost never need async expressions in prompt templates. The system handles async operations internally.
@@ -359,8 +359,7 @@ There was an exception during evaluation. Check the error message for details ab
 
 - **`^{^{ expression ^}^}`** - Substitute values
 - **`^{^% statement ^%^}`** - Control flow and helpers
-- **`^{~ async ~}`** - Async operations (rare)
 - Use full Python syntax within expressions
 - Context provides helper methods for common patterns
-- Escape with `^{` and `^}` when showing examples
+- Escape with `^^{` and `^^}` when showing examples
 - Keep expressions simple and handle missing data gracefully

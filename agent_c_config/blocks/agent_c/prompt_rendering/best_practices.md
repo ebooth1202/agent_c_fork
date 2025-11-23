@@ -124,23 +124,6 @@ Block names should clearly indicate their purpose.
 
 - `^{^{ ^}^}` for values and substitutions
 - `^{^% ^%^}` for control flow and statements
-- Avoid `^{~ ~}` unless truly async
-
-✅ **Good:**
-```markdown
-Name: ^{^{ context.chat_user.user_name ^}^}
-
-^{^% if is_admin ^%^}
-  Admin panel
-^{^% endif ^%^}
-```
-
-❌ **Bad:**
-```markdown
-Name: ^{~ context.chat_user.user_name ~}  ^{^# Unnecessary async  ^#^}
-
-^{^{ if is_admin ^}^}Admin panel^{^{ endif ^}^}  ^{^# Wrong delimiters  ^#^}
-```
 
 ### 8. **Handle Missing Data**
 

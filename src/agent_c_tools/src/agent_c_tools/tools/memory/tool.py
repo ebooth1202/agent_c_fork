@@ -16,12 +16,12 @@ class MemoryTools(Toolset):
     def populate_render_variables(self, context: InteractionContext, data: Dict[str, Any]):
         """Provide memory data for template rendering."""
         data["session_memory"] = yaml.dump(
-            context.chat_session.get_agent_memory_store(),
+            context.chat_session.agent_memory_store,
             allow_unicode=True,
             sort_keys=True
         )
         data["user_memory"] = yaml.dump(
-            context.chat_user.get_agent_memory_store(),
+            context.chat_user.agent_memory_store,
             allow_unicode=True,
             sort_keys=True
         )

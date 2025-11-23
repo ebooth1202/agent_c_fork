@@ -38,7 +38,7 @@ persona: |
   
   {{ blocks/chat_session/basic_session_info}}
   
-  {{ blocks/teams/team_workspace ]}  
+  {{ blocks/teams/team_workspace }}  
   
   # CRITICAL MUST FOLLOW working rules:
   Failure to comply with these will result in your pair being terminated from th project. 

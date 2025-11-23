@@ -257,7 +257,7 @@ class JinjaLikeTemplate:
                 'zip': zip,
                 'range': range,
                 'any': any,
-                'all': all,
+                'all': all
             }
 
             # Evaluate the expression

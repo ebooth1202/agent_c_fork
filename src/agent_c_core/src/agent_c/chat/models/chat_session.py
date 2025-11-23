@@ -66,18 +66,23 @@ class ChatSession(UpdatableModel, ChatSubsessionMixin, AgentMemoryProvider):
             "metadata": self.metadata,
         }
 
+    def render(self, mode: Literal['md', 'line', 'overview'] = 'md') -> str:
+        return f"{self:{mode}}"
+
+    def to_md(self):
+        return f"{self:md}"
+
     def __format__(self, format_spec):
         if format_spec == 'line':
             return f"Chat session `{self.session_id}`: \"{self.display_name}\" (User: {self.chat_user.user_name}, Messages: {len(self.messages)})"
-        elif format_spec == 'overview':
-            return f"## Chat session `{self.session_id}` information\n- Session name:\"{self.name_instruction}\"\n- User: {self.chat_user.user_name} ({self.chat_user.first_name} {self.chat_user.last_name})\n- Messages: {len(self.messages)}\n- Created at: {self.created_at}\n- Updated at: {self.updated_at}\n"
-        elif format_spec == 'md':
+        elif format_spec == 'md' or format_spec == 'overview':
             return f"### Chat session `{self.session_id}` information\n- **Session name**: \"{self.name_instruction}\"\n- **User**: {self.chat_user.user_name} ({self.chat_user.first_name} {self.chat_user.last_name})\n- **Messages**: {len(self.messages)}\n- **Created at**: {self.created_at}\n- **Updated at**: {self.updated_at}\n"
         else:
             return super().__format__(format_spec)
 
     def populate_render_variables(self, context: 'InteractionContext', data: Dict[str, Any]):
         data['chat_session_info'] = f"{self:line}"
+        data['active_workspace'] = self.active_workspace.name if self.active_workspace else "None"
 
     @property
     def name_instruction(self) -> str:
@@ -304,15 +309,15 @@ class ChatSession(UpdatableModel, ChatSubsessionMixin, AgentMemoryProvider):
             default: Literal['open', 'closed'] = 'open' if default else 'closed'
 
         # Create new toggle machine
-        toggle_machine = ToggleMachine(name=name, default_state=default)
+        toggle_machine = ToggleMachine(name=machine_name, default_state=default)
 
         # Add to state machines dict (for persistence)
-        self.state_machines[machine_name] = toggle_machine
+        self.state_machine_templates[machine_name] = toggle_machine
 
         # Add to orchestrator (for runtime)
         machine_instance = self.machines.add_machine(machine_name, toggle_machine)
 
-        return machine_instance.current_state
+        return machine_instance.state
 
     def get_machine_state(self, name: str) -> str:
         """

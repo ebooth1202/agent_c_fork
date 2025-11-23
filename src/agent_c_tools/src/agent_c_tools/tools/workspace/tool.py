@@ -63,7 +63,7 @@ class WorkspaceTools(Toolset):
 
             return ""
 
-        async def render_workspace_file(self, context: 'InteractionContext', path: Optional[str]) -> str:
+        async def render_workspace_file(self: 'InteractionContext', path: Optional[str]) -> str:
             unc_path = UNCishPath(path)
             workspace = context.chat_user.workspaces.get(unc_path.source)
             if workspace is None:

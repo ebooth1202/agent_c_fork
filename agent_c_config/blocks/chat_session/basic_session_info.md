@@ -1,2 +1,2 @@
 ## Chat session information
-{{ context.chat_session }}
+{% context.chat_session.render() %}

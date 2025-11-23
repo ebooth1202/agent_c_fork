@@ -31,7 +31,7 @@ class AgentCTools(Toolset):
         data["state_machine_count"] = len(machine_list)
         data["state_machines_names"] = machine_list
         data['state_machine_states'] = {}
-        for name, inst in context.machines.instances.values():
+        for name, inst in context.machines.instances.items():
             data['state_machine_states'][name] = inst.state
 
         data["toggle_count"] = len(toggles_list)

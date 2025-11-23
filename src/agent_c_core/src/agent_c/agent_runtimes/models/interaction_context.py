@@ -1,5 +1,6 @@
 import threading
 from copy import copy
+from types import MethodType
 
 from agent_c.interfaces import StringOrTemplate
 from agent_c.serializers.yaml import YAMLStringSerializer
@@ -8,7 +9,6 @@ from agent_c.util.logging_utils import LoggingManager
 from agent_c.util.registries.event import EventRegistry
 from agent_c.util.slugs import  MnemonicSlugs
 from agent_c.util.user_notifier import UserNotifier
-
 from pydantic import Field, model_validator
 from typing import Optional, Dict, Any, Callable, Awaitable, TYPE_CHECKING, Union, List, Literal
 from agent_c.agent_runtimes.models.runtime_events import BaseEvent, RenderMediaEvent, SystemMessageEvent
@@ -63,6 +63,23 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
     _event_opts: Optional[Dict[str, Any]] = None
     _has_proxy: Optional[HasProxy] = None
     _has_tool_proxy: Optional[HasProxy] = None
+
+    _global_helper_list: List[str] = ["clone_prime_block",
+                                      "collapsible",
+                                      "collapsible_block",
+                                      "expandable_block",
+                                      'if_block',
+                                      'if_block_else',
+                                      'if_clone_block',
+                                      'if_prime_block',
+                                      'get_toggle_state',
+                                      'unless_block',
+                                      'toggle',
+                                      "machine_if_else_block",
+                                      "machine_state_block",
+                                      'machine_states_is',
+                                      "machine_when_block",
+                                      "unless_machine_when_block"]
 
     def dict(self ) -> Dict[str, Any]:
         data = {'chat_user': self.chat_user.model_dump(mode='json'),
@@ -130,6 +147,9 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
         await self.notifier.set_chat_session_name(session_name, session_id or self.chat_session.session_id)
 
     def populate_render_variables(self, context: 'InteractionContext', data: Dict[str, Any]):
+        for helper in self.__class__._global_helper_list:
+            data[helper] = getattr(self, helper)
+
         self.chat_session.populate_render_variables(self, data)
         for source in self.tool_collection.tool_source_instance_list:
             source.populate_render_variables(context, data)
@@ -211,16 +231,21 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
         self.agent_runtime = self.chat_user.runtime_factory.runtime_for_agent(self.current_agent)
         prompt = await self.render_system_prompt(starting_template, data)
 
-        pop_list = [ key for key in data.keys() if key.startswith('blocks/')]
+        pop_list = [ key for key, value in data.items() if key.startswith('blocks/')]
         for key in pop_list:
             data.pop(key, None)
 
+        for key in self.__class__._global_helper_list:
+            data.pop(key, None)
         data.pop('rendered_agent_instructions', None)
 
         data['context'] = self.dict()
         data['tokens_in_prompt'] = self.agent_runtime.count_tokens(prompt)
+        try:
+            content = YAMLStringSerializer.serialize(data)
+        except Exception as e:
+            content = f"Error generating render variables: {e.__class__}:  {e}"
 
-        content = YAMLStringSerializer.serialize(data)
         footer = f"\n<details>\n<summary>Click to expand - Render information</summary>\n\n```yaml\n{content}\n```\n\n</details>\n"
         markdown_text = f"{prompt}\n\n---\n\n{footer}"
         await self.render_media_markdown(markdown_text=markdown_text)
@@ -738,7 +763,7 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
         current_state = self.get_toggle_state(toggle_name, start_state)
 
         if current_state == 'open':
-            return f"{{ {block_key} }}\n\n*Use `toggle({toggle_name})` to hide this info and save context space.\n\n---\n"
+            return f"{{{{ {block_key} }}}}\n\n*Use `toggle({toggle_name})` to hide this info and save context space.\n\n---\n"
         else:
             # Show brief message + show instruction
             return f"{collapsed_message} - *Use `toggle({toggle_name})` to display.\n\n---\n"
@@ -746,8 +771,7 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
     def expandable_block(self,
                          toggle_name: str,
                          block_key: str,
-                         collapsed_message: str = "Additional info available",
-                         start_state: Union[bool, Literal["open", "closed"]] = "closed") -> str:
+                         collapsed_message: str = "Additional info available") -> str:
         """
         Create an expandable  template section based on a toggle.
 
@@ -763,4 +787,4 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
             Either rendered template with hide instruction, or brief message with show instruction
         """
 
-        return self.collapsible_block(self, toggle_name, block_key, collapsed_message, start_state)
+        return self.collapsible_block(toggle_name, block_key, collapsed_message, start_state='closed')

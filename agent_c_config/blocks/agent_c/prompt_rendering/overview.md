@@ -31,7 +31,7 @@ Three types of expressions:
 
 - **`^{^{ expression ^}^}`** - Variable substitution and value expressions
 - **`^{^% statement ^%^}`** - Control flow (if/for) and statement expressions
-- **`^{~ async_expr ~}`** - Async operations (rarely needed)
+- **`^{^~ async_expr ^~^}`** - Async operations (rarely needed)
 
 ### 3. Blocks
 
