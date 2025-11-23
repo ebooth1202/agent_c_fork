@@ -141,7 +141,7 @@ class RenderLogicInterface:
         # Check if machine already exists
         if self.machines.has_machine(machine_name):
             machine_instance = self.machines.get_machine(machine_name)
-            return machine_instance.current_state
+            return machine_instance.state
 
         if not default:
             return "No such machine, and no default state provided to create."
@@ -155,7 +155,7 @@ class RenderLogicInterface:
         # Add to orchestrator (for runtime)
         machine_instance = self.machines.add_machine(machine_name, toggle_machine)
 
-        return machine_instance.current_state
+        return machine_instance.state
 
     def get_machine_state(self, name: str) -> str:
         """
@@ -173,7 +173,7 @@ class RenderLogicInterface:
             raise ValueError(f"Machine '{machine_name}' does not exist.")
 
         machine_instance = self.machines.get_machine(machine_name)
-        return machine_instance.current_state
+        return machine_instance.state
 
     def set_toggle_open(self, name: str, open_for: int = 0) -> None:
         """
@@ -237,7 +237,7 @@ class RenderLogicInterface:
 
         machine_instance = self.machines.get_machine(machine_name)
         machine_instance.toggle()
-        return machine_instance.current_state
+        return machine_instance.state
 
     def list_toggles(self) -> List[str]:
         """
@@ -281,7 +281,7 @@ class RenderLogicInterface:
             machine_name = f"toggle_{toggle_name}_machine"
             machine_instance = self.machines.get_machine(machine_name)
             if machine_instance:
-                states[toggle_name] = machine_instance.current_state
+                states[toggle_name] = machine_instance.state
         return states
 
     def get_all_non_toggle_states(self) -> Dict[str, str]:
@@ -295,6 +295,6 @@ class RenderLogicInterface:
         for machine_name in self.list_non_toggle_machines():
             machine_instance = self.machines.get_machine(machine_name)
             if machine_instance:
-                states[machine_name] = machine_instance.current_state
+                states[machine_name] = machine_instance.state
 
         return states
