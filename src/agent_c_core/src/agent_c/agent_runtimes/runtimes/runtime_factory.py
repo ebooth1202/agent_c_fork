@@ -56,12 +56,15 @@ class RuntimeFactory(AbstractRuntimeFactory):
 
     def build_vendor_map(self, extra: Optional[Dict[str, Type['BaseAgentRuntime']]]) -> Dict[str, Type['BaseAgentRuntime']]:
         from .gpt import AzureGPTAgentRuntime, GPTAgentRuntime
+        from .gpt_conversations import GPTConversationsRuntime, AzureGPTConversationsRuntime
         from .gemini import GeminiAgentRuntime
         from .claude import ClaudeAgentRuntime, ClaudeBedrockAgentRuntime
 
         vendor_agent_map = {
             "azure_openai": AzureGPTAgentRuntime,
             "openai": GPTAgentRuntime,
+            "openai_conversations": GPTConversationsRuntime,
+            "azure_openai_conversations": AzureGPTConversationsRuntime,
             "claude": ClaudeAgentRuntime,
             "bedrock": ClaudeBedrockAgentRuntime,
             "gemini": GeminiAgentRuntime,
