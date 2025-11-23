@@ -15,6 +15,9 @@ class StateMachineOrchestrator(AsyncObservableModel):
     instances: Dict[str, StateMachineInstance] = Field(default_factory=dict,
                                                        description="State machine instances by name",
                                                        exclude=True)
+    def machine_count(self) -> int:
+        """Get the count of managed state machines"""
+        return len(self.instances)
 
     def add_machine(self, name: str, template: Union[StateMachineTemplate, StateMachineInstance]) -> StateMachineInstance:
         """Add a new state machine from a template"""
