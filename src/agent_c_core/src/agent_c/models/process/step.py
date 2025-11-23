@@ -2,7 +2,7 @@ from typing import Optional, List, Dict, Any
 from pydantic import BaseModel, Field, field_validator, model_validator
 from enum import Enum
 
-from agent_c.models import ContextBag
+
 from agent_c.util.string import to_snake_case
 
 
@@ -34,7 +34,7 @@ class ProcessStep(BaseModel):
 
     # Subprocess handling
     subprocess_name: Optional[str] = Field(None, description="Name of subprocess to execute (for subprocess type)")
-    subprocess_context: ContextBag = Field(default_factory=ContextBag, description="Context variables to pass to subprocess")
+    subprocess_context: Dict[str, Any] = Field(default_factory=dict, description="Context variables to pass to subprocess")
 
     # Conditional execution
     conditions: List[str] = Field(default_factory=list, description="Conditions that must be met to execute this step")
