@@ -1,10 +1,13 @@
-from typing import Any, Dict, List, Optional, cast
+from typing import TYPE_CHECKING
 
 from agent_c.tools.tool_set import Toolset
-from agent_c.tools.json_schema import json_schema
+from agent_c.tools.tool_decorator import agentc_tool
+from agent_c.tools.base_workspace import WorkspacePath
+
+if TYPE_CHECKING:
+    from agent_c.interfaces import AbstractInteractionContext
 
 from .css_navigator import CssNavigator
-from agent_c_tools.tools.workspace.tool import WorkspaceTools
 
 
 class CssExplorerTools(Toolset):
@@ -13,202 +16,105 @@ class CssExplorerTools(Toolset):
     It enables efficient navigation and manipulation of large CSS files with component-based structure.
     """
 
-    def __init__(self, **kwargs: Any):
+    def __init__(self, **kwargs):
         super().__init__(name='css', **kwargs)
-        self.workspace_tool: Optional[WorkspaceTools] = None
 
-    async def post_init(self):
-        self.workspace_tool = cast(WorkspaceTools, self.tool_chest.available_tools.get('WorkspaceTools'))
-
-
-    @json_schema(
-        'Obtain an overview of the CSS file structure and components. In a token efficient manner',
-        {
-            'path': {
-                'type': 'string',
-                'description': 'UNC-style path (//WORKSPACE/path) to the CSS file',
-                'required': True
-            }
-        }
-    )
-    async def overview(self, **kwargs: Any) -> str:
-        """Asynchronously scans a CSS file to identify components and their styles.
-
-        Args:
-            path (str): UNC-style path (//WORKSPACE/path) to the CSS file
-
-        Returns:
-            str: Markdown overview of the CSS file structure.
+    @agentc_tool()
+    async def overview(self, context: 'AbstractInteractionContext', path: str) -> str:
         """
-        unc_path = kwargs.get('path', '')
-        error, workspace, relative_path = self.workspace_tool.validate_and_get_workspace_path(unc_path)
-        if error:
-            return f"Error: {error}"
-
-        navigator = CssNavigator(workspace)
-        return await navigator.scan_css_file(relative_path)
-
-    @json_schema(
-        'Get detailed information about a specific component styles from a CSS file.',
-        {
-            'path': {
-                'type': 'string',
-                'description': 'UNC-style path (//WORKSPACE/path) to the CSS file',
-                'required': True
-            },
-            'component': {
-                'type': 'string',
-                'description': 'Name of the component to extract styles for',
-                'required': True
-            }
-        }
-    )
-    async def get_component(self, **kwargs: Any) -> str:
-        """Asynchronously retrieves styles for a specific component from a CSS file.
-
+        Obtain an overview of the CSS file structure and components in a token efficient manner.
+        
         Args:
-            path (str): UNC-style path (//WORKSPACE/path) to the CSS file
-            component (str): Name of the component to extract styles for
-
-        Returns:
-            str: Markdown overview of the component styles.
+            path: UNC-style path (//WORKSPACE/path) to the CSS file
         """
-        unc_path = kwargs.get('path', '')
-        component = kwargs.get('component', '')
+        ws_path = WorkspacePath(path, context)
+        if ws_path.error_message:
+            return ws_path.error_message
         
-        error, workspace, relative_path = self.workspace_tool.validate_and_get_workspace_path(unc_path)
-        if error:
-            return f"Error: {error}"
+        navigator = CssNavigator(ws_path.workspace)
+        return await navigator.scan_css_file(ws_path.path)
 
-        navigator = CssNavigator(workspace)
-        return await navigator.get_component_styles(relative_path, component)
-
-    @json_schema(
-        'Update a specific CSS class within a component section.',
-        {
-            'path': {
-                'type': 'string',
-                'description': 'UNC-style path (//WORKSPACE/path) to the CSS file',
-                'required': True
-            },
-            'component': {
-                'type': 'string',
-                'description': 'Name of the component containing the style',
-                'required': True
-            },
-            'class_name': {
-                'type': 'string',
-                'description': 'Name of the CSS class to update (selector)',
-                'required': True
-            },
-            'new_style': {
-                'type': 'string',
-                'description': 'New style definition (including the selector and braces)',
-                'required': True
-            }
-        }
-    )
-    async def update_style(self, **kwargs: Any) -> str:
-        """Asynchronously updates a specific CSS style without rewriting the entire file.
-
+    @agentc_tool()
+    async def get_component(self, context: 'AbstractInteractionContext', path: str, component: str) -> str:
+        """
+        Get detailed information about a specific component styles from a CSS file.
+        
         Args:
-            path (str): UNC-style path (//WORKSPACE/path) to the CSS file
-            component (str): Name of the component containing the style
-            class_name (str): Name of the CSS class to update (selector)
-            new_style (str): New style definition (including the selector and braces)
-
-        Returns:
-            str: Markdown report of the update operation.
+            path: UNC-style path (//WORKSPACE/path) to the CSS file
+            component: Name of the component to extract styles for
         """
-        unc_path = kwargs.get('path', '')
-        component = kwargs.get('component', '')
-        class_name = kwargs.get('class_name', '')
-        new_style = kwargs.get('new_style', '')
+        ws_path = WorkspacePath(path, context)
+        if ws_path.error_message:
+            return ws_path.error_message
         
-        error, workspace, relative_path = self.workspace_tool.validate_and_get_workspace_path(unc_path)
-        if error:
-            return f"Error: {error}"
+        navigator = CssNavigator(ws_path.workspace)
+        return await navigator.get_component_styles(ws_path.path, component)
 
-        navigator = CssNavigator(workspace)
-        return await navigator.update_style(relative_path, component, class_name, new_style)
+    @agentc_tool()
+    async def update_style(
+        self, 
+        context: 'AbstractInteractionContext', 
+        path: str, 
+        component: str, 
+        class_name: str, 
+        new_style: str
+    ) -> str:
+        """
+        Update a specific CSS class within a component section.
         
-    @json_schema(
-        'Get the raw CSS source for a component, including its header comment and all styles.',
-        {
-            'path': {
-                'type': 'string',
-                'description': 'UNC-style path (//WORKSPACE/path) to the CSS file',
-                'required': True
-            },
-            'component': {
-                'type': 'string',
-                'description': 'Name of the component to extract source for',
-                'required': True
-            }
-        }
-    )
-    async def get_component_source(self, **kwargs: Any) -> str:
-        """Asynchronously retrieves raw CSS source for a specific component from a CSS file.
-
         Args:
-            path (str): UNC-style path (//WORKSPACE/path) to the CSS file
-            component (str): Name of the component to extract source for
-
-        Returns:
-            str: Raw CSS source code for the component including header comment and all styles
+            path: UNC-style path (//WORKSPACE/path) to the CSS file
+            component: Name of the component containing the style
+            class_name: Name of the CSS class to update (selector)
+            new_style: New style definition (including the selector and braces)
         """
-        unc_path = kwargs.get('path', '')
-        component = kwargs.get('component', '')
+        ws_path = WorkspacePath(path, context)
+        if ws_path.error_message:
+            return ws_path.error_message
         
-        error, workspace, relative_path = self.workspace_tool.validate_and_get_workspace_path(unc_path)
-        if error:
-            return f"Error: {error}"
-
-        navigator = CssNavigator(workspace)
-        return await navigator.get_component_source(relative_path, component)
-
-    @json_schema(
-        'Get the raw CSS source for a specific style within a component, including its preceding comment.',
-        {
-            'path': {
-                'type': 'string',
-                'description': 'UNC-style path (//WORKSPACE/path) to the CSS file',
-                'required': True
-            },
-            'component': {
-                'type': 'string',
-                'description': 'Name of the component containing the style',
-                'required': True
-            },
-            'class_name': {
-                'type': 'string',
-                'description': 'Name of the CSS class to get source for (selector)',
-                'required': True
-            }
-        }
-    )
-    async def get_style_source(self, **kwargs: Any) -> str:
-        """Asynchronously retrieves raw CSS source for a specific style from a CSS file.
-
+        navigator = CssNavigator(ws_path.workspace)
+        return await navigator.update_style(ws_path.path, component, class_name, new_style)
+    
+    @agentc_tool()
+    async def get_component_source(
+        self, 
+        context: 'AbstractInteractionContext', 
+        path: str, 
+        component: str
+    ) -> str:
+        """
+        Get the raw CSS source for a component, including its header comment and all styles.
+        
         Args:
-            path (str): UNC-style path (//WORKSPACE/path) to the CSS file
-            component (str): Name of the component containing the style
-            class_name (str): Name of the CSS class to get source for (selector)
-
-        Returns:
-            str: Raw CSS source code for the style including its preceding comment
+            path: UNC-style path (//WORKSPACE/path) to the CSS file
+            component: Name of the component to extract source for
         """
-        unc_path = kwargs.get('path', '')
-        component = kwargs.get('component', '')
-        class_name = kwargs.get('class_name', '')
+        ws_path = WorkspacePath(path, context)
+        if ws_path.error_message:
+            return ws_path.error_message
         
-        error, workspace, relative_path = self.workspace_tool.validate_and_get_workspace_path(unc_path)
-        if error:
-            return f"Error: {error}"
+        navigator = CssNavigator(ws_path.workspace)
+        return await navigator.get_component_source(ws_path.path, component)
 
-        navigator = CssNavigator(workspace)
-        return await navigator.get_style_source(relative_path, component, class_name)
-
-
-# Register the toolset
-Toolset.register(CssExplorerTools, required_tools=['WorkspaceTools'])
+    @agentc_tool()
+    async def get_style_source(
+        self, 
+        context: 'AbstractInteractionContext', 
+        path: str, 
+        component: str, 
+        class_name: str
+    ) -> str:
+        """
+        Get the raw CSS source for a specific style within a component, including its preceding comment.
+        
+        Args:
+            path: UNC-style path (//WORKSPACE/path) to the CSS file
+            component: Name of the component containing the style
+            class_name: Name of the CSS class to get source for (selector)
+        """
+        ws_path = WorkspacePath(path, context)
+        if ws_path.error_message:
+            return ws_path.error_message
+        
+        navigator = CssNavigator(ws_path.workspace)
+        return await navigator.get_style_source(ws_path.path, component, class_name)
