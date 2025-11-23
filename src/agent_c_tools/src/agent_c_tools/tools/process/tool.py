@@ -7,8 +7,9 @@ and selective rendering.
 from typing import Optional, Dict, Any, List, TYPE_CHECKING
 from datetime import datetime
 
-from agent_c.tools import agentc_tool, ToolSet
-from agent_c.models.process import ProcessDefinition, ProcessInstance
+from agent_c.tools import agentc_tool, Toolset
+from agent_c.models.process import ProcessDefinition
+from agent_c.models.process.instance import ProcessInstance
 from agent_c.models.process.step import StepStatus, StepType
 from agent_c.util.registries.process_registry import ProcessRegistry
 from agent_c.util.string import platform_timestamp
@@ -20,7 +21,7 @@ if TYPE_CHECKING:
     from agent_c.agent_runtimes.models.interaction_context import InteractionContext
 
 
-class ProcessTools(ToolSet):
+class ProcessTools(Toolset):
     """
     Tools for managing and following structured processes.
     
