@@ -279,7 +279,7 @@ class ChatSession(UpdatableModel, ChatSubsessionMixin, AgentMemoryProvider):
 
         self.trigger("state_machine_added", instance_name, template, self.machine_orchestrator.machines[name])
 
-    def get_toggle_state(self, name: str, default: Optional[Literal['open', 'closed']] = 'closed') -> str:
+    def get_toggle_state(self, name: str, default: Optional[Union[Literal['open', 'closed'], bool]] = 'closed') -> str:
         """
         Get the current state of a toggle machine, creating it if it doesn't exist.
 
@@ -299,6 +299,9 @@ class ChatSession(UpdatableModel, ChatSubsessionMixin, AgentMemoryProvider):
 
         if not default:
             return "No such machine, and no default state provided to create."
+
+        if isinstance(default, bool):
+            default: Literal['open', 'closed'] = 'open' if default else 'closed'
 
         # Create new toggle machine
         toggle_machine = ToggleMachine(name=name, default_state=default)
