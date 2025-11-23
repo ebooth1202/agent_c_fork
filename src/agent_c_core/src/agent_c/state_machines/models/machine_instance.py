@@ -15,4 +15,5 @@ class StateMachineInstance:
         self._machine_ref: StateMachine | None = None
         # Build the actual state machine
         self.machine: StateMachine = template.build(self)
+        template.machine = self  # Link back to the template
 

@@ -1,3 +1,4 @@
+from agent_c.util.logging_utils import LoggingManager
 from pydantic import BaseModel, Field, field_validator, model_serializer, ConfigDict
 from typing import List, Optional, Any, Union, Dict
 from transitions import Machine
@@ -74,8 +75,18 @@ class StateMachineTemplate(AsyncObservableModel):
         """Sync the saved state from the actual machine instance"""
         if machine_instance is None:
             machine_instance = self.machine
+        try:
 
-        self.saved_state = machine_instance.current_state
+            if machine_instance is not None:
+                self.saved_state = machine_instance.state
+            else:
+                LoggingManager("StateMachineTemplate").get_logger().warning(
+                    "sync_state called but machine_instance is None"
+                )
+        except Exception as e:
+            LoggingManager("StateMachineTemplate").get_logger().error(
+                f"Error syncing state for machine template '{self.name}': {e}"
+            )
 
     @model_serializer(mode='wrap')
     def serialize_model(self, serializer, info):
