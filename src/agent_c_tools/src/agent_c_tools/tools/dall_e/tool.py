@@ -58,7 +58,7 @@ class DallETools(ToolSource):
         await context.render_media_markdown(f"### Generating image from prompt:\n> {prompt}\n\n","DALL-E-3 Image Generation")
 
         cache = context.chat_user.tool_cache(self)
-        client: AsyncOpenAI = cache.get("client", GPTChatAgent.client(context.env_provider))
+        client: AsyncOpenAI = cache.get("client", GPTAgentRuntime.client(context.env_provider))
         cache["client"] = client
 
         try:
