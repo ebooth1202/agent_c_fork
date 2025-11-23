@@ -1,6 +1,6 @@
 from datetime import datetime
 
-
+from agent_c.util.string import convert_timestamp, platform_timestamp
 from pydantic import Field, computed_field, field_serializer, field_validator, ConfigDict
 from typing import Optional, Dict, Any, List, TYPE_CHECKING, Union, Type, Literal
 from agent_c.models.base import UpdatableModel
@@ -76,7 +76,7 @@ class ChatSession(UpdatableModel, ChatSubsessionMixin, AgentMemoryProvider):
         if format_spec == 'line':
             return f"Chat session `{self.session_id}`: \"{self.display_name}\" (User: {self.chat_user.user_name}, Messages: {len(self.messages)})"
         elif format_spec == 'md' or format_spec == 'overview':
-            return f"### Chat session `{self.session_id}` information\n- **Session name**: \"{self.name_instruction}\"\n- **User**: {self.chat_user.user_name} ({self.chat_user.first_name} {self.chat_user.last_name})\n- **Messages**: {len(self.messages)}\n- **Created at**: {self.created_at}\n- **Updated at**: {self.updated_at}\n"
+            return f"### Chat session `{self.session_id}` information\n- **Session name**: \"{self.name_instruction}\"\n- **User**: {self.chat_user.user_name} ({self.chat_user.first_name} {self.chat_user.last_name})\n- **Messages**: {len(self.messages)}\n- **Created at**: {convert_timestamp(self.created_at)}\n- **Updated at**: {convert_timestamp(self.updated_at)}\n- **Current Time**: {platform_timestamp()}\n"
         else:
             return super().__format__(format_spec)
 

@@ -72,4 +72,4 @@ class StateMachineOrchestrator(AsyncObservableModel):
         super().model_post_init(__context)
         for name, template in self.templates.items():
             instance = StateMachineInstance(name, template)
-            self._instances[name] = instance
+            self.instances[name] = instance
