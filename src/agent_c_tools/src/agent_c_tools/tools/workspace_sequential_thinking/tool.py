@@ -1,18 +1,16 @@
-from typing import Any, Dict, List, Optional, Union, cast
+from typing import Any, Dict, List, Optional, cast
 from datetime import datetime
-import json
-import yaml
 
-from agent_c.tools.tool_set import Toolset
-from agent_c.tools.json_schema import json_schema
-from agent_c_tools.tools.workspace_sequential_thinking.prompt import WorkspaceSequentialThinkingSection
+from agent_c.tools.tool_source import ToolSource
+from agent_c.tools.tool_decorator import agentc_tool
+from agent_c.interfaces.interaction_context import AbstractInteractionContext
 from agent_c_tools.tools.workspace_sequential_thinking.models import (
     ThoughtModel, ThoughtBranchModel, SequentialThinkingModel
 )
 from agent_c_tools.tools.workspace.tool import WorkspaceTools
 
 
-class WorkspaceSequentialThinkingTools(Toolset):
+class WorkspaceSequentialThinkingTools(ToolSource):
     """
     WorkspaceSequentialThinkingTools provides methods for structured thinking through complex problems
     using the metadata of a workspace for persistent storage.
@@ -20,11 +18,6 @@ class WorkspaceSequentialThinkingTools(Toolset):
 
     def __init__(self, **kwargs: Any):
         super().__init__(name='wst', **kwargs)
-        self.section = WorkspaceSequentialThinkingSection()
-        self.workspace_tool: Optional[WorkspaceTools] = None
-
-    async def post_init(self):
-        self.workspace_tool = cast(WorkspaceTools, self.tool_chest.available_tools.get('WorkspaceTools'))
     
     def _parse_thinking_path(self, thinking_path: str) -> tuple[str, str]:
         """Parse a thinking path into workspace name and thinking ID."""
@@ -40,25 +33,27 @@ class WorkspaceSequentialThinkingTools(Toolset):
         
         return workspace_name, thinking_id
     
-    async def _get_thinking_meta(self, workspace_name: str) -> Dict[str, Any]:
+    async def _get_thinking_meta(self, workspace_name: str, context: AbstractInteractionContext) -> Dict[str, Any]:
         """Get the sequential thinking metadata dictionary for a workspace."""
-        if not self.workspace_tool:
+        workspace_tool = self.get_dependency_as("WorkspaceTools", WorkspaceTools, context)
+        if not workspace_tool:
             raise RuntimeError("WorkspaceTools not available")
         
-        thinking_meta = await self.workspace_tool.read_meta_value(workspace=workspace_name, key="_sequential_thinking")
+        thinking_meta = await workspace_tool.read_meta_value(workspace=workspace_name, key="_sequential_thinking")
         return thinking_meta or {}
     
-    async def _save_thinking_meta(self, workspace_name: str, thinking_meta: Dict[str, Any]) -> None:
+    async def _save_thinking_meta(self, workspace_name: str, thinking_meta: Dict[str, Any], context: AbstractInteractionContext) -> None:
         """Save the sequential thinking metadata dictionary for a workspace."""
-        if not self.workspace_tool:
+        workspace_tool = self.get_dependency_as("WorkspaceTools", WorkspaceTools, context)
+        if not workspace_tool:
             raise RuntimeError("WorkspaceTools not available")
         
-        await self.workspace_tool.write_meta_value(workspace=workspace_name, key="_sequential_thinking", value=thinking_meta)
+        await workspace_tool.write_meta_value(workspace=workspace_name, key="_sequential_thinking", value=thinking_meta)
     
-    async def _get_thinking(self, thinking_path: str) -> Optional[SequentialThinkingModel]:
+    async def _get_thinking(self, thinking_path: str, context: AbstractInteractionContext) -> Optional[SequentialThinkingModel]:
         """Get a sequential thinking process by its path."""
         workspace_name, thinking_id = self._parse_thinking_path(thinking_path)
-        thinking_meta = await self._get_thinking_meta(workspace_name)
+        thinking_meta = await self._get_thinking_meta(workspace_name, context)
         
         if thinking_id not in thinking_meta:
             return None
@@ -70,17 +65,17 @@ class WorkspaceSequentialThinkingTools(Toolset):
             self._log.error(f"Error deserializing sequential thinking: {e}")
             return None
     
-    async def _save_thinking(self, thinking_path: str, thinking: SequentialThinkingModel) -> None:
+    async def _save_thinking(self, thinking_path: str, thinking: SequentialThinkingModel, context: AbstractInteractionContext) -> None:
         """Save a sequential thinking process to its path."""
         workspace_name, thinking_id = self._parse_thinking_path(thinking_path)
-        thinking_meta = await self._get_thinking_meta(workspace_name)
+        thinking_meta = await self._get_thinking_meta(workspace_name, context)
         
         # Update the updated_at timestamp
         thinking.updated_at = datetime.now()
         
         # Convert the SequentialThinkingModel to a dict for storage
         thinking_meta[thinking_id] = thinking.model_dump()
-        await self._save_thinking_meta(workspace_name, thinking_meta)
+        await self._save_thinking_meta(workspace_name, thinking_meta, context)
     
     def _format_thought(self, thought: ThoughtModel) -> str:
         """Format a thought for display."""
@@ -98,73 +93,56 @@ class WorkspaceSequentialThinkingTools(Toolset):
         header = f"{prefix} {thought.thought_number}/{thought.total_thoughts}{context}"
         return header + "\n" + thought.thought
     
-    @json_schema(
-        description="Create a new sequential thinking process in a workspace",
-        params={
-            "thinking_path": {
-                "type": "string",
-                "description": "Path to the thinking process in the format //workspace/thinking_id",
-                "required": True
-            },
-            "title": {
-                "type": "string",
-                "description": "Title of the sequential thinking process",
-                "required": True
-            },
-            "description": {
-                "type": "string",
-                "description": "Description of the sequential thinking process"
-            }
-        }
-    )
-    async def create_thinking(self, **kwargs) -> str:
-        """Create a new sequential thinking process in the specified workspace."""
-        thinking_path = kwargs.get("thinking_path")
-        title = kwargs.get("title")
-        description = kwargs.get("description", "")
+    @agentc_tool()
+    async def create_thinking(
+        self,
+        context: AbstractInteractionContext,
+        thinking_path: str,
+        title: str,
+        description: str = ""
+    ) -> Dict[str, Any]:
+        """
+        Create a new sequential thinking process in a workspace.
         
-        if not thinking_path:
-            return "ERROR: thinking_path parameter is required"
-        if not title:
-            return "ERROR: title parameter is required"
-        
+        Args:
+            thinking_path: Path to the thinking process in the format //workspace/thinking_id
+            title: Title of the sequential thinking process
+            description: Description of the sequential thinking process
+        """
         try:
             workspace_name, thinking_id = self._parse_thinking_path(thinking_path)
-            thinking_meta = await self._get_thinking_meta(workspace_name)
+            thinking_meta = await self._get_thinking_meta(workspace_name, context)
             
             if thinking_id in thinking_meta:
-                return f"ERROR: Sequential thinking process with ID '{thinking_id}' already exists"
+                return {
+                    "success": False,
+                    "error": f"Sequential thinking process with ID '{thinking_id}' already exists"
+                }
             
             new_thinking = SequentialThinkingModel(title=title, description=description)
-            await self._save_thinking(thinking_path, new_thinking)
+            await self._save_thinking(thinking_path, new_thinking, context)
             
-            result = {
+            return {
                 "success": True,
                 "thinking": new_thinking.model_dump()
             }
-            return yaml.dump(result, allow_unicode=True)
         except Exception as e:
-            return f"ERROR: {str(e)}"
+            return {"success": False, "error": str(e)}
     
-    @json_schema(
-        description="List all sequential thinking processes in a workspace",
-        params={
-            "workspace": {
-                "type": "string",
-                "description": "Name of the workspace",
-                "required": True
-            }
-        }
-    )
-    async def list_thinking(self, **kwargs) -> str:
-        """List all sequential thinking processes in the specified workspace."""
-        workspace = kwargs.get("workspace")
+    @agentc_tool()
+    async def list_thinking(
+        self,
+        context: AbstractInteractionContext,
+        workspace: str
+    ) -> Dict[str, Any]:
+        """
+        List all sequential thinking processes in a workspace.
         
-        if not workspace:
-            return "ERROR: workspace parameter is required"
-        
+        Args:
+            workspace: Name of the workspace
+        """
         try:
-            thinking_meta = await self._get_thinking_meta(workspace)
+            thinking_meta = await self._get_thinking_meta(workspace, context)
             
             thinking_list = []
             for thinking_id, thinking_data in thinking_meta.items():
@@ -177,131 +155,92 @@ class WorkspaceSequentialThinkingTools(Toolset):
                     "thought_count": len(thinking_data.get("thought_history", []))
                 })
             
-            result = {
+            return {
                 "success": True,
                 "thinking_processes": thinking_list
             }
-            return yaml.dump(result, allow_unicode=True)
         except Exception as e:
-            return f"ERROR: {str(e)}"
+            return {"success": False, "error": str(e)}
     
-    @json_schema(
-        description="Get details of a sequential thinking process",
-        params={
-            "thinking_path": {
-                "type": "string",
-                "description": "Path to the thinking process in the format //workspace/thinking_id",
-                "required": True
-            }
-        }
-    )
-    async def get_thinking(self, **kwargs) -> str:
-        """Get details of a sequential thinking process."""
-        thinking_path = kwargs.get("thinking_path")
+    @agentc_tool()
+    async def get_thinking(
+        self,
+        context: AbstractInteractionContext,
+        thinking_path: str
+    ) -> Dict[str, Any]:
+        """
+        Get details of a sequential thinking process.
         
-        if not thinking_path:
-            return "ERROR: thinking_path parameter is required"
-        
+        Args:
+            thinking_path: Path to the thinking process in the format //workspace/thinking_id
+        """
         try:
-            thinking = await self._get_thinking(thinking_path)
+            thinking = await self._get_thinking(thinking_path, context)
             
             if not thinking:
-                return f"ERROR: Sequential thinking process not found at path: {thinking_path}"
+                return {
+                    "success": False,
+                    "error": f"Sequential thinking process not found at path: {thinking_path}"
+                }
             
-            result = {
+            return {
                 "success": True,
                 "thinking": thinking.model_dump()
             }
-            return yaml.dump(result, allow_unicode=True)
         except Exception as e:
-            return f"ERROR: {str(e)}"
+            return {"success": False, "error": str(e)}
     
-    @json_schema(
-        description="Add a thought to a sequential thinking process",
-        params={
-            "thinking_path": {
-                "type": "string",
-                "description": "Path to the thinking process in the format //workspace/thinking_id",
-                "required": True
-            },
-            "thought": {
-                "type": "string",
-                "description": "The content of the thought",
-                "required": True
-            },
-            "thought_number": {
-                "type": "integer",
-                "description": "The number of this thought in the sequence",
-                "required": True
-            },
-            "total_thoughts": {
-                "type": "integer",
-                "description": "The estimated total number of thoughts",
-                "required": True
-            },
-            "next_thought_needed": {
-                "type": "boolean",
-                "description": "Whether another thought is needed",
-                "required": True
-            },
-            "is_revision": {
-                "type": "boolean",
-                "description": "Whether this thought revises a previous thought"
-            },
-            "revises_thought": {
-                "type": "integer",
-                "description": "The thought number being revised (if is_revision is true)"
-            },
-            "branch_from_thought": {
-                "type": "integer",
-                "description": "The thought number to branch from (if creating a new branch)"
-            },
-            "branch_id": {
-                "type": "string",
-                "description": "The ID of the branch (if part of a branch)"
-            },
-            "needs_more_thoughts": {
-                "type": "boolean",
-                "description": "Whether more thoughts are needed despite reaching the estimated total"
-            }
-        }
-    )
-    async def add_thought(self, **kwargs) -> str:
-        """Add a thought to a sequential thinking process."""
-        thinking_path = kwargs.get("thinking_path")
-        thought = kwargs.get("thought")
-        thought_number = kwargs.get("thought_number")
-        total_thoughts = kwargs.get("total_thoughts")
-        next_thought_needed = kwargs.get("next_thought_needed")
-        is_revision = kwargs.get("is_revision", False)
-        revises_thought = kwargs.get("revises_thought")
-        branch_from_thought = kwargs.get("branch_from_thought")
-        branch_id = kwargs.get("branch_id")
-        needs_more_thoughts = kwargs.get("needs_more_thoughts", False)
+    @agentc_tool()
+    async def add_thought(
+        self,
+        context: AbstractInteractionContext,
+        thinking_path: str,
+        thought: str,
+        thought_number: int,
+        total_thoughts: int,
+        next_thought_needed: bool,
+        is_revision: bool = False,
+        revises_thought: Optional[int] = None,
+        branch_from_thought: Optional[int] = None,
+        branch_id: Optional[str] = None,
+        needs_more_thoughts: bool = False
+    ) -> Dict[str, Any]:
+        """
+        Add a thought to a sequential thinking process.
         
-        if not thinking_path:
-            return "ERROR: thinking_path parameter is required"
-        if not thought:
-            return "ERROR: thought parameter is required"
-        if thought_number is None:
-            return "ERROR: thought_number parameter is required"
-        if total_thoughts is None:
-            return "ERROR: total_thoughts parameter is required"
-        if next_thought_needed is None:
-            return "ERROR: next_thought_needed parameter is required"
-        
+        Args:
+            thinking_path: Path to the thinking process in the format //workspace/thinking_id
+            thought: The content of the thought
+            thought_number: The number of this thought in the sequence
+            total_thoughts: The estimated total number of thoughts
+            next_thought_needed: Whether another thought is needed
+            is_revision: Whether this thought revises a previous thought
+            revises_thought: The thought number being revised (if is_revision is true)
+            branch_from_thought: The thought number to branch from (if creating a new branch)
+            branch_id: The ID of the branch (if part of a branch)
+            needs_more_thoughts: Whether more thoughts are needed despite reaching the estimated total
+        """
         try:
-            thinking = await self._get_thinking(thinking_path)
+            thinking = await self._get_thinking(thinking_path, context)
             
             if not thinking:
-                return f"ERROR: Sequential thinking process not found at path: {thinking_path}"
+                return {
+                    "success": False,
+                    "error": f"Sequential thinking process not found at path: {thinking_path}"
+                }
             
             # Validate thought data
             if is_revision and revises_thought is None:
-                return "ERROR: revises_thought must be provided when is_revision is true"
+                return {
+                    "success": False,
+                    "error": "revises_thought must be provided when is_revision is true"
+                }
             
             if branch_from_thought is not None and branch_id is None:
-                return "ERROR: branch_id must be provided when branch_from_thought is specified"
+                return {
+                    "success": False,
+                    "error": "branch_id must be provided when branch_from_thought is specified"
+                }
             
             # Create new thought
             new_thought = ThoughtModel(
@@ -328,7 +267,10 @@ class WorkspaceSequentialThinkingTools(Toolset):
                             break
                     
                     if parent_thought_id is None:
-                        return f"ERROR: Parent thought number {branch_from_thought} not found"
+                        return {
+                            "success": False,
+                            "error": f"Parent thought number {branch_from_thought} not found"
+                        }
                     
                     # Create the branch
                     branch_name = f"Branch from thought {branch_from_thought}"
@@ -347,12 +289,12 @@ class WorkspaceSequentialThinkingTools(Toolset):
             thinking.thoughts[new_thought.id] = new_thought
             thinking.thought_history.append(new_thought.id)
             
-            await self._save_thinking(thinking_path, thinking)
+            await self._save_thinking(thinking_path, thinking, context)
             
             # Format the thought for display
             formatted_thought = self._format_thought(new_thought)
             
-            result = {
+            return {
                 "success": True,
                 "thought": new_thought.model_dump(),
                 "formatted_thought": formatted_thought,
@@ -362,51 +304,42 @@ class WorkspaceSequentialThinkingTools(Toolset):
                     "next_thought_needed": new_thought.next_thought_needed
                 }
             }
-            return yaml.dump(result, allow_unicode=True)
         except Exception as e:
-            return f"ERROR: {str(e)}"
+            return {"success": False, "error": str(e)}
     
-    @json_schema(
-        description="Get a specific thought by number",
-        params={
-            "thinking_path": {
-                "type": "string",
-                "description": "Path to the thinking process in the format //workspace/thinking_id",
-                "required": True
-            },
-            "thought_number": {
-                "type": "integer",
-                "description": "The number of the thought to retrieve",
-                "required": True
-            },
-            "branch_id": {
-                "type": "string",
-                "description": "The ID of the branch (if retrieving a thought from a branch)"
-            }
-        }
-    )
-    async def get_thought(self, **kwargs) -> str:
-        """Get a specific thought by its number."""
-        thinking_path = kwargs.get("thinking_path")
-        thought_number = kwargs.get("thought_number")
-        branch_id = kwargs.get("branch_id")
+    @agentc_tool()
+    async def get_thought(
+        self,
+        context: AbstractInteractionContext,
+        thinking_path: str,
+        thought_number: int,
+        branch_id: Optional[str] = None
+    ) -> Dict[str, Any]:
+        """
+        Get a specific thought by its number.
         
-        if not thinking_path:
-            return "ERROR: thinking_path parameter is required"
-        if thought_number is None:
-            return "ERROR: thought_number parameter is required"
-        
+        Args:
+            thinking_path: Path to the thinking process in the format //workspace/thinking_id
+            thought_number: The number of the thought to retrieve
+            branch_id: The ID of the branch (if retrieving a thought from a branch)
+        """
         try:
-            thinking = await self._get_thinking(thinking_path)
+            thinking = await self._get_thinking(thinking_path, context)
             
             if not thinking:
-                return f"ERROR: Sequential thinking process not found at path: {thinking_path}"
+                return {
+                    "success": False,
+                    "error": f"Sequential thinking process not found at path: {thinking_path}"
+                }
             
             # Get thoughts to search in (either main sequence or branch)
             thought_ids = []
             if branch_id:
                 if branch_id not in thinking.branches:
-                    return f"ERROR: Branch with ID '{branch_id}' not found"
+                    return {
+                        "success": False,
+                        "error": f"Branch with ID '{branch_id}' not found"
+                    }
                 thought_ids = thinking.branches[branch_id].thought_ids
             else:
                 thought_ids = thinking.thought_history
@@ -415,55 +348,52 @@ class WorkspaceSequentialThinkingTools(Toolset):
             for thought_id in thought_ids:
                 thought = thinking.thoughts.get(thought_id)
                 if thought and thought.thought_number == thought_number:
-                    result = {
+                    return {
                         "success": True,
                         "thought": thought.model_dump(),
                         "formatted_thought": self._format_thought(thought)
                     }
-                    return yaml.dump(result, allow_unicode=True)
             
-            return f"ERROR: Thought number {thought_number} not found"
-        except Exception as e:
-            return f"ERROR: {str(e)}"
-    
-    @json_schema(
-        description="List all thoughts in a sequential thinking process",
-        params={
-            "thinking_path": {
-                "type": "string",
-                "description": "Path to the thinking process in the format //workspace/thinking_id",
-                "required": True
-            },
-            "branch_id": {
-                "type": "string",
-                "description": "The ID of the branch to list thoughts from (if listing a branch)"
-            },
-            "include_content": {
-                "type": "boolean",
-                "description": "Whether to include the full thought content"
+            return {
+                "success": False,
+                "error": f"Thought number {thought_number} not found"
             }
-        }
-    )
-    async def list_thoughts(self, **kwargs) -> str:
-        """List all thoughts in a sequential thinking process."""
-        thinking_path = kwargs.get("thinking_path")
-        branch_id = kwargs.get("branch_id")
-        include_content = kwargs.get("include_content", False)
+        except Exception as e:
+            return {"success": False, "error": str(e)}
+    
+    @agentc_tool()
+    async def list_thoughts(
+        self,
+        context: AbstractInteractionContext,
+        thinking_path: str,
+        branch_id: Optional[str] = None,
+        include_content: bool = False
+    ) -> Dict[str, Any]:
+        """
+        List all thoughts in a sequential thinking process.
         
-        if not thinking_path:
-            return "ERROR: thinking_path parameter is required"
-        
+        Args:
+            thinking_path: Path to the thinking process in the format //workspace/thinking_id
+            branch_id: The ID of the branch to list thoughts from (if listing a branch)
+            include_content: Whether to include the full thought content
+        """
         try:
-            thinking = await self._get_thinking(thinking_path)
+            thinking = await self._get_thinking(thinking_path, context)
             
             if not thinking:
-                return f"ERROR: Sequential thinking process not found at path: {thinking_path}"
+                return {
+                    "success": False,
+                    "error": f"Sequential thinking process not found at path: {thinking_path}"
+                }
             
             # Get thoughts to list (either main sequence or branch)
             thought_ids = []
             if branch_id:
                 if branch_id not in thinking.branches:
-                    return f"ERROR: Branch with ID '{branch_id}' not found"
+                    return {
+                        "success": False,
+                        "error": f"Branch with ID '{branch_id}' not found"
+                    }
                 thought_ids = thinking.branches[branch_id].thought_ids
             else:
                 thought_ids = thinking.thought_history
@@ -489,37 +419,34 @@ class WorkspaceSequentialThinkingTools(Toolset):
                         thought_data["formatted_thought"] = self._format_thought(thought)
                     thoughts_list.append(thought_data)
             
-            result = {
+            return {
                 "success": True,
                 "thoughts": thoughts_list,
                 "branch_id": branch_id
             }
-            return yaml.dump(result, allow_unicode=True)
         except Exception as e:
-            return f"ERROR: {str(e)}"
+            return {"success": False, "error": str(e)}
     
-    @json_schema(
-        description="List all branches in a sequential thinking process",
-        params={
-            "thinking_path": {
-                "type": "string",
-                "description": "Path to the thinking process in the format //workspace/thinking_id",
-                "required": True
-            }
-        }
-    )
-    async def list_branches(self, **kwargs) -> str:
-        """List all branches in a sequential thinking process."""
-        thinking_path = kwargs.get("thinking_path")
+    @agentc_tool()
+    async def list_branches(
+        self,
+        context: AbstractInteractionContext,
+        thinking_path: str
+    ) -> Dict[str, Any]:
+        """
+        List all branches in a sequential thinking process.
         
-        if not thinking_path:
-            return "ERROR: thinking_path parameter is required"
-        
+        Args:
+            thinking_path: Path to the thinking process in the format //workspace/thinking_id
+        """
         try:
-            thinking = await self._get_thinking(thinking_path)
+            thinking = await self._get_thinking(thinking_path, context)
             
             if not thinking:
-                return f"ERROR: Sequential thinking process not found at path: {thinking_path}"
+                return {
+                    "success": False,
+                    "error": f"Sequential thinking process not found at path: {thinking_path}"
+                }
             
             branches_list = []
             for branch_id, branch in thinking.branches.items():
@@ -532,57 +459,39 @@ class WorkspaceSequentialThinkingTools(Toolset):
                     "created_at": branch.created_at
                 })
             
-            result = {
+            return {
                 "success": True,
                 "branches": branches_list
             }
-            return yaml.dump(result, allow_unicode=True)
         except Exception as e:
-            return f"ERROR: {str(e)}"
+            return {"success": False, "error": str(e)}
     
-    @json_schema(
-        description="Create a new branch in a sequential thinking process",
-        params={
-            "thinking_path": {
-                "type": "string",
-                "description": "Path to the thinking process in the format //workspace/thinking_id",
-                "required": True
-            },
-            "parent_thought_number": {
-                "type": "integer",
-                "description": "The thought number to branch from",
-                "required": True
-            },
-            "name": {
-                "type": "string",
-                "description": "Name of the branch",
-                "required": True
-            },
-            "description": {
-                "type": "string",
-                "description": "Description of the branch"
-            }
-        }
-    )
-    async def create_branch(self, **kwargs) -> str:
-        """Create a new branch in a sequential thinking process."""
-        thinking_path = kwargs.get("thinking_path")
-        parent_thought_number = kwargs.get("parent_thought_number")
-        name = kwargs.get("name")
-        description = kwargs.get("description", "")
+    @agentc_tool()
+    async def create_branch(
+        self,
+        context: AbstractInteractionContext,
+        thinking_path: str,
+        parent_thought_number: int,
+        name: str,
+        description: str = ""
+    ) -> Dict[str, Any]:
+        """
+        Create a new branch in a sequential thinking process.
         
-        if not thinking_path:
-            return "ERROR: thinking_path parameter is required"
-        if parent_thought_number is None:
-            return "ERROR: parent_thought_number parameter is required"
-        if not name:
-            return "ERROR: name parameter is required"
-        
+        Args:
+            thinking_path: Path to the thinking process in the format //workspace/thinking_id
+            parent_thought_number: The thought number to branch from
+            name: Name of the branch
+            description: Description of the branch
+        """
         try:
-            thinking = await self._get_thinking(thinking_path)
+            thinking = await self._get_thinking(thinking_path, context)
             
             if not thinking:
-                return f"ERROR: Sequential thinking process not found at path: {thinking_path}"
+                return {
+                    "success": False,
+                    "error": f"Sequential thinking process not found at path: {thinking_path}"
+                }
             
             # Find the parent thought
             parent_thought_id = None
@@ -592,7 +501,10 @@ class WorkspaceSequentialThinkingTools(Toolset):
                     break
             
             if parent_thought_id is None:
-                return f"ERROR: Parent thought number {parent_thought_number} not found"
+                return {
+                    "success": False,
+                    "error": f"Parent thought number {parent_thought_number} not found"
+                }
             
             # Create the branch
             new_branch = ThoughtBranchModel(
@@ -602,51 +514,44 @@ class WorkspaceSequentialThinkingTools(Toolset):
             )
             
             thinking.branches[new_branch.id] = new_branch
-            await self._save_thinking(thinking_path, thinking)
+            await self._save_thinking(thinking_path, thinking, context)
             
-            result = {
+            return {
                 "success": True,
                 "branch": new_branch.model_dump()
             }
-            return yaml.dump(result, allow_unicode=True)
         except Exception as e:
-            return f"ERROR: {str(e)}"
+            return {"success": False, "error": str(e)}
     
-    @json_schema(
-        description="Delete a sequential thinking process",
-        params={
-            "thinking_path": {
-                "type": "string",
-                "description": "Path to the thinking process in the format //workspace/thinking_id",
-                "required": True
-            }
-        }
-    )
-    async def delete_thinking(self, **kwargs) -> str:
-        """Delete a sequential thinking process."""
-        thinking_path = kwargs.get("thinking_path")
+    @agentc_tool()
+    async def delete_thinking(
+        self,
+        context: AbstractInteractionContext,
+        thinking_path: str
+    ) -> Dict[str, Any]:
+        """
+        Delete a sequential thinking process.
         
-        if not thinking_path:
-            return "ERROR: thinking_path parameter is required"
-        
+        Args:
+            thinking_path: Path to the thinking process in the format //workspace/thinking_id
+        """
         try:
             workspace_name, thinking_id = self._parse_thinking_path(thinking_path)
-            thinking_meta = await self._get_thinking_meta(workspace_name)
+            thinking_meta = await self._get_thinking_meta(workspace_name, context)
             
             if thinking_id not in thinking_meta:
-                return f"ERROR: Sequential thinking process not found at path: {thinking_path}"
+                return {
+                    "success": False,
+                    "error": f"Sequential thinking process not found at path: {thinking_path}"
+                }
             
             # Remove the thinking process
             del thinking_meta[thinking_id]
-            await self._save_thinking_meta(workspace_name, thinking_meta)
+            await self._save_thinking_meta(workspace_name, thinking_meta, context)
             
-            result = {
+            return {
                 "success": True,
                 "message": f"Sequential thinking process at {thinking_path} has been deleted"
             }
-            return yaml.dump(result, allow_unicode=True)
         except Exception as e:
-            return f"ERROR: {str(e)}"
-
-
-Toolset.register(WorkspaceSequentialThinkingTools, required_tools=['WorkspaceTools'])
+            return {"success": False, "error": str(e)}
