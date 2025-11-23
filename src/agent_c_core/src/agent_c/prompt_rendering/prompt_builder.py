@@ -23,7 +23,7 @@ class PromptBuilder:
 
     async def render_template(self,
                               template: JinjaLikeTemplate,
-                              context: Any,
+                              context: 'InteractionContext',
                               data: Dict[str, Any],
                               already_used_blocks: Optional[Set[str]] = None,
                               replace_missing_with: Optional[str] = None) -> Tuple[str, set]:
@@ -40,6 +40,7 @@ class PromptBuilder:
 
         rendered_section: str = template.template
         template_vars = template.get_identifiers()
+        expressions_used: set = set()
 
         while len(template_vars):
             skip_blocks: set = template.skip_block_expressions
@@ -59,11 +60,19 @@ class PromptBuilder:
                    if not k.startswith("_")},
                 **data,
             }
-            rendered_section = await template.render(env)
+
+            sorted_exprs, rendered_section = await template.render(env, replace_missing_with=replace_missing_with)
+            expressions_used = expressions_used.union(set([str(expr) for expr in sorted_exprs]))
             template = JinjaLikeTemplate(rendered_section)
             template_vars = template.get_identifiers()
 
+        render_expressions_used: set = context.chat_session.metadata.get('render_expressions_used')
+        if render_expressions_used is not None:
+            render_expressions_used = render_expressions_used.union(expressions_used)
+        else:
+            render_expressions_used = expressions_used
 
+        context.chat_session.metadata['render_expressions_used'] = render_expressions_used
         return rendered_section, used_blocks
 
 
@@ -88,6 +97,8 @@ class PromptBuilder:
         """
         if data is None:
             data = {}
+        context.chat_session.metadata['missing_blocks'] = set()
+        context.chat_session.metadata['render_expressions_used'] = set()
 
         data.update({'context': context, "timestamp": platform_timestamp()})
         context.populate_render_variables(context, data)
@@ -140,8 +151,10 @@ class PromptBuilder:
                              re.sub(r'\n{4,}', # Remove excessive newlines caused by skipped blocks
                                     '\n\n\n',
                                     agent_instruction_prompt + rendered_tools))
-
+        render_expressions_used = list(context.chat_session.metadata['render_expressions_used'])
+        context.chat_session.metadata['render_expressions_used'] = [expr for expr in render_expressions_used if not expr.startswith("block/") and not expr.startswith("blocks/")]
         context.chat_session.metadata['blocks_used_in_last_render'] = list(used_blocks)
+        context.chat_session.metadata['missing_blocks'] = list(context.chat_session.metadata.get('missing_blocks', []))
         return full_prompt
 
     @staticmethod
@@ -183,8 +196,12 @@ class PromptBuilder:
                     data[var] = block.template.template
                 else:
                     self.logger.warning(f"Warning! The block '{var}' could not be found.")
+                    missing_blocks_list: set[str] = data.get('missing_blocks', set())
+                    missing_blocks_list.add(var)
+                    data['missing_blocks'] = missing_blocks_list
+
                     if replace_missing_with is not None:
                         data[var] = replace_missing_with
                     else:
-                        data[var] = f"@@ MISSING INSTRUCTION BLOCK `{var}` @@"
+                        data[var] = f"~@@ MISSING INSTRUCTION BLOCK `{var}` @@~"
         return data
