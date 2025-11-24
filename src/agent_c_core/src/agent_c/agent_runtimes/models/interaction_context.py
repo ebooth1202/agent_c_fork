@@ -189,10 +189,15 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
     @property
     def event_opts(self) -> Dict[str, Any]:
         if self._event_opts is  None:
-            self._event_opts = {'session_id': self.chat_session.session_id, 'role': self.runtime_role,
-                                    'user_session_id': self.chat_session.user_session_id,
-                                    'parent_session_id': self.chat_session.user_session_id
-                                   }
+            if self.parent_context:
+                parent_session_id = self.parent_context.chat_session.session_id
+            else:
+                parent_session_id = self.chat_session.user_session_id
+            self._event_opts = { 'session_id': self.chat_session.session_id,
+                                 'role': self.runtime_role,
+                                 'user_session_id': self.chat_session.user_session_id,
+                                 'parent_session_id': parent_session_id
+                                }
 
         return self._event_opts
 
