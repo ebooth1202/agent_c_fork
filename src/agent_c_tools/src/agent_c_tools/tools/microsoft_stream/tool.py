@@ -168,7 +168,7 @@ class MicrosoftStreamTools(Toolset):
 
         self.logger.info(f"Capturing stream from {stream_url} to {output_path}")
         ########### Placeholder for actual capture logic
-        message = f":::IMPORTANT\n\n- *Browser Launch* A browser window is being launched, you may need to login within 90 seconds to complete authorization to capture stream\n:::"
+        message = f"> [!IMPORTANT]\n\n> - *Browser Launch* A browser window is being launched, you may need to login within 90 seconds to complete authorization to capture stream"
         await bridge.raise_render_media_markdown(message, "MicrosoftStreamTools")
 
         # Step 1: launch browser, enable user to manually authenticate if needed
@@ -182,7 +182,7 @@ class MicrosoftStreamTools(Toolset):
         if not auth_success:
             self.logger.error("❌ Authentication failed or timed out")
             self.logger.error("   Make sure you complete login and the video player loads")
-            message = ":::CAUTION\n\n*Authentication Failed* Authentication failed or timed out. You may want to ask the agent to try again\n:::"
+            message = "> [!CAUTION]\n\n> *Authentication Failed* Authentication failed or timed out. You may want to ask the agent to try again"
             await bridge.raise_render_media_markdown(message, "MicrosoftStreamTools")
             await browser.close()
             return self._create_error_response(message)
@@ -202,9 +202,9 @@ class MicrosoftStreamTools(Toolset):
             self.logger.info(f"✓ Video URL captured successfully")
 
         if keep_open:
-            message = ":::Important\n\n*Browser Left Open* The browser has been left open per your request. You can close it manually when done.\n:::"
+            message = "> [!IMPORTANT]\n\n> *Browser Left Open* The browser has been left open per your request. You can close it manually when done."
         else:
-            message = ":::Note\n\n*Browser Closed* The browser has been automatically closed.  The video should be downloading in teh background now.\n:::"
+            message = "> [!NOTE]\n\n> *Browser Closed* The browser has been automatically closed.  The video should be downloading in teh background now."
             try:
                 await browser.close()
                 self.logger.info("✓ Browser closed")
@@ -233,7 +233,7 @@ class MicrosoftStreamTools(Toolset):
 
 
 
-        # message = f":::SUCCESS\n\n*Stream Captured* The stream has been captured successfully and saved to the specified location.\n- Output Path: {output_path}\n- File Size: {download_result.get('file_size_mb', 0):.2f} MB\n:::"
+        # message = f"> [!SUCCESS]\n\n> *Stream Captured* The stream has been captured successfully and saved to the specified location.\n> - Output Path: {output_path}\n> - File Size: {download_result.get('file_size_mb', 0):.2f} MB"
         # await bridge.raise_render_media_markdown(message, "MicrosoftStreamTools")
 
         # Simulate successful capture

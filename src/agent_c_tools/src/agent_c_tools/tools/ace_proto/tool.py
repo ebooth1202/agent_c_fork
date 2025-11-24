@@ -40,6 +40,8 @@ class AceProtoTools(Toolset):
         DependencySpec(package="ts-tool", import_name="ts_tool", spec=">=0.1.0")
     ]
 
+    REQUIRED_DEPENDENCY_MISSING_MD = "> [!WARNING]\n> In order to use the code exploration tools tool, {packages} must be installed on the system"
+
     def __init__(self, **kwargs):
         """Initialize the ACE Proto toolset.
         
@@ -270,7 +272,7 @@ class AceProtoTools(Toolset):
             if ace_proto is None:
                 await context.send_tool_error(
                     self.name,
-                    ":::warning\nIn order to use the code exploration tools, ts-tool must be installed on the system"
+                    self.REQUIRED_DEPENDENCY_MISSING_MD.format(packages="ts-tool")
                 )
                 return "ERROR: ACE Proto (ts_tool) is not installed"
 
@@ -352,7 +354,7 @@ class AceProtoTools(Toolset):
             if ace_proto is None:
                 await context.send_tool_error(
                     self.name,
-                    ":::warning\nIn order to use the code exploration tools, ts-tool must be installed on the system"
+                    self.REQUIRED_DEPENDENCY_MISSING_MD.format(packages="ts-tool")
                 )
                 return "ERROR: ACE Proto (ts_tool) is not installed"
 
@@ -423,7 +425,7 @@ class AceProtoTools(Toolset):
             if ace_proto is None:
                 await context.send_tool_error(
                     self.name,
-                    ":::warning\nIn order to use the code exploration tools, ts-tool must be installed on the system"
+                    self.REQUIRED_DEPENDENCY_MISSING_MD.format(packages="ts-tool")
                 )
                 return "ERROR: ACE Proto (ts_tool) is not installed"
 
@@ -493,7 +495,7 @@ class AceProtoTools(Toolset):
             if ace_proto is None:
                 await context.send_tool_error(
                     self.name,
-                    ":::warning\nIn order to use the code exploration tools, ts-tool must be installed on the system"
+                    self.REQUIRED_DEPENDENCY_MISSING_MD.format(packages="ts-tool")
                 )
                 return "ERROR: ACE Proto (ts_tool) is not installed"
 
@@ -555,7 +557,7 @@ class AceProtoTools(Toolset):
             if ace_proto is None:
                 await context.send_tool_error(
                     self.name,
-                    ":::warning\nIn order to use the code exploration tools, ts-tool must be installed on the system"
+                    self.REQUIRED_DEPENDENCY_MISSING_MD.format(packages="ts-tool")
                 )
                 return "ERROR: ACE Proto (ts_tool) is not installed"
 
@@ -629,7 +631,7 @@ class AceProtoTools(Toolset):
             if ace_proto is None:
                 await context.send_tool_error(
                     self.name,
-                    ":::warning\nIn order to use the code exploration tools, ts-tool must be installed on the system"
+                    self.REQUIRED_DEPENDENCY_MISSING_MD.format(packages="ts-tool")
                 )
                 return "ERROR: ACE Proto (ts_tool) is not installed"
 
@@ -681,7 +683,7 @@ class AceProtoTools(Toolset):
             if ace_proto is None:
                 await context.send_tool_error(
                     self.name,
-                    ":::warning\nIn order to use the code exploration tools, ts-tool must be installed on the system"
+                    self.REQUIRED_DEPENDENCY_MISSING_MD.format(packages="ts-tool")
                 )
                 return "ERROR: ACE Proto (ts_tool) is not installed"
 

@@ -21,7 +21,6 @@ from agent_c.agent_runtimes.models.dependency_spec import DependencySpec
 from ...helpers.media_file_html_helper import get_file_html
 from ...helpers.path_helper import ensure_file_extension, create_unc_path
 
-
 class DataframeTools(Toolset):
     """
     Gives your agent powerful data analysis capabilities to work with spreadsheets, CSV files, and databases.
@@ -41,6 +40,8 @@ class DataframeTools(Toolset):
         DependencySpec(package="scipy"),
         DependencySpec(package="scikit-learn", import_name="sklearn"),
     ]
+
+    REQUIRED_DEPENDENCY_MISSING_MD = "> [!WARNING]\n> In order to use the dataframe tool, {packages} must be installed on the system"
 
     def __init__(self):
         super().__init__()
@@ -132,7 +133,7 @@ class DataframeTools(Toolset):
         except ImportError:
             await context.send_tool_error(
                 self.name,
-                ":::warning\nIn order to use the dataframe tool, pandas must be installed on the system"
+                self.REQUIRED_DEPENDENCY_MISSING_MD.format(packages="pandas")
             )
             return YAMLStringSerializer.serialize({"error": "pandas library not available"})
 
@@ -186,7 +187,7 @@ class DataframeTools(Toolset):
         except ImportError:
             await context.send_tool_error(
                 self.name,
-                ":::warning\nIn order to use the dataframe tool, pandas must be installed on the system"
+                self.REQUIRED_DEPENDENCY_MISSING_MD.format(packages="pandas")
             )
             return YAMLStringSerializer.serialize({"error": "pandas library not available"})
 
@@ -219,7 +220,7 @@ class DataframeTools(Toolset):
         except ImportError:
             await context.send_tool_error(
                 self.name,
-                ":::warning\nIn order to use the dataframe tool, pandas must be installed on the system"
+                self.REQUIRED_DEPENDENCY_MISSING_MD.format(packages="pandas")
             )
             return YAMLStringSerializer.serialize({"error": "pandas library not available"})
 
@@ -255,7 +256,7 @@ class DataframeTools(Toolset):
         except ImportError:
             await context.send_tool_error(
                 self.name,
-                ":::warning\nIn order to use the dataframe tool, pandas must be installed on the system"
+                self.REQUIRED_DEPENDENCY_MISSING_MD.format(packages="pandas")
             )
             return "error: pandas library not available"
 
@@ -293,7 +294,7 @@ class DataframeTools(Toolset):
         except ImportError:
             await context.send_tool_error(
                 self.name,
-                ":::warning\nIn order to use the dataframe tool, pandas must be installed on the system"
+                self.REQUIRED_DEPENDENCY_MISSING_MD.format(packages="pandas")
             )
             return YAMLStringSerializer.serialize({"error": "pandas library not available"})
 
@@ -325,7 +326,7 @@ class DataframeTools(Toolset):
         except ImportError:
             await context.send_tool_error(
                 self.name,
-                ":::warning\nIn order to use the dataframe tool, pandas must be installed on the system"
+                self.REQUIRED_DEPENDENCY_MISSING_MD.format(packages="pandas")
             )
             return YAMLStringSerializer.serialize({"error": "pandas library not available"})
 
@@ -375,7 +376,7 @@ class DataframeTools(Toolset):
         except ImportError:
             await context.send_tool_error(
                 self.name,
-                ":::warning\nIn order to use the dataframe tool, pandas and numpy must be installed on the system"
+                self.REQUIRED_DEPENDENCY_MISSING_MD.format(packages="pandas and numpy")
             )
             return YAMLStringSerializer.serialize({"error": "pandas/numpy library not available"})
 
@@ -458,7 +459,7 @@ class DataframeTools(Toolset):
         except ImportError:
             await context.send_tool_error(
                 self.name,
-                ":::warning\nIn order to use the dataframe tool, pandas must be installed on the system"
+                self.REQUIRED_DEPENDENCY_MISSING_MD.format(packages="pandas")
             )
             return YAMLStringSerializer.serialize({"error": "pandas library not available"})
 
@@ -491,7 +492,7 @@ class DataframeTools(Toolset):
         except ImportError:
             await context.send_tool_error(
                 self.name,
-                ":::warning\nIn order to use the dataframe tool, pandas must be installed on the system"
+                self.REQUIRED_DEPENDENCY_MISSING_MD.format(packages="pandas")
             )
             return YAMLStringSerializer.serialize({"error": "pandas library not available"})
 
@@ -530,7 +531,7 @@ class DataframeTools(Toolset):
         except ImportError:
             await context.send_tool_error(
                 self.name,
-                ":::warning\nIn order to use the dataframe tool, pandas must be installed on the system"
+                self.REQUIRED_DEPENDENCY_MISSING_MD.format(packages="pandas")
             )
             return YAMLStringSerializer.serialize({"error": "pandas library not available"})
 
@@ -567,7 +568,7 @@ class DataframeTools(Toolset):
         except ImportError:
             await context.send_tool_error(
                 self.name,
-                ":::warning\nIn order to use the dataframe tool, pandas must be installed on the system"
+                self.REQUIRED_DEPENDENCY_MISSING_MD.format(packages="pandas")
             )
             return YAMLStringSerializer.serialize({"error": "pandas library not available"})
 
@@ -631,7 +632,7 @@ class DataframeTools(Toolset):
         except ImportError:
             await context.send_tool_error(
                 self.name,
-                ":::warning\nIn order to use the dataframe tool, pandas must be installed on the system"
+                self.REQUIRED_DEPENDENCY_MISSING_MD.format(packages="pandas")
             )
             return "error: pandas library not available"
 
@@ -693,7 +694,7 @@ class DataframeTools(Toolset):
         except ImportError:
             await context.send_tool_error(
                 self.name,
-                ":::warning\nIn order to use the dataframe tool, pandas must be installed on the system"
+                self.REQUIRED_DEPENDENCY_MISSING_MD.format(packages="pandas")
             )
             return "error: pandas library not available"
 
@@ -758,7 +759,7 @@ class DataframeTools(Toolset):
         except ImportError:
             await context.send_tool_error(
                 self.name,
-                ":::warning\nIn order to use the dataframe tool, pandas must be installed on the system"
+                self.REQUIRED_DEPENDENCY_MISSING_MD.format(packages="pandas")
             )
             return "error pandas library not available"
 
@@ -793,7 +794,7 @@ class DataframeTools(Toolset):
         except ImportError:
             await context.send_tool_error(
                 self.name,
-                ":::warning\nIn order to use the dataframe tool, pandas and numpy must be installed on the system"
+                self.REQUIRED_DEPENDENCY_MISSING_MD.format(packages="pandas and numpy")
             )
             return YAMLStringSerializer.serialize({"error": "pandas/numpy library not available"})
 
@@ -855,7 +856,7 @@ class DataframeTools(Toolset):
         except ImportError:
             await context.send_tool_error(
                 self.name,
-                ":::warning\nIn order to use the dataframe tool, pandas and numpy must be installed on the system"
+                self.REQUIRED_DEPENDENCY_MISSING_MD.format(packages="pandas and numpy")
             )
             return YAMLStringSerializer.serialize({"error": "pandas/numpy library not available"})
 
@@ -902,7 +903,7 @@ class DataframeTools(Toolset):
                 except ImportError:
                     await context.send_tool_error(
                         self.name,
-                        ":::warning\nPartial correlation requires scipy and scikit-learn to be installed"
+                        "> [!WARNING]\n> Partial correlation requires scipy and scikit-learn to be installed"
                     )
                     return YAMLStringSerializer.serialize({"error": "scipy and sklearn required for partial correlation"})
 
@@ -919,7 +920,7 @@ class DataframeTools(Toolset):
                 except ImportError:
                     await context.send_tool_error(
                         self.name,
-                        ":::warning\nCorrelation p-values require scipy to be installed"
+                        "> [!WARNING]\n> Correlation p-values require scipy to be installed"
                     )
                     return YAMLStringSerializer.serialize({"error": "scipy required for p-values"})
 
@@ -959,7 +960,7 @@ class DataframeTools(Toolset):
         except ImportError:
             await context.send_tool_error(
                 self.name,
-                ":::warning\nIn order to use the dataframe tool, pandas must be installed on the system"
+                "> [!WARNING]\n> In order to use the dataframe tool, pandas must be installed on the system"
             )
             return YAMLStringSerializer.serialize({"error": "pandas library not available"})
 
@@ -1013,7 +1014,7 @@ class DataframeTools(Toolset):
         except ImportError:
             await context.send_tool_error(
                 self.name,
-                ":::warning\nIn order to use the dataframe tool, pandas must be installed on the system"
+                "> [!WARNING]\n> In order to use the dataframe tool, pandas must be installed on the system"
             )
             return YAMLStringSerializer.serialize({"error": "pandas library not available"})
 
@@ -1034,7 +1035,7 @@ class DataframeTools(Toolset):
         except ImportError:
             await context.send_tool_error(
                 self.name,
-                ":::warning\nExcel export requires openpyxl to be installed"
+                "> [!WARNING]\n> Excel export requires openpyxl to be installed"
             )
             return YAMLStringSerializer.serialize({"error": "openpyxl required for Excel export"})
 
@@ -1093,7 +1094,7 @@ class DataframeTools(Toolset):
         except ImportError:
             await context.send_tool_error(
                 self.name,
-                ":::warning\nIn order to use the dataframe tool, pandas must be installed on the system"
+                "> [!WARNING]\n> In order to use the dataframe tool, pandas must be installed on the system"
             )
             return YAMLStringSerializer.serialize({"error": "pandas library not available"})
 
@@ -1109,7 +1110,7 @@ class DataframeTools(Toolset):
         except ImportError:
             await context.send_tool_error(
                 self.name,
-                ":::warning\nydata profiling requires ydata-profiling to be installed"
+                "> [!WARNING]\n> ydata profiling requires ydata-profiling to be installed"
             )
             return YAMLStringSerializer.serialize({"error": "ydata-profiling not available"})
 

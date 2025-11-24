@@ -79,7 +79,7 @@ class RandomNumberTools(Toolset):
             )
 
             bridge = tool_context.get('bridge')
-            message = f":::IMPORTANT\n\n- *Number Generated* {number} using bridge render event\n:::"
+            message = f"> ![IMPORTANT]\n\n> - *Number Generated* {number} using bridge render event"
             await bridge.raise_render_media_markdown(message, "RandomNumberTools")
             return json.dumps({
                 "number": number,

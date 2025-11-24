@@ -56,7 +56,7 @@ class LinkedInTools(Toolset):
         except ImportError:
             context.notifier.send_tool_error(
                 self.name,
-                ":::warning\nTo use the LinkedIn tool, the `linkedin-api` package must be installed."
+                "> [!WARNING]\n> In order to use the LinkedIn tool, the 'linkedin-api' must be installed on the system"
             )
             return None
 
