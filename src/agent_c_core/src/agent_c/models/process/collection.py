@@ -3,7 +3,7 @@ from typing import Optional, List, Any, Dict
 from pydantic import field_validator, model_validator, Field
 
 from agent_c.models import BaseModel
-from agent_c.models.process.definition import ProcessDefinition
+from .definition import ProcessDefinition
 from agent_c.util import to_snake_case
 
 

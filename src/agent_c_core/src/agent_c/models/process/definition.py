@@ -3,13 +3,14 @@ from typing import Optional, List, Dict, Any
 from pydantic import Field, field_validator, model_validator
 
 from agent_c.models.async_observable import AsyncObservableModel
-from agent_c.models.process.step import ProcessStep, StepType
-from agent_c.util import to_snake_case
+from .step import ProcessStep, StepType
+from agent_c.util.string import to_snake_case
 
 
 class ProcessDefinition(AsyncObservableModel):
     """Template for defining a process with steps and state machine integration"""
     name: str = Field(..., description="Name of the process template")
+    key: str = Field(..., description="Unique key for this process template")
     description: Optional[str] = Field(None, description="Description of what this process accomplishes")
     version: str = Field("1.0.0", description="Version of this process template")
 
@@ -40,14 +41,16 @@ class ProcessDefinition(AsyncObservableModel):
     # Auto-registration support
     auto_register: bool = Field(True, description="Whether this template should be auto-registered")
 
-    @field_validator('name', mode='after')
-    @classmethod
-    def normalize_name(cls, value: str) -> str:
-        """Normalize the name to snake_case for consistency"""
-        normalized = to_snake_case(value)
-        if not normalized.endswith('_process'):
-            normalized += '_process'
-        return normalized
+    @model_validator(mode='before')
+    def normalize_name_key(cls, values: Dict[str, Any]) -> Dict[str, Any]:
+        """Normalize name and key to snake_case"""
+        if 'key' not in values or not values['key']:
+            values['key'] = to_snake_case(values.get('name', ''))
+
+        if not values.get('key', '').endswith('_process'):
+            values['key'] += '_process'
+
+        return values
 
     @field_validator('initial_step')
     def validate_initial_step(cls, v: str, info) -> str:
