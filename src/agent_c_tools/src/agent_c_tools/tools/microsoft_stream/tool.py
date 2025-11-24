@@ -90,9 +90,9 @@ class MicrosoftStreamTools(Toolset):
             return {"success": False, "error": f"Error processing output path '{output_path}': {e}"}
 
         self.logger.info(f"Capturing stream from {stream_url} to {output_path}")
-        
+
         # Notify user about browser launch
-        message = f":::IMPORTANT\n\n*Browser Launch* - A browser window is being launched, you may need to login within {timeout} seconds to complete authorization to capture stream\n:::"
+        message = f"> [!IMPORTANT]\n\n> - *Browser Launch* A browser window is being launched, you may need to login within {timeout} seconds to complete authorization to capture stream"
         await context.render_media_markdown(message)
 
         # Step 1: Launch browser and handle authentication
@@ -117,7 +117,7 @@ class MicrosoftStreamTools(Toolset):
         if not auth_success:
             self.logger.error("❌ Authentication failed or timed out")
             self.logger.error("   Make sure you complete login and the video player loads")
-            message = ":::CAUTION\n\n*Authentication Failed* - Authentication failed or timed out. You may want to try again\n:::"
+            message = "> [!CAUTION]\n\n> *Authentication Failed* Authentication failed or timed out. You may want to try again"
             await context.render_media_markdown(message)
             await browser.close()
             return {"success": False, "error": "Authentication failed or timed out"}
@@ -138,9 +138,10 @@ class MicrosoftStreamTools(Toolset):
             self.logger.info("✓ Video URL captured successfully")
 
         if keep_open:
-            message = ":::Important\n\n*Browser Left Open* - The browser has been left open per your request. You can close it manually when done.\n:::"
+            message = "> [!IMPORTANT]\n\n> *Browser Left Open* The browser has been left open per your request. You can close it manually when done."
         else:
-            message = ":::Note\n\n*Browser Closed* - The browser has been automatically closed. The video should be downloading in the background now.\n:::"
+            message = "> [!NOTE]\n\n> *Browser Closed* The browser has been automatically closed.  The video should be downloading in the background now."
+
             try:
                 await browser.close()
                 self.logger.info("✓ Browser closed")

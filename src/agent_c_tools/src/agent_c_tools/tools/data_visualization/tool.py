@@ -46,7 +46,7 @@ class DataVisualizationTools(Toolset):
         except ImportError:
             await context.send_tool_error(
                 self.name,
-                ":::warning\nTo use data visualization tools, pandas must be installed."
+                "> [!WARNING]\n> To use data visualization tools, pandas must be installed."
             )
             raise ValueError("pandas is required")
 
@@ -221,7 +221,7 @@ class DataVisualizationTools(Toolset):
         except ImportError:
             await context.send_tool_error(
                 self.name,
-                ":::warning\nRequired visualization libraries not installed."
+                "> [!WARNING]\n> Required visualization libraries not installed."
             )
             return {"error": "Required visualization libraries not installed"}
 
@@ -354,7 +354,7 @@ class DataVisualizationTools(Toolset):
         except ImportError:
             await context.send_tool_error(
                 self.name,
-                ":::warning\nRequired visualization libraries not installed."
+                "> [!WARNING]\n> Required visualization libraries not installed."
             )
             return {"error": "Required visualization libraries not installed"}
 
@@ -472,7 +472,7 @@ class DataVisualizationTools(Toolset):
         except ImportError:
             await context.send_tool_error(
                 self.name,
-                ":::warning\nRequired visualization libraries not installed."
+                "> [!WARNING]\n> Required visualization libraries not installed."
             )
             return {"error": "Required visualization libraries not installed"}
 
@@ -567,7 +567,7 @@ class DataVisualizationTools(Toolset):
         except ImportError:
             await context.send_tool_error(
                 self.name,
-                ":::warning\nRequired visualization libraries not installed."
+                "> [!WARNING]\n> Required visualization libraries not installed."
             )
             return {"error": "Required visualization libraries not installed"}
 
@@ -664,7 +664,7 @@ class DataVisualizationTools(Toolset):
         except ImportError:
             await context.send_tool_error(
                 self.name,
-                ":::warning\nRequired visualization libraries not installed."
+                "> [!WARNING]\n> Required visualization libraries not installed."
             )
             return {"error": "Required visualization libraries not installed"}
 
@@ -743,7 +743,7 @@ class DataVisualizationTools(Toolset):
         except ImportError:
             await context.send_tool_error(
                 self.name,
-                ":::warning\nRequired visualization libraries not installed."
+                "> [!WARNING]\n> Required visualization libraries not installed."
             )
             return {"error": "Required visualization libraries not installed"}
 
@@ -827,7 +827,7 @@ class DataVisualizationTools(Toolset):
         except ImportError:
             await context.send_tool_error(
                 self.name,
-                ":::warning\nRequired visualization libraries not installed."
+                "> [!WARNING]\n> Required visualization libraries not installed."
             )
             return {"error": "Required visualization libraries not installed"}
 
@@ -904,7 +904,7 @@ class DataVisualizationTools(Toolset):
         except ImportError:
             await context.send_tool_error(
                 self.name,
-                ":::warning\nRequired visualization libraries not installed."
+                "> [!WARNING]\n> Required visualization libraries not installed."
             )
             return {"error": "Required visualization libraries not installed"}
 
@@ -979,7 +979,7 @@ class DataVisualizationTools(Toolset):
         except ImportError:
             await context.send_tool_error(
                 self.name,
-                ":::warning\nRequired visualization libraries not installed."
+                "> [!WARNING]\n>  visualization libraries not installed."
             )
             return {"error": "Required visualization libraries not installed"}
 

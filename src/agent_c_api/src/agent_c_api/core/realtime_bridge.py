@@ -521,8 +521,8 @@ class RealtimeBridge(ClientEventHandler, UserNotifier, AbstractBlockLoader, HeyG
             self._is_new_bridge = False
 
         await self.send_chat_session()
-        message = ("# Welcome to Agent C\n\n:::TIP\n- **First time here?** Send *Hello Domo* to get started!\n"
-                   "- Send `!help` for information on available chat commands.\n\n:::\n\n")
+        message = ("# Welcome to Agent C\n\n> [!TIP]\n> - **First time here?** Send *Hello Domo* to get started!\n"
+                   "> - Send `!help` for information on available chat commands.\n\n")
 
         if len(self.chat_session.messages) > 0:
             message = "# Welcome back Agent C\n\nYour previous session has been restored."
