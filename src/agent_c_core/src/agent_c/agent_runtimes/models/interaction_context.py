@@ -91,7 +91,7 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
 
 
     def __init__(self,
-                 chat_user: AbstractChatUser,
+                 chat_user: 'ChatUser',
                  chat_session: 'ChatSession',
                  client_wants_cancel: threading.Event,
                  parent_context: Optional['InteractionContext'] = None,
@@ -114,10 +114,9 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
                          env_provider=env_provider,
                          chat_session_manager=chat_session_manager,
                          *args, **kwargs)
-
+        self.chat_session: 'ChatSession' = chat_session
+        self.chat_user: 'ChatUser' = chat_user
         self.runtime_callback = runtime_callback,
-        self.chat_user = chat_user
-        self.chat_session = chat_session
         self.client_wants_cancel = client_wants_cancel
         self.parent_context = parent_context
         self.tool_providers = tool_providers
