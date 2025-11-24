@@ -53,7 +53,7 @@ class MemoryTools(Toolset):
         else:
             source = context.chat_user
 
-        mem_store = source.get_agent_memory_store()
+        mem_store = source.agent_memory_store
         set_nested(mem_store, key, value, "/")
         source.touch()
 
@@ -83,7 +83,7 @@ class MemoryTools(Toolset):
         else:
             source = context.chat_user
 
-        mem_store = source.get_agent_memory_store()
+        mem_store = source.agent_memory_store
         delete_nested(mem_store, key, "/")
         source.touch()
 
@@ -114,8 +114,8 @@ class MemoryTools(Toolset):
         else:
             source = context.chat_user
 
-        mem_store = source.get_agent_memory_store()
-        
+        mem_store = source.agent_memory_store
+
         if key is None:
             # Return all memory
             if not mem_store:
