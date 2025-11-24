@@ -35,7 +35,11 @@ class AgentAssistTools(AgentAssistToolBase):
         Returns:
             str: The final messages from the agent in JSON format
         """
-        chat_session = await self._agent_chat(context, request,  process_context=process_context, one_shot=True)
+        chat_session = await self._agent_chat(context,
+                                              request,
+                                              with_agent_key=agent_key,
+                                              process_context=process_context,
+                                              one_shot=True)
 
         messages = chat_session.messages if chat_session else []
 
