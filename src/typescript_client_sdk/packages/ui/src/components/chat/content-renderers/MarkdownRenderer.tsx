@@ -18,6 +18,9 @@ import '../../../styles/syntax-highlighting.css'
 import 'katex/dist/katex.min.css'
 import { Button } from '../../ui/button'
 import { Check, Copy, ChevronRight, ChevronDown, Info, Lightbulb, Megaphone, AlertTriangle, ShieldAlert } from 'lucide-react'
+import remarkGithubAlertsToDirectives from "remark-github-admonitions-to-directives";
+
+
 
 // Initialize mermaid once
 let mermaidInitialized = false
@@ -315,7 +318,8 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
     }
   }, [])
   
-  // Alert type configurations
+
+
   const alertConfig = React.useMemo(() => ({
     note: {
       icon: Info,
@@ -1226,6 +1230,7 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
       <ReactMarkdown
         remarkPlugins={[
           remarkGfm,
+          remarkGithubAlertsToDirectives,
           remarkDirective,
           remarkDirectiveToHtml,
           remarkMath,

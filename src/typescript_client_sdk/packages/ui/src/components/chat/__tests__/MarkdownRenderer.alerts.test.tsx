@@ -58,6 +58,19 @@ describe('MarkdownRenderer - GitHub-Style Alerts', () => {
   });
 
   describe('Alert Type Rendering', () => {
+    it('should render github style note alert', () => {
+      const markdown = `
+> [!NOTE]
+> This is a note alert.
+`.trim();
+
+      render(<MarkdownRenderer content={markdown} />);
+
+      const alert = screen.getByRole('note', { name: /Note alert/i });
+      expect(alert).toBeInTheDocument();
+      expect(alert).toHaveTextContent('This is a note alert.');
+    });
+
     it('should render note alert', () => {
       const markdown = `
 :::note
