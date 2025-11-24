@@ -96,19 +96,18 @@ class ToolCollection:
         if not len(self.tool_block_expressions) and not len(self.tool_instructions):
             return JinjaLikeTemplate(""), used_blocks
 
-        tool_block_expressions = "\n\n---\n\n".join([block(expr) for expr in self.tool_block_expressions if expr not in used_blocks])
+        new_blocks = self.tool_block_expressions.difference(used_blocks)
+        tool_block_expressions = "\n\n---\n\n".join([block(expr) for expr in new_blocks])
         agent_text_instructions = "\n\n---\n\n".join(self.tool_instructions)
 
         if len(tool_block_expressions) > 0 and len(agent_text_instructions) > 0:
             full_instructions = f"{tool_block_expressions}\n\n---\n\n{agent_text_instructions}"
-            used_blocks.update(self.tool_block_expressions)
         elif len(tool_block_expressions) > 0:
             full_instructions = tool_block_expressions
-            used_blocks.update(self.tool_block_expressions)
         else:
             full_instructions = agent_text_instructions
 
-        return JinjaLikeTemplate(f"# Additional Tool Instructions and Information\n\n{full_instructions}"), used_blocks
+        return JinjaLikeTemplate(f"# Additional Tool Instructions and Information\n\n{full_instructions}"), new_blocks
 
 
     def refresh_tools(self):
