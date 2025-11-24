@@ -55,17 +55,31 @@ class WorkspaceTools(Toolset):
 
         def render_workspace_info(self: 'InteractionContext', name: Optional[str]) -> str:
             if name is None:
-                name = context.chat_session.active_workspace
+                name = self.chat_session.active_workspace
 
-            workspace = context.chat_user.workspaces.get(name)
+            workspace = self.chat_user.workspaces.get(name)
             if workspace is not None:
                 return f"{workspace:md}"
 
             return ""
 
+        def tree(self: 'InteractionContext',
+                 path: Optional[str],
+                 folder_depth: int = 5,
+                 file_depth: int = 3) -> str:
+            ws_path = WorkspacePath(path, self)
+            if ws_path.error_message is None:
+                raise ValueError(f'@@ERROR: No workspace found: {ws_path.error_message} @@')
+
+            try:
+                tree_content = ws_path.workspace.tree_internal(ws_path.path, folder_depth, file_depth)
+                return f"```yaml\n{tree_content}\n```\n\n"
+            except Exception as e:
+                return f'@@Error generating tree: {str(e)} @@'
+
         async def render_workspace_file(self: 'InteractionContext', path: Optional[str]) -> str:
             unc_path = UNCishPath(path)
-            workspace = context.chat_user.workspaces.get(unc_path.source)
+            workspace = self.chat_user.workspaces.get(unc_path.source)
             if workspace is None:
                 return f'@@ERROR: No workspace found with the name: {unc_path.source} @@'
 
