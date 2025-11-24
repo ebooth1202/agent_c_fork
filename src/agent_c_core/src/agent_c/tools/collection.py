@@ -1,8 +1,11 @@
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Any, Optional, Set, Tuple
 from ..interfaces import UserOrUserID
 from ..interfaces.tool_source import AbstractToolSource
 from ..interfaces.tools import ToolProviderDict, CallableToolList, CallableToolDict, ToolSourceList, ToolSourceDict, ToolNameFilterFn
+from ..prompt_rendering.jinjalike_template import JinjaLikeTemplate
 from ..util.registries.callable_tool import CallableToolRegistry
+from agent_c.prompt_rendering.template_utils import block
+
 
 class ToolCollection:
     """
@@ -40,6 +43,8 @@ class ToolCollection:
         self.user = user
         self.tool_args = args
         self.tool_kwargs = kwargs
+        self.tool_block_expressions: Set[str] = set()
+        self.tool_instructions: List[str] = []
 
     def _lookup_tools(self):
         tool_source_instance_list: List[AbstractToolSource] = CallableToolRegistry.instantiate_source(self.tool_source_list,
@@ -74,6 +79,37 @@ class ToolCollection:
             if tool_instance and self.tool_filter_fn(tool_name):
                 self.tool_list.append(tool_instance)
                 self.tools[tool_name] = tool_instance
+
+        self._cache_tool_instructions()
+
+    def _cache_tool_instructions(self):
+        self.tool_block_expressions = set()
+        self.tool_instructions = []
+        for source in self.tool_source_instance_list:
+            if source.agent_instructions is not None:
+                if str(source.agent_instructions).startswith("blocks/"):
+                    self.tool_block_expressions.add(str(source.agent_instructions))
+                elif len(str(source.agent_instructions).strip()) > 0:
+                    self.tool_instructions.append(source.agent_instructions)
+
+    def create_tool_instruction_template(self, used_blocks: Set[str]) -> Tuple[JinjaLikeTemplate, Set[str]]:
+        if not len(self.tool_block_expressions) and not len(self.tool_instructions):
+            return JinjaLikeTemplate(""), used_blocks
+
+        tool_block_expressions = "\n\n---\n\n".join([block(expr) for expr in self.tool_block_expressions if expr not in used_blocks])
+        agent_text_instructions = "\n\n---\n\n".join(self.tool_instructions)
+
+        if len(tool_block_expressions) > 0 and len(agent_text_instructions) > 0:
+            full_instructions = f"{tool_block_expressions}\n\n---\n\n{agent_text_instructions}"
+            used_blocks.update(self.tool_block_expressions)
+        elif len(tool_block_expressions) > 0:
+            full_instructions = tool_block_expressions
+            used_blocks.update(self.tool_block_expressions)
+        else:
+            full_instructions = agent_text_instructions
+
+        return JinjaLikeTemplate(f"# Additional Tool Instructions and Information\n\n{full_instructions}"), used_blocks
+
 
     def refresh_tools(self):
         self._lookup_tools()
