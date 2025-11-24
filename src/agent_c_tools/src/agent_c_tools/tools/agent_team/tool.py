@@ -15,7 +15,7 @@ class AgentTeamTools(AgentAssistTools):
         message_prefix = "# Agent Team Tool Notice\nThe following request is from another agent on your team. The agent is delegating a task for YOU the expert.\n\n---\n\n"
         super().__init__(delegation_type='team', message_prefix=message_prefix)
 
-    @agentc_tool
+    @agentc_tool()
     async def oneshot(self, context: 'InteractionContext', request: str, agent_key: str, process_context: Optional[str]) -> str:
         """
         Make a request of another team member  and receive a response. This is a "oneshot" request, meaning that the agent will not be able to remember anything from this request in the future.
@@ -44,7 +44,7 @@ class AgentTeamTools(AgentAssistTools):
 
         return f"No messages returned from agent.  This usually means that you overloaded the agent with too many tasks."
 
-    @agentc_tool
+    @agentc_tool()
     async def chat(self, context: 'InteractionContext', message: str, agent_key: Optional[str] = None, agent_session_id: Optional[str] = None, process_context: Optional[str] = '') -> str:
         """
         Begin or resume a chat session with another team member.

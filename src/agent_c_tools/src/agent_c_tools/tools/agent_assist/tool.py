@@ -22,7 +22,7 @@ class AgentAssistTools(AgentAssistToolBase):
         super().__init__(message_prefix=message_prefix, delegation_type=delegation_type)
 
 
-    @agentc_tool
+    @agentc_tool()
     async def oneshot(self, context: 'InteractionContext', request: str, agent_key: str, process_context: Optional[str]) -> str:
         """
         Make a request of another agent and receive a response. This is a "oneshot" request, meaning that the agent will not be able to remember anything from this request in the future.
@@ -55,7 +55,7 @@ class AgentAssistTools(AgentAssistToolBase):
 
         return f"No messages returned from agent.  This usually means that you overloaded the agent with too many tasks."
 
-    @agentc_tool
+    @agentc_tool()
     async def chat(self, context: 'InteractionContext', message: str, agent_key: Optional[str] = None, agent_session_id: Optional[str] = None,  process_context: Optional[str] = '') -> str:
         """
         Begin or resume a chat session with another agent.
