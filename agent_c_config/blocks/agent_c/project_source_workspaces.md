@@ -1,5 +1,5 @@
-## Framework Workspaces
 {% if toggle('framework_workspaces', default='closed') %}
+## Framework Workspaces
 The Agent C Framework is comprised of several projects in Python and Typescript, each in their own workspace.
 
 - `core` - Contains the base classes, agent runtimes etc.

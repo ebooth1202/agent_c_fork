@@ -61,7 +61,7 @@ class BaseWorkspace:
         Returns:
             str: A formatted string summary of the workspace.
         """
-        return f"- workspace_name: `{self.name}`, rw_status: ({self.write_status}), workspace_type: \"{self.type_name}\", description: {self.description}"
+        return f"- workspace_name: `{self.name}`, r/w: ({self.write_status}), type: \"{self.type_name}\", description: {self.description}"
 
     def __format__(self, format_spec):
         if format_spec == "md":
