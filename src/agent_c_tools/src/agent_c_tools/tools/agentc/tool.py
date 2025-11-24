@@ -5,6 +5,9 @@ This toolset provides access to state machine manipulation, particularly toggle 
 which are commonly used for conditional prompt rendering and behavior control.
 """
 from typing import Optional, Dict, List, Any
+
+from agent_c.agent_runtimes.delegation_manager import DelegationManager
+from agent_c.serializers.json import JSONStringSerializer
 from agent_c.tools import Toolset, agentc_tool
 from agent_c.agent_runtimes.models.interaction_context import InteractionContext
 from agent_c.state_machines.registry import StateMachineRegistry
@@ -20,10 +23,14 @@ class AgentCTools(Toolset):
     blocks are rendered in the system prompt. Toggles are a simple two-state machine
     (open/closed) commonly used for this purpose.
     """
-    
     # This is a core toolset - no prefix needed
     prefix_tool_names = False
-    
+
+    def __init__(self):
+        super().__init__(name="agent_c")
+        self.delegation_mgr = DelegationManager()
+
+
     def populate_render_variables(self, context: InteractionContext, data: Dict[str, Any]) -> None:
         """Provide state machine information for template rendering."""
         machine_list = context.machines.list_machines()
@@ -37,8 +44,6 @@ class AgentCTools(Toolset):
         data["toggle_count"] = len(toggles_list)
         data["toggle_names"] = toggles_list
         data['toggles_states'] = context.get_all_toggle_states()
-
-
 
     # ==================== Thinking Tool ====================
     @agentc_tool(use_prefix=False)
@@ -77,12 +82,7 @@ class AgentCTools(Toolset):
         return f"Machine **{machine_name}** is currently in state: `{machine.state}`"
 
     @agentc_tool()
-    async def set_machine_state(
-        self,
-        context: InteractionContext,
-        machine_name: str,
-        state: str
-    ) -> str:
+    async def set_machine_state(self, context: InteractionContext, machine_name: str, state: str) -> str:
         """
         Set the state of a specific state machine.
 
@@ -104,14 +104,10 @@ class AgentCTools(Toolset):
         return f"Machine **{machine_name}** state set to: `{state}`"
 
     @agentc_tool()
-    async def machine_trigger(
-        self,
-        context: InteractionContext,
-        machine_name: str,
-        trigger: str
-    ) -> str:
+    async def machine_transit(self, context: InteractionContext, machine_name: str, trigger: str) -> str:
         """
         Trigger a transition on a specific state machine.
+        Equivalent to calling `machine.[trigger]()`
 
         Args:
             machine_name: The full name of the state machine
@@ -132,12 +128,12 @@ class AgentCTools(Toolset):
         return f"Machine **{machine_name}** transitioned via '{trigger}' to state: `{machine.state}`"
 
     @agentc_tool()
-    async def list_machine_triggers(self,
+    async def list_machine_transitions(self,
                                     context: InteractionContext,
                                     machine_name: str,
                                     state: Optional[str] = None) -> str:
         """
-        List all possible triggers for a specific state machine.
+        List all possible transitions for a specific state machine.
 
         Args:
             machine_name: The full name of the state machine
@@ -231,3 +227,92 @@ class AgentCTools(Toolset):
             error_msg = f"Failed to set session name: {str(e)}"
             self.logger.error(error_msg)
             return f"ERROR: {error_msg}"
+
+    #@agentc_tool()
+    async def delegate_oneshot(self,
+                               context: 'InteractionContext',
+                               request: str,
+                               agent_key: Optional[str],
+                               process_context: Optional[str]) -> str:
+        """
+        Make a request of another agent and receive a response. This is a "oneshot" request, meaning that the agent will not be able to remember anything from this request in the future.
+
+        Args:
+            request (str): A question, or request for the agent.
+            agent_key (str): The ID key of the agent to make a request of, if not provided, the request will be delegated to a clone
+            process_context (Optional[str]): Optional process rules, context, or specific instructions to provide to the assistant.
+
+        Returns:
+            str: The final messages from the agent in JSON format
+        """
+        if agent_key is None:
+            delegation_type = "clone"
+        else:
+            delegation_type = "assist"
+
+        chat_session = await self.delegation_mgr.agent_chat(context,
+                                                            request,
+                                                            with_agent_key=agent_key,
+                                                            process_context=process_context,
+                                                            delegation_type=delegation_type,
+                                                            one_shot=True)
+
+        messages = chat_session.messages if chat_session else []
+
+        if messages is not None and len(messages) > 0:
+            last_message = messages[-1]
+
+            response = {'notice': 'This response is also displayed in the UI for the user, you do not need to relay it.',
+                        'agent_message': last_message}
+
+            return JSONStringSerializer.serialize(response)
+
+        await context.send_system_message(f"{delegation_type.title()} cone-shot completed with no messages returned.", "warning")
+
+        return f"No messages returned from agent.  This usually means that you overloaded the agent with too many tasks."
+
+    #@agentc_tool()
+    async def delegate_chat(self,
+                            context: 'InteractionContext',
+                            message: str,
+                            agent_key: Optional[str] = None,
+                            agent_session_id: Optional[str] = None,
+                            process_context: Optional[str] = '') -> str:
+        """
+        Begin or resume a chat session with another agent.
+
+        Args:
+            message (str): The message .
+            agent_key (Optional[str]): The ID key of the agent to chat with, if not provides and no agent_session_id is provided, a clone will be created. Otherwise, if agent_session_id is provided, the chat session will be resumed with that session.
+            agent_session_id (Optional[str]): Populate this with an existing  agent session ID to resume a chat session,.
+            process_context (Optional[str]): Optional process rules, context, or specific instructions to provide to the assistant. This will be included in the assistant's instructions
+
+        Returns:
+            str: The final output from the agent along with the agent session ID in JSON format.
+        """
+        if agent_key is None:
+            delegation_type = "clone"
+        else:
+            delegation_type = "assist"
+
+        chat_session = await self.delegation_mgr.agent_chat(context,
+                                                            message,
+                                                            with_agent_key=agent_key,
+                                                            process_context=process_context,
+                                                            delegation_type=delegation_type,
+                                                            one_shot=True)
+
+        messages = chat_session.messages if chat_session else []
+
+        if messages is not None and len(messages) > 0:
+            last_message = messages[-1]
+
+            response = {'notice': 'This response is also displayed in the UI for the user, you do not need to relay it.',
+                        'session_id': chat_session.session_id,
+                        'agent_message': last_message}
+
+            return JSONStringSerializer.serialize(response)
+
+        await context.send_system_message(f"{delegation_type.title()} chat session {agent_session_id} completed with no messages returned.", )
+
+        return f"No messages returned from assistant session {agent_session_id}.  This usually means that you overloaded the agent with too many tasks."

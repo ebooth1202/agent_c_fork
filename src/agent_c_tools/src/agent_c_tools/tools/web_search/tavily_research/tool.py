@@ -4,7 +4,6 @@ import json
 from tavily import TavilyClient
 
 from agent_c.tools import json_schema, Toolset
-from .prompt import TavilyResearchPrompt
 
 
 class TavilyResearchTools(Toolset):
@@ -39,7 +38,7 @@ class TavilyResearchTools(Toolset):
 
     def __init__(self, **kwargs):
         super().__init__(**kwargs, name='tavily', needed_keys=['TAVILI_API_KEY'])
-        self.section = TavilyResearchPrompt()
+
 
         self.api_key = self.get_env('TAVILI_API_KEY')
         self.client = TavilyClient(api_key=self.api_key)
