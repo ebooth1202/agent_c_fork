@@ -607,23 +607,30 @@ class RealtimeBridge(ClientEventHandler, UserNotifier, AbstractBlockLoader, HeyG
         await self.send_event(event)
 
     async def process_text_input(self, text: str, file_ids: Optional[List[str]] = None):
-        handled_command = await self.command_handler.handle_command(text, self)
-        if handled_command:
-            return
+        try:
 
-        if self._active_interact_task and not self._active_interact_task.done():
-            self.client_wants_cancel.set()
-            self._active_interact_task.cancel()
-            with suppress(asyncio.CancelledError):
-                await self._active_interact_task
+            handled_command = await self.command_handler.handle_command(text, self)
+            if handled_command:
+                return
 
-        self.client_wants_cancel.clear()
+            if self._active_interact_task and not self._active_interact_task.done():
+                self.client_wants_cancel.set()
+                self._active_interact_task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await self._active_interact_task
 
-        # let run() keep reading the socket
-        self._active_interact_task = asyncio.create_task(
-            self.interact(user_message=text, file_ids=file_ids),
-            name=f"interact-{self.chat_session.session_id}"
-        )
+            self.client_wants_cancel.clear()
+
+            # let run() keep reading the socket
+            self._active_interact_task = asyncio.create_task(
+                self.interact(user_message=text, file_ids=file_ids),
+                name=f"interact-{self.chat_session.session_id}"
+            )
+        except Exception as e:
+            error_type = type(e).__name__
+            error_traceback = traceback.format_exc()
+            self.logger.error(f"Error in agent_runtime.process_text_input: {error_type}: {str(e)}\n{error_traceback}")
+            await  self.send_error(f"Error in agent_runtime.process_text_input: {error_type}: {str(e)}\n{error_traceback}")
 
     async def send_to_all_user_sessions(self, event: BaseEvent):
         """Send an event to all sessions for the current user"""
