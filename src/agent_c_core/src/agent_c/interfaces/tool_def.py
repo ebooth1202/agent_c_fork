@@ -65,7 +65,4 @@ class AbstractToolDefinition:
         self.structured_output = structured_output if structured_output is not None else self.__class__.structured_output
         self.annotations = annotations if annotations is not None else self.__class__.annotations
         self.multi_user = multi_user if multi_user is not None else self.__class__.multi_user
-        if block is None:
-            self.block = f"blocks/tools/tool_{self.name}_agent_instructions"
-        else:
-            self.block = block
+        self.block = block if block is not None else self.__class__.block
