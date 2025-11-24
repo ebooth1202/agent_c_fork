@@ -157,13 +157,32 @@ Data is stored in Quote.Policyholder.Name.SexId property.
 
 - **Field Type:** Text Input
 - **Business Label:** **"SSN:"**
-- **Required Status:** Optional
+- **Required Status:** Optional (for Personal/Individual entities)
 - **Character Limit:** 11 characters (9 digits + 2 hyphens)
 - **TabIndex:** 6
+
+**Validation Rules:**
+
+**Business Rule Enforced:**
+- **Condition:** If SSN provided AND SSN format is invalid for Personal policyholders → Validation error displays
+- **Validation Architecture:** ctlInsured delegates to InsuredValidator.cs which delegates to NameValidator.ValidateNameObject()
+- **Validation Type:** Conditional validation (only validated if SSN provided)
+- **Error Message:** "Invalid SSN"
+- **Entity Type Context:** Personal/Individual entities have OPTIONAL SSN. Commercial entities have different validation (see Section 1.13 Tax ID Type Field)
+
+**Contextual Requirement Note:**
+
+SSN/FEIN requirement varies by entity type:
+- **Personal/Individual Entities:** SSN is **OPTIONAL** (validation only called if provided - NameValidator.cs Lines 210-213 has null check)
+- **Commercial/Business Entities:** SSN or FEIN is **REQUIRED** (validation always called - NameValidator.cs Lines 200-207 no null check)
+
+See Section 1.14 "Contextual Requirement: Entity Type Validation" for complete details on entity-type-specific validation logic.
 
 Data is stored in Quote.Policyholder.Name.TaxNumber property. System displays with hyphens via TaxNumber_Hyphens property.
 
 **Source:** ctlInsured.ascx Lines 46-47, ctlInsured.ascx.vb Line 143 (populate), Line 912 (save)
+
+**Validation Location:** InsuredValidator.cs Lines 103-107 (delegates to NameValidator for TaxNumber validation), NameValidator.cs Lines 210-213 (Personal entity validation logic with null check)
 
 ---
 
@@ -277,11 +296,11 @@ Data is stored in Quote.Policyholder.Name.EntityTypeId property (dropdown) and Q
 
 ---
 
-**Tax ID Type Field:**
+**Tax ID Type Field (Commercial Mode):**
 
 - **Field Type:** Dropdown
 - **Business Label:** **"Tax ID Type:"**
-- **Required Status:** Optional
+- **Required Status:** REQUIRED (for Commercial/Business entities)
 - **TabIndex:** 4
 - **Progressive Field:** **"*TIN:"** textbox for FEIN OR **"SSN:"** textbox for SSN (based on selection)
 
@@ -296,11 +315,34 @@ When user selects **"FEIN"** from Tax ID Type dropdown, the **"*TIN:"** textbox 
 
 **Validation Rules:**
 
-**Note:** Validation for Commercial policyholder Tax ID Type is NOT enforced at ctlInsured level. This is an OPTIONAL field group. However, Additional Policyholder control (ctl_App_AdditionalPolicyholder.ascx.vb) enforces validation when Tax ID Type is selected - see Section 1.3 for Additional Policyholder validation rules.
+**Business Rule Enforced:**
+- **Condition:** If Tax ID Type selected AND corresponding field (SSN or FEIN) is empty for Commercial policyholders → Validation error displays
+- **Validation Architecture:** ctlInsured delegates to InsuredValidator.cs which delegates to NameValidator.ValidateNameObject()
+- **Validation Type:** REQUIRED for Commercial entities (Name.TypeId = "2")
+- **Error Message:** "Invalid SSN" or "Invalid FEIN" (depending on Tax Type selection)
+- **Entity Type Context:** Commercial entities (businesses) require Tax ID. Personal entities do not display this field.
+- **Progressive Disclosure:** Selection determines whether TIN (FEIN) or SSN textbox displays
+- **Historical Context:** Business rule change 6/1/2018 - Commercial entities no longer allowed to skip TIN/SSN fields (NameValidator.cs Line 196 comment)
+
+**Contextual Validation Logic:**
+
+**Commercial/Business Entities (Name.TypeId = "2"):**
+- Validation ALWAYS called (no null check in NameValidator.cs Lines 200-207)
+- Empty TaxNumber triggers validation error → **REQUIRED**
+- Business Context: Workers' Compensation policyholders are typically businesses with employees
+
+**Personal/Individual Entities (Name.TypeId != "2"):**
+- Validation only called if SSN provided (has null check in NameValidator.cs Lines 210-213)
+- Empty TaxNumber skipped → No error → **OPTIONAL**
+- Business Context: Individual policyholders (rare in WCP) do not require SSN
+
+**Note:** See Section 1.14 "Contextual Requirement: Entity Type Validation" for complete entity-type-specific validation details.
 
 Data is stored in Quote.Policyholder.Name.TaxTypeId property (dropdown) and Quote.Policyholder.Name.TaxNumber property (FEIN or SSN value). System displays with hyphens via TaxNumber_Hyphens property.
 
 **Source:** ctlInsured.ascx Lines 73-78 (dropdown), Lines 80-82 (FEIN textbox), Lines 84-86 (SSN textbox), ctlInsured.ascx.vb Line 194 (populate dropdown), Lines 198-201 (populate FEIN/SSN), Lines 959-965 (save based on TaxTypeId)
+
+**Validation Location:** InsuredValidator.cs Lines 103-107 (delegates to NameValidator for TaxNumber validation), NameValidator.cs Lines 196-213 (entity-type-specific validation logic)
 
 ---
 
@@ -577,6 +619,89 @@ User can select prefix from dropdown (C/O or ATTN) and enter name in paired text
 Data is stored in Quote.Policyholder.Address.Other property as concatenated string (note: stored on Policyholder #1 only).
 
 **Source:** ctlInsured.ascx Lines 136-146, ctlInsured.ascx.vb Line 319 (populate via AddressOtherField helper), Line 1061 (save)
+
+---
+
+#### 1.14 Contextual Requirement: Entity Type Validation
+
+**IMPORTANT:** SSN/FEIN requirement varies by entity type (Commercial vs Personal).
+
+**Purpose:**
+
+The Policyholder control implements entity-type-specific validation logic for Tax ID fields (SSN/FEIN). This contextual validation allows the same control (ctlInsured) to enforce different requirements based on whether the policyholder is a Commercial entity (business) or Personal entity (individual).
+
+---
+
+**Commercial/Business Entities (Name.TypeId = "2"):**
+
+- **Tax ID Type Dropdown:** **REQUIRED**
+- **SSN or FEIN Field:** **REQUIRED** (one of the two based on Tax ID Type selection)
+- **Validation Logic:** NameValidator.cs Lines 200-207 - Validation ALWAYS called (no null check)
+- **Empty Field Result:** Validation error triggered - **"Invalid SSN"** or **"Invalid FEIN"**
+- **Business Context:** Workers' Compensation policyholders are typically businesses with employees
+- **WCP Context:** Workers' Compensation insurance is primarily purchased by businesses (Commercial entities), therefore SSN/FEIN is effectively **REQUIRED** for the majority of WCP Application page submissions
+
+**Validation Code Pattern (Commercial Mode):**
+
+```csharp
+if (isCommName)  // Business entities (TypeId = "2")
+{
+    // NO null check - validation ALWAYS called
+    if (name.TaxTypeId == "2")
+        VRGeneralValidations.Val_IsValidSSN(name.TaxNumber, valList, FEINID, "FEIN");
+    else
+        VRGeneralValidations.Val_IsValidSSN(name.TaxNumber, valList, SSNID, "SSN");
+}
+// Result: Empty TaxNumber triggers "Invalid SSN/FEIN" error → REQUIRED
+```
+
+**Source:** NameValidator.cs Lines 200-207
+
+---
+
+**Personal/Individual Entities (Name.TypeId != "2"):**
+
+- **Tax ID Type Dropdown:** NOT DISPLAYED (not applicable to personal entities)
+- **SSN Field:** **OPTIONAL**
+- **Validation Logic:** NameValidator.cs Lines 210-213 - Validation only called if SSN provided (has null check)
+- **Empty Field Result:** No validation error (optional field)
+- **Business Context:** Individual policyholders (rare in WCP) do not require SSN
+
+**Validation Code Pattern (Personal Mode):**
+
+```csharp
+else  // Personal entities (TypeId != "2")
+{
+    // HAS null check - validation skipped if empty
+    if (string.IsNullOrWhiteSpace(name.TaxNumber) == false)
+        VRGeneralValidations.Val_IsValidSSN(name.TaxNumber, valList, SSNID, "SSN");
+}
+// Result: Empty TaxNumber skipped → No error → OPTIONAL
+```
+
+**Source:** NameValidator.cs Lines 210-213
+
+---
+
+**Business Rule History:**
+
+- **Change Date:** 6/1/2018
+- **Change Description:** Commercial entities previously allowed blank TIN/SSN fields. Business rule changed to enforce TIN/SSN as REQUIRED for Commercial entities.
+- **Source Evidence:** NameValidator.cs Line 196 comment: "Removed 6/1/2018  This will no longer allow blank TIN/SSN boxes to be ignored"
+- **Impact:** Commercial policyholders must now provide either FEIN or SSN to proceed with rating
+
+---
+
+**Technical Architecture:**
+
+NameValidator.cs implements entity-type-specific validation logic using conditional branching based on Name.TypeId property:
+
+- **Commercial entities (isCommName = true):** Tax ID always validated (Lines 200-207)
+- **Personal entities (isCommName = false):** SSN validated only if provided (Lines 210-213)
+
+This pattern allows the same control (ctlInsured) to enforce different requirements based on business context without requiring separate controls for Personal vs Commercial modes.
+
+**Validation File Location:** //ifi/source-code/Primary Source Code/WebSystems_VelociRater/IFM.VR.Validation/ObjectValidation/AllLines/NameValidator.cs
 
 ---
 
@@ -2619,6 +2744,24 @@ Forensic validation search discovered VelociRater uses a layered validation arch
 - **Maintainability:** Validation logic centralized in C# classes rather than scattered across VB control code-behind files
 - **Testability:** Validator classes can be unit tested independently of UI controls
 - **Separation of Concerns:** VelociRater validates field presence/format/conditional requirements; Diamond engine validates business rules/eligibility/premium calculation
+
+**Contextual Validation Pattern:**
+
+NameValidator.cs implements entity-type-specific validation logic allowing the same control (ctlInsured) to enforce different requirements based on business context:
+
+- **Commercial entities (isCommName = true, Name.TypeId = "2"):** Tax ID (SSN/FEIN) always validated - no null check (Lines 200-207)
+  - Empty TaxNumber triggers validation error → **REQUIRED**
+  - Business Context: Workers' Compensation policyholders are typically businesses requiring federal tax identification
+  
+- **Personal entities (isCommName = false, Name.TypeId != "2"):** SSN validated only if provided - has null check (Lines 210-213)
+  - Empty TaxNumber skipped → No validation error → **OPTIONAL**
+  - Business Context: Individual policyholders (rare in WCP) do not require SSN disclosure
+
+**Historical Context:**
+- **Business Rule Change:** 6/1/2018 - Commercial entities no longer allowed to skip TIN/SSN fields (NameValidator.cs Line 196 comment)
+- **Impact:** WCP Application page now enforces SSN/FEIN requirement for business entities, aligning with federal tax reporting requirements
+
+This contextual pattern demonstrates advanced validation architecture where field requirements adapt dynamically based on entity type without requiring duplicate UI controls or complex conditional logic in control code-behind files. See Section 1.14 "Contextual Requirement: Entity Type Validation" for complete business context and validation details.
 
 ---
 
