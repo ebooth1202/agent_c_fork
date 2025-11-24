@@ -1,11 +1,12 @@
 import json
 from typing import Dict, Any, Optional, List
 
+from agent_c.serializers import get_default_serializer
 from agent_c_tools.tools.workspace.util.trees.renderers.base import TreeRenderer
 from agent_c_tools.tools.workspace.util.trees.models import DirectoryTree, TreeNode
 
 
-class JsonTreeRenderer(TreeRenderer):
+class SerializedTreeRenderer(TreeRenderer):
     """
     Renderer that outputs a directory tree in JSON format.
 
@@ -52,9 +53,8 @@ class JsonTreeRenderer(TreeRenderer):
             max_files_depth=max_files_depth
         )
 
-        # Convert to JSON string
-        indent = 2 if pretty_print else None
-        return json.dumps(result, indent=indent)
+
+        return get_default_serializer().serialize(result)
 
     def _node_to_dict(self,
                       node: TreeNode,

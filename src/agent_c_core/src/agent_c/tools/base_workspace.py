@@ -89,6 +89,9 @@ class BaseWorkspace:
         """
         raise NotImplementedError
 
+    def tree_internal(self, relative_path: str, folder_depth: int, file_depth: int) -> str:
+        raise NotImplementedError
+
     async def tree(self, relative_path: str, folder_depth: int, file_depth: int) -> str:
         raise NotImplementedError
 

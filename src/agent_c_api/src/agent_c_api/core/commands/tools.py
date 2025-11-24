@@ -1,6 +1,7 @@
 import copy
 from typing import List, TYPE_CHECKING
 from agent_c.tools import Toolset
+from agent_c.util.registries.tool_source import ToolSourceRegistry
 from .base_command import Command
 from .parsers import FunctionCallParser
 
@@ -22,8 +23,6 @@ class EquipToolCommand(Command):
                 "- `!eq workspace_p` would equip the WorkspacePlanningTools toolset as it is enough for a unique match.")
 
     async def execute(self, context: 'RealtimeBridge', **kwargs):
-        to_equip: List[str] = []
-        catalog: List['ClientToolInfo'] = Toolset.client_tool_registry
         if 'raw_args' in kwargs and kwargs['raw_args']:
             args = kwargs['raw_args'].split(' ')
         else:
@@ -31,29 +30,20 @@ class EquipToolCommand(Command):
             return
 
         for arg in args:
-            toolset_name = arg.strip().lower()
-
-            matched_toolsets = [ts.name for ts in catalog if ts.name.lower().startswith(toolset_name)]
-
-            if len(matched_toolsets) == 0:
-                await context.send_system_message(f"No toolset found matching '**{toolset_name}**'.", severity="error")
-                return
-
-            if len(matched_toolsets) > 1:
-                matched_toolsets = [ts for ts in catalog if ts.name.lower() == toolset_name or ts.name.lower().rstrip("tools") == toolset_name]
-
-            if len(matched_toolsets) > 1:
-                await context.send_system_message(f"Multiple toolsets match '**{toolset_name}**': {', '.join(matched_toolsets)}. Please be more specific.")
+            tool_source = ToolSourceRegistry.get(arg)
+            if tool_source:
+                if tool_source.name not in context.chat_session.agent_config.tool_source_names:
+                    context.chat_session.agent_config.tool_source_names.append(tool_source.name)
+                    context.current_context.tool_collection.tool_source_list.append(tool_source.name)
+                continue
             else:
-                to_equip.append(matched_toolsets[0])
+                if arg not in context.chat_session.agent_config.tool_names:
+                    context.chat_session.agent_config.tool_names.append(arg)
+                    context.current_context.tool_collection.tool_name_list.append(arg)
 
-        if to_equip:
-            tools = copy.deepcopy(context.chat_session.agent_config.tools)
-            for toolset_name in to_equip:
-                if toolset_name not in tools:
-                    tools.append(toolset_name)
 
-            await context.update_tools(tools)
+        context.current_context.tool_collection.refresh_tools()
+        await context.send_system_message(f"Toolsets and tools equipped.", severity="info")
 
 class RemoveToolCommand(Command):
     @property
@@ -68,8 +58,6 @@ class RemoveToolCommand(Command):
                 "- `!rem workspace_p` would equip the WorkspacePlanningTools toolset as it is enough for a unique match.")
 
     async def execute(self, context: 'RealtimeBridge', **kwargs):
-        to_remove: List[str] = []
-        agent_tools: List[str] = context.chat_session.agent_config.tools
         if 'raw_args' in kwargs and kwargs['raw_args']:
             args = kwargs['raw_args'].split(' ')
         else:
@@ -77,25 +65,19 @@ class RemoveToolCommand(Command):
             return
 
         for arg in args:
-            toolset_name = arg.strip().lower()
-
-            matched_toolsets = [ts for ts in agent_tools if ts.lower().startswith(toolset_name)]
-
-            if len(matched_toolsets) == 0:
-                await context.send_system_message(f"No toolset found matching '**{toolset_name}**'.", severity="error")
-                return
-
-            if len(matched_toolsets) > 1:
-                matched_toolsets = [ts for ts in agent_tools if ts.lower() == toolset_name or ts.lower().rstrip("tools") == toolset_name]
-
-            if len(matched_toolsets) > 1:
-                await context.send_system_message(f"Multiple toolsets match '**{toolset_name}**': {', '.join(matched_toolsets)}. Please be more specific.")
+            tool_source = ToolSourceRegistry.get(arg)
+            if tool_source:
+                if tool_source.name  in context.chat_session.agent_config.tool_source_names:
+                    context.chat_session.agent_config.tool_source_names.remove(tool_source.name)
+                    context.current_context.tool_collection.tool_source_list.remove(tool_source.name)
+                continue
             else:
-                to_remove.append(matched_toolsets[0])
+                if arg in context.chat_session.agent_config.tool_names:
+                    context.chat_session.agent_config.tool_names.remove(arg)
+                    context.current_context.tool_collection.tool_name_list.remove(arg)
 
-        if to_remove:
-            tools = [tn for tn in agent_tools if tn not in to_remove]
-            await context.update_tools(tools)
+        context.current_context.tool_collection.refresh_tools()
+        await context.send_system_message(f"Toolsets and tools removed.", severity="info")
 
 class ToolInfoCommand(Command):
     @property
