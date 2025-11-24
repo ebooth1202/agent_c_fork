@@ -5,8 +5,8 @@ from agent_c.interfaces import StringOrTemplate
 
 from agent_c.prompt_rendering import template_utils, RenderStats
 from agent_c.prompt_rendering.context_proxy import ContextProxy, _wrap
-from agent_c.prompt_rendering.template_utils import escape_expr
 from agent_c.util.logging_utils import LoggingManager
+from agent_c.util.markdown_utils import as_markdown
 from agent_c.util.string import platform_timestamp
 from agent_c.prompt_rendering.jinjalike_template import JinjaLikeTemplate
 from agent_c.util.registries.block import BlockRegistry
@@ -43,24 +43,29 @@ class PromptBuilder:
 
         while len(template_vars):
             skip_blocks: set = template.skip_block_expressions
-            new_skips = skip_blocks - render_stats.skipped_blocks
-            render_stats.add_skipped_blocks(skip_blocks)
-            render_stats.blocks_used.update(skip_blocks)
-            for block in new_skips:
-                data[block] = ""
+            new_skips = skip_blocks.difference(render_stats.skipped_blocks)
 
-            new_block_vars = template.block_expressions - render_stats.blocks_used
-            render_stats.blocks_used.update(new_block_vars)
-            block_vars_this_render.update(new_block_vars)
+            if len(new_skips):
+                for block in new_skips:
+                    data[block] = ""
+                render_stats.add_skipped_blocks(skip_blocks)
+                render_stats.blocks_used.update(skip_blocks)
+
+            new_block_vars = template.block_expressions.difference(render_stats.blocks_used)
             if len(new_block_vars):
-                data.update(self.load_blocks_for_template(new_block_vars, context, data, replace_missing_with))
+                data.update(self.load_blocks_for_template(new_block_vars, context, data, replace_missing_with, render_stats))
+                render_stats.blocks_used.update(new_block_vars)
+                block_vars_this_render.update(new_block_vars)
 
             env = { "context": eval_context,
                     **{k: v for k, v in template_utils.__dict__.items() if not k.startswith("_")},
                     **data,
             }
 
-            sorted_exprs, rendered_section = await template.render(env, replace_missing_with=replace_missing_with)
+            sorted_exprs, rendered_section = await template.render(env,
+                                                                   as_markdown=as_markdown,
+                                                                   replace_missing_with=replace_missing_with,
+                                                                   render_stats=render_stats)
 
             render_stats.add_used_expressions([str(expr) for expr in sorted_exprs])
 
@@ -87,7 +92,7 @@ class PromptBuilder:
         if render_stats is None:
             render_stats = RenderStats()
 
-        data['rendered_agent_instructions'] = self._render_template_and_clear_blocks(context.current_agent.agent_instructions,
+        data['rendered_agent_instructions'] = await self._render_template_and_clear_blocks(context.current_agent.agent_instructions,
                                                                                      context,
                                                                                      data,
                                                                                      render_stats,
@@ -109,7 +114,11 @@ class PromptBuilder:
                                                render_stats: Optional[RenderStats] = None,
                                                replace_missing_with: Optional[str] = None) -> str:
 
-        prompt, block_vars_this_render = await self.render_template(template, context, data, render_stats, replace_missing_with)
+        prompt, block_vars_this_render = await self.render_template(template,
+                                                                    context,
+                                                                    data,
+                                                                    render_stats=render_stats,
+                                                                    replace_missing_with=replace_missing_with)
         for block in block_vars_this_render:
             data[block] = ""
 
@@ -142,7 +151,13 @@ class PromptBuilder:
 
         data.update({'context': context,
                      "timestamp": platform_timestamp(),
-                     "escape_expr": escape_expr})
+                     "escape_expr": template_utils.escape_expr,
+                     "block": template_utils.block,
+                     "alert": template_utils.alert,
+                     "skip_block": template_utils.skip_block,
+                     "template_expr": template_utils.template_expr,
+                     "template_stmt": template_utils.template_stmt,
+                     })
 
         context.populate_render_variables(context, data)
         try:
@@ -187,7 +202,8 @@ class PromptBuilder:
                                  block_vars: Set[str],
                                  context: 'InteractionContext',
                                  data: MutableMapping[str, Any],
-                                 replace_missing_with: Optional[str] = None) -> MutableMapping[str, Any]:
+                                 replace_missing_with: Optional[str] = None,
+                                 render_stats: Optional[RenderStats] = None) -> MutableMapping[str, Any]:
         """
         Load blocks for the given template using the block loader.
 
@@ -214,9 +230,8 @@ class PromptBuilder:
                     data[var] = block.template.template
                 else:
                     self.logger.warning(f"Warning! The block '{var}' could not be found.")
-                    missing_blocks_list: set= data.get('missing_blocks', set())
-                    missing_blocks_list.add(var)
-                    data['missing_blocks'] = missing_blocks_list
+                    if render_stats is not None:
+                        render_stats.add_missing_blocks(var)
 
                     if replace_missing_with is not None:
                         data[var] = replace_missing_with
