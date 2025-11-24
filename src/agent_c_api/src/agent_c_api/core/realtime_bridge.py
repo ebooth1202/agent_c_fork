@@ -696,7 +696,7 @@ class RealtimeBridge(ClientEventHandler, UserNotifier, AbstractBlockLoader, HeyG
 
     @property
     def current_context(self) -> InteractionContext:
-        if not self._current_context:
+        if not self._current_context or self._current_context.chat_session.session_id != self.chat_session.session_id:
             self._current_context = InteractionContext(
             chat_session=self.chat_session,
             runtime_callback=self.runtime_callback,

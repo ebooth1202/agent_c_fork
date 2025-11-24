@@ -21,7 +21,6 @@ def as_tool_result(v: Any) -> str:
         return str(v)
 
 class ToolCallResult(AbstractToolCallResult):
-
     @property
     def content_str(self):
         if isinstance(self.content, str):
@@ -31,6 +30,9 @@ class ToolCallResult(AbstractToolCallResult):
 
     def __format__(self, format_spec):
         return self.content_str
+
+    def __repr__(self):
+        return f"ToolCallResult(tool_call_id={self.tool_call_id}, tool={self.tool.name}, has_exception={self.exception is not None})"
 
     def as_result_content(self, vendor: str) -> Dict[str, Any]:
         if vendor == "openai":

@@ -58,6 +58,42 @@ class ProcessStep(BaseModel):
     # Navigation
     next_step: Optional[str] = Field(None, description="Default next step (can be overridden by conditions/branches)")
 
+    def render_details(self, indent: int = 0) -> str:
+        """Render step details as a string for visualization"""
+        indent_str = ' ' * indent
+        details = f"{indent_str}- {self.name} ({self.step_type})\n"
+        if self.description:
+            details += f"{indent_str}  Description: {self.description}\n"
+        details += f"{indent_str}  Status: {self.status}\n"
+        if self.error_message:
+            details += f"{indent_str}  Error: {self.error_message}\n"
+        if self.next_step:
+            details += f"{indent_str}  Next Step: {self.next_step}\n"
+        if self.step_type == StepType.DECISION and self.branches:
+            details += f"{indent_str}  Branches:\n"
+            for condition, target in self.branches.items():
+                details += f"{indent_str}    - If '{condition}' -> '{target}'\n"
+        if self.step_type == StepType.PARALLEL and self.parallel_steps:
+            details += f"{indent_str}  Parallel Steps:\n"
+            for ps in self.parallel_steps:
+                details += ps.render_details(indent + 4)
+
+        return f"{details}\n\n{indent_str}{self.instructions}\n"
+
+    def render(self, indent: int = 0) -> str:
+        """Render step details as a string for visualization"""
+        indent_str = ' ' * indent
+        if self.status == StepStatus.COMPLETED:
+            return f"{indent_str}- {self.name} ({self.step_type}) ✅"
+        elif self.status == StepStatus.FAILED:
+            return f"{indent_str}- {self.name} ({self.step_type}) ❌"
+        elif self.status == StepStatus.PENDING:
+            return f"{indent_str}- {self.name} ({self.step_type}) ⏳"
+        elif self.status == StepStatus.BLOCKED:
+            return f"{indent_str}- {self.name} ({self.step_type}) ⛔"
+        else:
+            return self.render_details(indent=indent)
+
     @field_validator('name')
     @classmethod
     def validate_name(cls, v: str) -> str:

@@ -3,7 +3,7 @@ from typing import List, Dict, Any, Optional
 from pydantic import Field
 
 from agent_c.models.async_observable import AsyncObservableModel
-from agent_c.models.process.step import StepStatus
+from .step import StepStatus
 
 
 class ProcessInstance(AsyncObservableModel):

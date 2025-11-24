@@ -56,6 +56,9 @@ class ToolDefinition(AbstractToolDefinition):
         else:
             return super().__format__(format_spec)
 
+    def __repr__(self):
+        return f"<ToolDefinition name={self.name} provider={self.provider}>"
+
     def _to_md(self) -> str:
         md = f"## `{self.name}`\n"
         if self.user_description:

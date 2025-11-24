@@ -1,18 +1,18 @@
 import re
-from typing import Dict, Any, Set, TYPE_CHECKING, Tuple, Optional, MutableMapping
+from typing import Any, Set, TYPE_CHECKING, Tuple, Optional, MutableMapping, Union
 
 from agent_c.interfaces import StringOrTemplate
 
-from agent_c.prompt_rendering import template_utils
+from agent_c.prompt_rendering import template_utils, RenderStats
 from agent_c.prompt_rendering.context_proxy import ContextProxy, _wrap
 from agent_c.util.logging_utils import LoggingManager
+from agent_c.util.markdown_utils import as_markdown
 from agent_c.util.string import platform_timestamp
 from agent_c.prompt_rendering.jinjalike_template import JinjaLikeTemplate
 from agent_c.util.registries.block import BlockRegistry
 if TYPE_CHECKING:
     from agent_c.agent_runtimes.models.interaction_context import InteractionContext
     from agent_c.models.instruction_block import BaseInstructionBlock
-
 
 class PromptBuilder:
 
@@ -24,70 +24,119 @@ class PromptBuilder:
     async def render_template(self,
                               template: JinjaLikeTemplate,
                               context: 'InteractionContext',
-                              data: Dict[str, Any],
-                              already_used_blocks: Optional[Set[str]] = None,
-                              replace_missing_with: Optional[str] = None) -> Tuple[str, set]:
+                              data: MutableMapping[str, Any],
+                              render_stats: Optional[RenderStats] = None,
+                              replace_missing_with: Optional[str] = None) -> Tuple[str, Set[str]]:
 
         if isinstance(context, dict):
             eval_context = ContextProxy(context)
         else:
             eval_context = _wrap(context)
 
-        if already_used_blocks is None:
-            used_blocks: set = set()
-        else:
-            used_blocks: set = already_used_blocks.copy()
+        if render_stats is None:
+            render_stats = RenderStats()
 
         rendered_section: str = template.template
         template_vars = template.get_identifiers()
-        expressions_used: set = set()
+
+        block_vars_this_render = set()
 
         while len(template_vars):
             skip_blocks: set = template.skip_block_expressions
-            used_blocks = used_blocks.union(skip_blocks)
-            for block in skip_blocks:
-                data[block] = ""
+            new_skips = skip_blocks.difference(render_stats.skipped_blocks)
 
-            block_vars = template.block_expressions
-            used_blocks = used_blocks.union(block_vars)
-            if len(block_vars):
-                data.update(self.load_blocks_for_template(block_vars, context, data, replace_missing_with))
+            if len(new_skips):
+                for block in new_skips:
+                    data[block] = ""
+                render_stats.add_skipped_blocks(skip_blocks)
+                render_stats.blocks_used.update(skip_blocks)
 
-            env = {
-                "context": eval_context,
-                "logic": template_utils,
-                **{k: v for k, v in template_utils.__dict__.items()
-                   if not k.startswith("_")},
-                **data,
+            new_block_vars = template.block_expressions.difference(render_stats.blocks_used)
+            if len(new_block_vars):
+                data.update(self.load_blocks_for_template(new_block_vars, context, data, replace_missing_with, render_stats))
+                render_stats.blocks_used.update(new_block_vars)
+                block_vars_this_render.update(new_block_vars)
+
+            env = { "context": eval_context,
+                    **{k: v for k, v in template_utils.__dict__.items() if not k.startswith("_")},
+                    **data,
             }
 
-            sorted_exprs, rendered_section = await template.render(env, replace_missing_with=replace_missing_with)
-            expressions_used = expressions_used.union(set([str(expr) for expr in sorted_exprs]))
+            sorted_exprs, rendered_section = await template.render(env,
+                                                                   as_markdown=as_markdown,
+                                                                   replace_missing_with=replace_missing_with,
+                                                                   render_stats=render_stats)
+
+            render_stats.add_used_expressions([str(expr) for expr in sorted_exprs])
+
             template = JinjaLikeTemplate(rendered_section)
             template_vars = template.get_identifiers()
 
-        render_expressions_used: set = set(context.chat_session.metadata.get('render_expressions_used'))
-        if render_expressions_used is not None:
-            render_expressions_used = render_expressions_used.union(expressions_used)
-        else:
-            render_expressions_used = expressions_used
+        return rendered_section, block_vars_this_render
 
-        context.chat_session.metadata['render_expressions_used'] = render_expressions_used
-        return rendered_section, used_blocks
+    async def render_agent_instructions(self,
+                                        context: 'InteractionContext',
+                                        data: MutableMapping[str, Any],
+                                        replace_missing_with: Optional[str] = None,
+                                        render_stats: Optional[RenderStats] = None) -> str:
+        """
+        Render the agent instructions with the provided data.
+        Args:
+            context: 'InteractionContext': The interaction context containing data for rendering.
+            data: MutableMapping[str, Any]: A dictionary containing data for rendering the template.
+            replace_missing_with: Optional[str]: A string to replace missing blocks with.
+            render_stats: Optional[RenderStats]: An object to collect rendering statistics.
+        Returns:
+            str: The rendered agent instructions as a string.
+        """
+        if render_stats is None:
+            render_stats = RenderStats()
 
+        data['rendered_agent_instructions'] = await self._render_template_and_clear_blocks(context.current_agent.agent_instructions,
+                                                                                     context,
+                                                                                     data,
+                                                                                     render_stats,
+                                                                                     replace_missing_with)
+
+        agent_template = context.current_agent.template
+        return await self._render_template_and_clear_blocks(agent_template,
+                                                            context,
+                                                            data,
+                                                            render_stats,
+                                                            replace_missing_with)
+
+
+
+    async def _render_template_and_clear_blocks(self,
+                                               template: StringOrTemplate,
+                                               context: 'InteractionContext',
+                                               data: MutableMapping[str, Any],
+                                               render_stats: Optional[RenderStats] = None,
+                                               replace_missing_with: Optional[str] = None) -> str:
+
+        prompt, block_vars_this_render = await self.render_template(template,
+                                                                    context,
+                                                                    data,
+                                                                    render_stats=render_stats,
+                                                                    replace_missing_with=replace_missing_with)
+        for block in block_vars_this_render:
+            data[block] = ""
+
+        return prompt
 
     async def render_system_prompt(self,
-                                   starting_template: StringOrTemplate,
                                    context: 'InteractionContext',
                                    data: Optional[MutableMapping[str, Any]] = None,
-                                   replace_missing_with: Optional[str] = None) -> str:
+                                   replace_missing_with: Optional[str] = None,
+                                   render_stats: Optional[RenderStats] = None  ) -> str:
         """
         Render the prompt sections with the provided data.
 
         Args:
-            starting_template: The starting template to render.
             context: 'InteractionContext': The interaction context containing data for rendering.
             data: Optional[MutableMapping[str, Any]]: A dictionary containing data for rendering the template.
+            replace_missing_with: Optional[str]: A string to replace missing blocks with.
+            render_stats: Optional[RenderStats]: An object to collect rendering statistics.
         Returns:
             str: The rendered prompt as a string.
 
@@ -97,56 +146,37 @@ class PromptBuilder:
         """
         if data is None:
             data = {}
+        if render_stats is None:
+            render_stats = RenderStats()
 
-        data['missing_blocks'] = set()
-        data['render_expressions_used'] = set()
-        data['blocks_used_in_last_render'] = set()
-        context.chat_session.metadata['render_expressions_used'] = set()
-        context.chat_session.metadata['blocks_used_in_last_render'] = set()
-        context.chat_session.metadata['missing_blocks']  = set()
+        data.update({'context': context,
+                     "timestamp": platform_timestamp(),
+                     "escape_expr": template_utils.escape_expr,
+                     "block": template_utils.block,
+                     "alert": template_utils.alert,
+                     "skip_block": template_utils.skip_block,
+                     "template_expr": template_utils.template_expr,
+                     "template_stmt": template_utils.template_stmt,
+                     })
 
-
-        data.update({'context': context, "timestamp": platform_timestamp()})
         context.populate_render_variables(context, data)
-        used_blocks: set = set()
-
         try:
-            if hasattr(context, 'current_agent') and context.current_agent is not None:
-                agent_instruction_prompt, new_used_blocks = await self.render_template(context.current_agent.agent_instructions, context, data, used_blocks, replace_missing_with)
-                used_blocks = used_blocks.union(new_used_blocks)
-                for block in new_used_blocks:
-                    data[block] = ""
-                data['rendered_agent_instructions'] = agent_instruction_prompt
+            agent_instruction_prompt = await self.render_agent_instructions(context,
+                                                                            data,
+                                                                            replace_missing_with,
+                                                                            render_stats)
         except Exception as e:
             self.logger.exception(f"Error rendering current agent instructions: {e}", exc_info=True)
             await self.notifier.send_system_message(f"Error rendering current agent instructions: {e.__class__.__name__} {e}", "error")
             raise
 
         try:
-            agent_instruction_prompt, new_used_blocks = await self.render_template(starting_template, context, data, used_blocks, replace_missing_with)
-            used_blocks = used_blocks.union(new_used_blocks)
-            for block in new_used_blocks:
-                data[block] = ""
-        except Exception as e:
-            self.logger.exception(f"Error rendering starting template: {e}", exc_info=True)
-            await self.notifier.send_system_message(f"Error rendering starting template: {e.__class__.__name__} {e}", "error")
-            raise
-
-        agent_instruction_blocks =[]
-        agent_instructions = []
-        for source in context.tool_collection.tool_source_instance_list:
-            if source.agent_instructions is not None:
-                if str(source.agent_instructions).startswith("blocks/"):
-                    agent_instruction_blocks.append(str(source.agent_instructions))
-                elif len(str(source.agent_instructions).strip()) > 0:
-                    agent_instructions.append(source.agent_instructions)
-
-        tool_block_expressions = ["{{ " + block + " }}" for block in agent_instruction_blocks if block not in used_blocks]
-
-
-        try:
-            tool_template = JinjaLikeTemplate("\n\n".join(tool_block_expressions + agent_instructions))
-            rendered_tools, _ = await self.render_template(tool_template, context, data, used_blocks, replace_missing_with)
+            tools_template, used_blocks = context.tool_collection.create_tool_instruction_template(render_stats.blocks_used)
+            rendered_tools = await self._render_template_and_clear_blocks(tools_template,
+                                                                          context,
+                                                                          data,
+                                                                          render_stats,
+                                                                          replace_missing_with)
         except Exception as e:
             self.logger.exception(f"Error rendering tool instructions: {e}", exc_info=True)
             await self.notifier.send_system_message(f"Error rendering tool instructions: {e.__class__.__name__} {e}", "error")
@@ -157,10 +187,7 @@ class PromptBuilder:
                              re.sub(r'\n{4,}', # Remove excessive newlines caused by skipped blocks
                                     '\n\n\n',
                                     agent_instruction_prompt + rendered_tools))
-        render_expressions_used = list(context.chat_session.metadata['render_expressions_used'])
-        context.chat_session.metadata['render_expressions_used'] = [expr for expr in render_expressions_used if not expr.startswith("block/") and not expr.startswith("blocks/")]
-        context.chat_session.metadata['blocks_used_in_last_render'] = list(used_blocks)
-        context.chat_session.metadata['missing_blocks'] = list(context.chat_session.metadata.get('missing_blocks', []))
+
         return full_prompt
 
     @staticmethod
@@ -175,7 +202,8 @@ class PromptBuilder:
                                  block_vars: Set[str],
                                  context: 'InteractionContext',
                                  data: MutableMapping[str, Any],
-                                 replace_missing_with: Optional[str] = None) -> MutableMapping[str, Any]:
+                                 replace_missing_with: Optional[str] = None,
+                                 render_stats: Optional[RenderStats] = None) -> MutableMapping[str, Any]:
         """
         Load blocks for the given template using the block loader.
 
@@ -202,9 +230,8 @@ class PromptBuilder:
                     data[var] = block.template.template
                 else:
                     self.logger.warning(f"Warning! The block '{var}' could not be found.")
-                    missing_blocks_list: set= data.get('missing_blocks', set())
-                    missing_blocks_list.add(var)
-                    data['missing_blocks'] = missing_blocks_list
+                    if render_stats is not None:
+                        render_stats.add_missing_blocks(var)
 
                     if replace_missing_with is not None:
                         data[var] = replace_missing_with

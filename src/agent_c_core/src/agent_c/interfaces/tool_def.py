@@ -10,7 +10,7 @@ class AbstractToolDefinition:
     func: Callable = lambda *args, **kwargs: None   # The function that implements the tool's behavior
     schemas: Dict[str, Dict[str, Any]] = default_schema_dict  # The JSON schemas for different vendors
     tool_source: Optional[Any] = None               # The source or origin of the tool
-    block: Optional[StringOrTemplate] = None        # The Instance block with extra agent instructions
+    block: Optional[str] = None                     # The Instruction block with extra agent instructions
     description: Optional[str] = None               # The agent-facing description of the tool
     user_description: Optional[str] = None          # The user-facing description of the tool
     provider: str = None                            # The tool provider name, or None for no provider
@@ -52,7 +52,6 @@ class AbstractToolDefinition:
         self.func = func if func is not None else self.__class__.func
         self.schemas = schemas if schemas is not None else self.__class__.schemas
         self.tool_source = tool_source if tool_source is not None else self.__class__.tool_source
-        self.block = block if block is not None else self.__class__.block
         self.user_description = user_description if user_description is not None else self.__class__.user_description
         self.provider = provider if provider is not None else self.__class__.provider
         self.description = description if description is not None else self.__class__.description
@@ -66,3 +65,4 @@ class AbstractToolDefinition:
         self.structured_output = structured_output if structured_output is not None else self.__class__.structured_output
         self.annotations = annotations if annotations is not None else self.__class__.annotations
         self.multi_user = multi_user if multi_user is not None else self.__class__.multi_user
+        self.block = block if block is not None else self.__class__.block

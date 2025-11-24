@@ -47,12 +47,17 @@ class CallableTool(AbstractCallableTool):
             if self.definition.requires_tool_call_id:
                 del kwargs['tool_call_id']
 
-            return ToolCallResult(tool_call_id=tool_call_id, tool_request=tool_request, content=content)
+            return ToolCallResult(tool=self, tool_call_id=tool_call_id, tool_request=tool_request, content=content)
         except Exception as e:
             if context is not None:
                 await context.send_system_message(f"An internal error occurred while executing a tool. {e.__class__} {e}", severity="error")
             LoggingManager("CallableTool").get_logger().error(f"Error calling tool '{self.definition.name}': {e.__class__.__name__}: {e}", exc_info=True)
-            return ToolCallResult(tool_call_id=tool_call_id, tool_request=tool_request, content=f"This call resulted in an unhandled exception {e.__class__.__name__}: {e}", exception=e)
+            return ToolCallResult(tool=self, tool_call_id=tool_call_id, tool_request=tool_request, content=f"This call resulted in an unhandled exception {e.__class__.__name__}: {e}", exception=e)
+
+    def __repr__(self):
+        if self.definition.tool_source:
+            return f"CallableTool(name={self.definition.name}, source={self.definition.tool_source})"
+        return f"CallableTool(name={self.definition.name})"
 
     def call_sync(self, tool_call_id: Optional[str] = None, context: Optional[Any] = None,  tool_request: Optional[Dict[str, Any]] = None, *args, **kwargs) -> ToolCallResult:
         """
@@ -76,9 +81,9 @@ class CallableTool(AbstractCallableTool):
         else:
             try:
                 content = self.func(*args, **kwargs)
-                return ToolCallResult(tool_call_id=tool_call_id, tool_request=tool_request, content=content)
+                return ToolCallResult(tool=self, tool_call_id=tool_call_id, tool_request=tool_request, content=content)
             except Exception as e:
-                return ToolCallResult(tool_call_id=tool_call_id, tool_request=tool_request, content=f"This call resulted in an unhandled exception {e.__class__.__name__}: {e}", exception=e)
+                return ToolCallResult(tool=self, tool_call_id=tool_call_id, tool_request=tool_request, content=f"This call resulted in an unhandled exception {e.__class__.__name__}: {e}", exception=e)
 
 
     def call_as_task(self, tool_call_id: Optional[str] = None, context: Optional[Any] = None,  tool_request: Optional[Dict[str, Any]] = None, *args, **kwargs) -> "asyncio.Task":
