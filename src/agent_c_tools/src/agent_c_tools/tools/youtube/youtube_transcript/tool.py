@@ -1,19 +1,16 @@
 import json
 import logging
-from pickle import FALSE
-from typing import Dict, Any, Optional
+from typing import Dict, Any, Optional, TYPE_CHECKING
 
-from youtube_transcript_api import (
-    YouTubeTranscriptApi,
-    TranscriptsDisabled,
-    NoTranscriptFound,
-    VideoUnavailable
-)
-
-from agent_c.tools import json_schema, Toolset
-from ....helpers.media_file_html_helper import get_file_html
-from ....helpers.path_helper import create_unc_path, ensure_file_extension, os_file_system_path
+from agent_c.tools import agentc_tool
+from agent_c.agent_runtimes.models.dependency_spec import DependencySpec
+from agent_c_tools.helpers.workspace_helpers import WorkspaceHelper
 from ..base import YouTubeBase, YouTubeError
+
+if TYPE_CHECKING:
+    from agent_c.models import InteractionContext
+    from youtube_transcript_api import YouTubeTranscriptApi
+    from youtube_transcript_api._errors import TranscriptsDisabled, NoTranscriptFound, VideoUnavailable
 
 
 class YouTubeTranscriptError(YouTubeError):
@@ -22,168 +19,161 @@ class YouTubeTranscriptError(YouTubeError):
 
 
 class YoutubeTranscriptTools(YouTubeBase):
-    """Class for handling YouTube video transcripts."""
+    """YouTube video transcript retrieval and management tools."""
+    
+    dependencies = [
+        DependencySpec(package="youtube-transcript-api", import_name="youtube_transcript_api", spec=">=0.6.0"),
+    ]
 
     def __init__(self, **kwargs):
         super().__init__(**kwargs, name='youtube_transcript')
-        self.transcript_api = YouTubeTranscriptApi()
         self.logger: logging.Logger = logging.getLogger(__name__)
+        self._transcript_api: Optional['YouTubeTranscriptApi'] = None
 
-    @json_schema(
-        'Retrieve and save a YouTube transcript.',
-        {
-            'video_url': {
-                'type': 'string',
-                'description': 'The URL of the YouTube video.',
-                'required': True
-            },
-            'workspace_name': {
-                'type': 'string',
-                'description': 'The name of the workspace to save the transcript.',
-                'required': False,
-                'default': 'project'
-            },
-            'file_path': {
-                'type': 'string',
-                'description': "The relative file path and name in the workspace for saving the transcript file. File extension will be '.txt'",
-                'required': True
-            },
-            'include_timestamps': {
-                'type': 'boolean',
-                'description': 'Whether to include timestamps in the transcript. Default is False.',
-                'required': False,
-                'default': False
-            }
-        }
-    )
-    async def retrieve_and_save_transcript(self, **kwargs) -> str:
+    @property
+    def transcript_api(self) -> 'YouTubeTranscriptApi':
+        """Lazy load the YouTube Transcript API."""
+        if self._transcript_api is None:
+            try:
+                from youtube_transcript_api import YouTubeTranscriptApi
+                self._transcript_api = YouTubeTranscriptApi()
+            except ImportError as e:
+                raise YouTubeTranscriptError(
+                    "youtube-transcript-api package not installed. "
+                    "Install with: pip install youtube-transcript-api"
+                ) from e
+        return self._transcript_api
+
+    @agentc_tool()
+    async def retrieve_and_save_transcript(
+        self,
+        context: 'InteractionContext',
+        video_url: str,
+        file_path: str,
+        workspace_name: str = 'project',
+        include_timestamps: bool = False
+    ) -> str:
         """
-        Retrieve and save a YouTube video transcript.
+        Retrieve and save a YouTube video transcript to a workspace file.
+        
+        Use this tool when the user wants to get the full text of what was said in a YouTube video.
+        The transcript will be saved as a text file that can be analyzed or summarized.
 
         Args:
-            kwargs:
-                video_url: URL of the YouTube video
-                file_name: Optional name for the saved file
-                include_timestamps: Whether to include timestamps in output
-                workspace_name: Name of the workspace to save the transcript
-                file_path: Optional path for saving the file
+            video_url: The URL of the YouTube video
+            file_path: The relative file path and name in the workspace for saving (e.g., 'transcripts/video.txt')
+            workspace_name: The name of the workspace to save the transcript (default: 'project')
+            include_timestamps: Whether to include timestamps in the transcript (default: False)
 
         Returns:
-            JSON string containing transcript and file path or error
+            Information about the saved transcript including file path and video ID
         """
         try:
-            video_url = kwargs.get('video_url')
-            include_timestamps = kwargs.get('include_timestamps', False)
-            file_path = kwargs.get('file_path')
-            workspace_name = kwargs.get('workspace_name', 'project')
-            tool_context = kwargs.get('tool_context', None)
-
             video_id = self._extract_video_id(video_url)
             if not video_id:
-                self.logger.error(f"Invalid Youtube URL or Video ID for url: {video_url} - returned id: {video_id}")
-                return self._error_response('Invalid YouTube URL or Video ID could not be extracted.')
+                error_msg = f"Invalid YouTube URL or Video ID could not be extracted: {video_url}"
+                self.logger.error(error_msg)
+                return error_msg
 
-            transcript = await self._get_transcript(video_url, video_id, include_timestamps)
-            file_path = await self._save_transcript(transcript=transcript, file_path=file_path, include_timestamps=include_timestamps,
-                                                    workspace_name=workspace_name, tool_context=tool_context)
-            return json.dumps({
+            transcript = await self._get_transcript(video_id, include_timestamps, context)
+            saved_path = await self._save_transcript(
+                transcript=transcript,
+                file_path=file_path,
+                include_timestamps=include_timestamps,
+                workspace_name=workspace_name,
+                context=context
+            )
+
+            return {
                 'transcript': transcript,
-                'file_path': file_path,
-                'video_id': video_id
-            })
+                'file_path': saved_path,
+                'video_id': video_id,
+                'message': f"Transcript saved successfully to {saved_path}"
+            }
 
-        except TranscriptsDisabled:
-            error_msg = "Transcripts are disabled for this video"
-            self.logger.error(error_msg)
-            return self._error_response(error_msg)
-        except NoTranscriptFound:
-            error_msg = "No transcript found for this video"
-            self.logger.error(error_msg)
-            return self._error_response(error_msg)
-        except VideoUnavailable:
-            error_msg = "The video is unavailable"
-            self.logger.error(error_msg)
-            return self._error_response(error_msg)
         except Exception as e:
-            self.logger.error(f'Error in retrieve_and_save_transcript: {e}')
-            return self._error_response(str(e))
+            # Handle specific youtube-transcript-api exceptions
+            error_type = type(e).__name__
+            if 'TranscriptsDisabled' in error_type:
+                error_msg = "Transcripts are disabled for this video"
+            elif 'NoTranscriptFound' in error_type:
+                error_msg = "No transcript found for this video"
+            elif 'VideoUnavailable' in error_type:
+                error_msg = "The video is unavailable"
+            else:
+                error_msg = f"Error retrieving transcript: {str(e)}"
+            
+            self.logger.error(f"{error_msg}: {e}")
+            context.notifier.send_tool_error(self.name, error_msg)
+            return error_msg
 
-    @json_schema(
-        'Save a YouTube transcript without returning its content.',
-        {
-            'video_url': {
-                'type': 'string',
-                'description': 'The URL of the YouTube video.',
-                'required': True
-            },
-            'workspace_name': {
-                'type': 'string',
-                'description': 'The name of the workspace to save the transcript.',
-                'required': False,
-                'default': 'project'
-            },
-            'file_path': {
-                'type': 'string',
-                'description': "The relative file path and name in the workspace for saving the transcript file. File extension will be '.txt'",
-                'required': True
-            },
-            'include_timestamps': {
-                'type': 'boolean',
-                'description': 'Whether to include timestamps in the transcript. Default is False.',
-                'required': False,
-                'default': False
-            }
-        }
-    )
-    async def only_save_transcript(self, **kwargs) -> str:
+    @agentc_tool()
+    async def only_save_transcript(
+        self,
+        context: 'InteractionContext',
+        video_url: str,
+        file_path: str,
+        workspace_name: str = 'project',
+        include_timestamps: bool = False
+    ) -> str:
         """
-        Save a transcript without returning its content.
+        Save a YouTube transcript without returning its content (more efficient for large transcripts).
+        
+        Use this when you only need to save the transcript file and don't need to see the content.
+        This is more efficient for long videos as it doesn't return the full transcript text.
 
         Args:
-            kwargs:
-                video_url: URL of the YouTube video
-                file_name: Optional name for the saved file
-                include_timestamps: Whether to include timestamps
-                workspace_name: Name of the workspace to save the transcript
-                file_path: Optional path for saving the file
+            video_url: The URL of the YouTube video
+            file_path: The relative file path and name in the workspace for saving
+            workspace_name: The name of the workspace to save the transcript (default: 'project')
+            include_timestamps: Whether to include timestamps in the transcript (default: False)
 
         Returns:
-            JSON string containing file path or error
+            File path where the transcript was saved and video ID
         """
-        result = json.loads(await self.retrieve_and_save_transcript(**kwargs))
-        if 'file_path' in result:
-            return json.dumps({
+        result = await self.retrieve_and_save_transcript(
+            context=context,
+            video_url=video_url,
+            file_path=file_path,
+            workspace_name=workspace_name,
+            include_timestamps=include_timestamps
+        )
+        
+        # If result is a dict (success), extract just the file path info
+        if isinstance(result, dict) and 'file_path' in result:
+            return {
                 'file_path': result['file_path'],
-                'video_id': result.get('video_id')
-            })
-        return self._error_response('Failed to retrieve or save transcript.')
-
-    @json_schema(
-        'List available transcript languages for a video.',
-        {
-            'video_url': {
-                'type': 'string',
-                'description': 'The URL of the YouTube video.',
-                'required': True
+                'video_id': result.get('video_id'),
+                'message': result.get('message')
             }
-        }
-    )
-    async def list_transcript_languages(self, **kwargs) -> str:
+        
+        # Otherwise it's an error message string
+        return result
+
+    @agentc_tool()
+    async def list_transcript_languages(
+        self,
+        context: 'InteractionContext',
+        video_url: str
+    ) -> str:
         """
-        List available transcript languages for a video.
+        List all available transcript languages for a YouTube video.
+        
+        Use this to check what language options are available before retrieving a transcript.
+        Some videos have multiple languages available, and some are auto-generated.
 
         Args:
-            kwargs:
-                video_url: URL of the YouTube video
+            video_url: The URL of the YouTube video
 
         Returns:
-            JSON string containing list of available languages or error
+            List of available languages with their codes and whether they're auto-generated
         """
         try:
-            video_url = kwargs.get('video_url')
             video_id = self._extract_video_id(video_url)
             if not video_id:
-                return self._error_response('Invalid YouTube URL or Video ID could not be extracted.')
+                error_msg = "Invalid YouTube URL or Video ID could not be extracted."
+                context.notifier.send_tool_error(self.name, error_msg)
+                return error_msg
 
             transcript_list = self.transcript_api.list_transcripts(video_id)
             languages = [{
@@ -192,44 +182,48 @@ class YoutubeTranscriptTools(YouTubeBase):
                 'is_generated': t.is_generated
             } for t in transcript_list]
 
-            return json.dumps({
+            return {
                 'languages': languages,
-                'video_id': video_id
-            })
+                'video_id': video_id,
+                'count': len(languages)
+            }
 
         except Exception as e:
-            self.logger.error(f'Error in list_transcript_languages: {e}')
-            return self._error_response(str(e))
+            error_msg = f"Error listing transcript languages: {str(e)}"
+            self.logger.error(error_msg)
+            context.notifier.send_tool_error(self.name, error_msg)
+            return error_msg
 
     async def _get_transcript(
-            self,
-            video_url: str,
-            video_id: str,
-            include_timestamps: bool = False
+        self,
+        video_id: str,
+        include_timestamps: bool,
+        context: 'InteractionContext'
     ) -> Dict[str, Any]:
         """
         Get transcript for a video with optional caching.
 
         Args:
-            video_url: The video URL
             video_id: The video ID
             include_timestamps: Whether to include timestamps
+            context: The interaction context
 
         Returns:
             Dictionary containing transcript data
         """
-        cache_key = f"{video_url}_{include_timestamps}"
-        cached_transcript = self.tool_cache.get(cache_key)
+        cache_key = f"transcript_{video_id}_{include_timestamps}"
+        cached_transcript = context.tool_cache.get(cache_key)
+        
         if cached_transcript is not None:
             self.logger.debug(f'Found cached transcript for video: {video_id}')
             return json.loads(cached_transcript)
 
         self.logger.debug(f'Fetching transcript for video: {video_id}')
         try:
-            transcript = self.transcript_api.fetch(video_id)
+            transcript = self.transcript_api.get_transcript(video_id)
         except Exception as e:
             self.logger.error(f'Error fetching transcript for video {video_id}: {e}')
-            raise YouTubeTranscriptError(f"Unable to fetch transcript: {str(e)}")
+            raise YouTubeTranscriptError(f"Unable to fetch transcript: {str(e)}") from e
 
         if include_timestamps:
             stripped_transcript = {
@@ -244,28 +238,29 @@ class YoutubeTranscriptTools(YouTubeBase):
                 'transcript': [item['text'] for item in transcript]
             }
 
-        self.tool_cache.set(cache_key, json.dumps(stripped_transcript))
+        context.tool_cache.set(cache_key, json.dumps(stripped_transcript), expire=self.cache_expire)
         return stripped_transcript
 
     async def _save_transcript(
-            self,
-            transcript: Dict[str, Any],
-            workspace_name: str,
-            include_timestamps: bool = False,
-            file_path: str = None,
-            tool_context: Optional[Dict] = None
+        self,
+        transcript: Dict[str, Any],
+        workspace_name: str,
+        file_path: str,
+        include_timestamps: bool,
+        context: 'InteractionContext'
     ) -> str:
         """
         Save transcript to a file.
 
         Args:
             transcript: Transcript data
+            workspace_name: Name of the workspace to save the transcript
             file_path: Relative path and file name for the saved file
             include_timestamps: Whether to include timestamps
-            workspace_name: Name of the workspace to save the transcript
+            context: The interaction context
 
         Returns:
-            Full path to the saved file
+            UNC path to the saved file
         """
         transcript_data = transcript['transcript']
         if not isinstance(transcript_data, list):
@@ -291,30 +286,24 @@ class YoutubeTranscriptTools(YouTubeBase):
                     f"Unexpected transcript data format: {type(transcript_data[0])}"
                 )
 
-        # Prepare proper file path, name, etc... and write
-        file_path = ensure_file_extension(file_path, 'txt')
-        unc_path = create_unc_path(workspace_name, file_path)
-        error, workspace, relative_path = self.workspace_tool.validate_and_get_workspace_path(unc_path)
-        if error:
-            return f"Invalid path: {error}"
-        result = await self.workspace_tool.write(path=unc_path, mode='write', data=save_data)
-        result_data = json.loads(result)
-        if 'error' in result_data:
-            return f"Error writing file: {result_data['error']}"
+        # Get workspace tools dependency
+        workspace_tools_src = self.get_dependency('WorkspaceTools', context)
+        if workspace_tools_src is None:
+            raise YouTubeTranscriptError("WorkspaceTools dependency not available")
+        
+        workspace_tools = WorkspaceHelper(workspace_tools_src)
 
-        # Get the full path of the file
-        os_path = os_file_system_path(self.workspace_tool, unc_path)
-
-        # Create media event for this.
-        await self._raise_render_media(
-            sent_by_class=self.__class__.__name__,
-            sent_by_function='save_transcript',
-            content_type="text/html",
-            content=get_file_html(os_path=os_path, unc_path=unc_path, additional_html=f"Transcript for video saved."),
-            tool_context=tool_context
+        # Save the transcript
+        unc_path = await workspace_tools.write_and_notify(
+            workspace_name=workspace_name,
+            file_path=file_path,
+            data=save_data,
+            extension='txt',
+            context=context,
+            notification_message="YouTube transcript saved"
         )
-        self.logger.debug(f'Saved transcript to workspace: {os_path}')
 
+        self.logger.debug(f'Saved transcript to workspace: {unc_path}')
         return unc_path
 
     @staticmethod
@@ -322,8 +311,5 @@ class YoutubeTranscriptTools(YouTubeBase):
         """Convert seconds to HH:MM:SS format."""
         hours = int(seconds // 3600)
         minutes = int((seconds % 3600) // 60)
-        seconds = int(seconds % 60)
-        return f"{hours:02d}:{minutes:02d}:{seconds:02d}"
-
-
-Toolset.register(YoutubeTranscriptTools, required_tools=['WorkspaceTools'])
+        secs = int(seconds % 60)
+        return f"{hours:02d}:{minutes:02d}:{secs:02d}"

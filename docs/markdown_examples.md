@@ -92,30 +92,30 @@ You can also use `*` or `+`:
 
 ### Simple Table
 
-| Name | Age | Role |
-|------|-----|------|
-| Alice | 30 | Developer |
-| Bob | 25 | Designer |
-| Carol | 35 | Manager |
+| Name  | Age | Role      |
+|-------|-----|-----------|
+| Alice | 30  | Developer |
+| Bob   | 25  | Designer  |
+| Carol | 35  | Manager   |
 
 ### Aligned Columns
 
 | Left-aligned | Center-aligned | Right-aligned |
 |:-------------|:--------------:|--------------:|
-| Left | Center | Right |
-| Text | More text | Numbers |
-| Foo | Bar | 123 |
+| Left         |     Center     |         Right |
+| Text         |   More text    |       Numbers |
+| Foo          |      Bar       |           123 |
 
 ### Complex Table
 
-| Feature | Status | Notes |
-|---------|--------|-------|
-| Collapsibles | ✅ Complete | Card 1 |
+| Feature             | Status     | Notes  |
+|---------------------|------------|--------|
+| Collapsibles        | ✅ Complete | Card 1 |
 | Syntax Highlighting | ✅ Complete | Card 2 |
-| Alerts | ✅ Complete | Card 3 |
-| Math | ✅ Complete | Card 4 |
-| Mermaid | ✅ Complete | Card 5 |
-| TOC | ✅ Complete | Card 6 |
+| Alerts              | ✅ Complete | Card 3 |
+| Math                | ✅ Complete | Card 4 |
+| Mermaid             | ✅ Complete | Card 5 |
+| TOC                 | ✅ Complete | Card 6 |
 
 ---
 

@@ -60,6 +60,7 @@ class SubsessionMixin:
             self.metadata["sub_session_ids"] = ids
             self.touch()
 
+
     async def get_parent_session(self) -> Optional['AbstractChatSession']:
         """
         Loads and returns the parent session if this is a sub-session.

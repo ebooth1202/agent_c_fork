@@ -106,9 +106,18 @@ def platform_timestamp() -> str:
 
         local_time_with_tz = datetime.datetime.now(datetime.timezone.utc).astimezone()
         if platform.system() == "Windows":
-            formatted_timestamp = local_time_with_tz.strftime('%A %B %#d, %Y %#I:%M%p (%Z %z)')
+            formatted_timestamp = local_time_with_tz.strftime('%A %B %#d, %Y %#I:%M:%S (%Z %z)')
         else:
-            formatted_timestamp = local_time_with_tz.strftime('%A %B %-d, %Y %-I:%M%p (%Z %z)')
-        return formatted_timestamp
+            formatted_timestamp = local_time_with_tz.strftime('%A %B %-d, %Y %-I:%M:%S (%Z %z)')
+        return f"`{formatted_timestamp}`"
+    except Exception:
+        return 'Warn the user that there was an error formatting the timestamp.'
+
+def convert_timestamp(local_time: datetime.datetime) -> str:
+    """
+
+    """
+    try:
+        return f"`{local_time.strftime('%A %B %d, %Y %H:%M:%S')}`"
     except Exception:
         return 'Warn the user that there was an error formatting the timestamp.'

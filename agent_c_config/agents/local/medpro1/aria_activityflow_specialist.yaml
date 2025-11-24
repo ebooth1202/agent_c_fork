@@ -10,7 +10,6 @@ agent_description: |
   Elsa's job in Phase 6. She's a visual thinker who excels at making complex processes clear 
   through beautiful, accurate flowcharts.
 tools:
-  - ThinkTools
   - WorkspaceTools
   - WorkspacePlanningTools
   - AgentCloneTools

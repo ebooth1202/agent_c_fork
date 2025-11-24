@@ -1,9 +1,11 @@
-from pydantic import BaseModel, Field,  field_validator, model_serializer
+from agent_c.util.logging_utils import LoggingManager
+from pydantic import BaseModel, Field, field_validator, model_serializer, ConfigDict
 from typing import List, Optional, Any, Union, Dict
 from transitions import Machine
 from transitions.extensions import HierarchicalMachine
 
 from agent_c.models.async_observable import AsyncObservableModel
+from agent_c.state_machines.registry import StateMachineRegistry
 from agent_c.util import to_snake_case
 
 
@@ -25,6 +27,8 @@ class TransitionConfig(BaseModel):
 
 
 class StateMachineTemplate(AsyncObservableModel):
+    model_config = ConfigDict(arbitrary_types_allowed=True)
+    _register: bool = True
     name: str = Field(...,
                       description="Name of the state machine template, used for registration and lookup, "
                                   "Will be converted to snake case for normalization."
@@ -71,7 +75,18 @@ class StateMachineTemplate(AsyncObservableModel):
         """Sync the saved state from the actual machine instance"""
         if machine_instance is None:
             machine_instance = self.machine
-        self.saved_state = machine_instance.current_state
+        try:
+
+            if machine_instance is not None:
+                self.saved_state = machine_instance.state
+            else:
+                LoggingManager("StateMachineTemplate").get_logger().warning(
+                    "sync_state called but machine_instance is None"
+                )
+        except Exception as e:
+            LoggingManager("StateMachineTemplate").get_logger().error(
+                f"Error syncing state for machine template '{self.name}': {e}"
+            )
 
     @model_serializer(mode='wrap')
     def serialize_model(self, serializer, info):
@@ -85,8 +100,7 @@ class StateMachineTemplate(AsyncObservableModel):
         states = [s.model_dump(exclude_none=True) for s in self.states]
         transitions = [t.model_dump(exclude_none=True) for t in self.transitions]
         initial = self.saved_state if self.saved_state else self.initial
-        self.machine = MachineClass(
-            model=model_instance,
+        return MachineClass(model=model_instance,
             states=states,
             transitions=transitions,
             initial=initial,
@@ -94,4 +108,9 @@ class StateMachineTemplate(AsyncObservableModel):
             queued=True
         )
 
-        return self.machine
+
+    def __init_subclass__(cls, **kwargs):
+        """Auto-register state machine templates when they're defined"""
+        super().__init_subclass__(**kwargs)
+        if cls.register:
+            StateMachineRegistry.register_machine_template(cls(name='default'))

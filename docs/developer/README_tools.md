@@ -778,7 +778,6 @@ context.interaction_id: str                     # Unique ID for this interaction
 context.chat_session: ChatSession               # The current session
 context.chat_user: ChatUser                     # The current user
 context.client_wants_cancel: threading.Event    # Cancel signal
-context.notifier: UserNotifier                  # Send events to UI
 context.tool_cache: ToolCache                   # Server-wide disk cache
 context.current_agent: CurrentAgentConfiguration # Current agent config
 context.machines: StateMachineOrchestrator      # State machines

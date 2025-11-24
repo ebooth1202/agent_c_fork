@@ -9,7 +9,6 @@ agent_description: |
   inventories and pattern recognition enable all downstream specialist phases.
 model_id: "claude-sonnet-4-5"
 tools:
-  - ThinkTools
   - WorkspaceTools
   - WorkspacePlanningTools
   - AgentCloneTools

@@ -15,7 +15,8 @@ from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sess
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from agent_c.util.string import to_snake_case
-from agent_c.chat.models.chat_session import ChatSession, ChatSessionIndexEntry, ChatSessionQueryResponse
+from agent_c.chat.models.chat_session import ChatSession, ChatSessionIndexEntry
+from agent_c.chat.models.chat_session_index import ChatSessionQueryResponse
 from agent_c.config.config_loader import ConfigLoader
 
 

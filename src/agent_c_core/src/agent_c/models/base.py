@@ -1,10 +1,12 @@
 from datetime import datetime
 from typing import Optional
 
-from pydantic import BaseModel as BM, ConfigDict, Field, field_serializer, field_validator
+from pydantic import ConfigDict, Field, field_serializer, field_validator
+
+from agent_c.models.async_observable import AsyncObservableModel
 
 
-class BaseModel(BM):
+class BaseModel(AsyncObservableModel):
     model_config = ConfigDict(populate_by_name=True, extra="ignore", protected_namespaces=(), arbitrary_types_allowed=True,
                               ignored_types=(type,))
 

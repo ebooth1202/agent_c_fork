@@ -5,7 +5,7 @@ from pydantic import Field
 from . import BaseEvent
 
 from agent_c.chat.models import ChatSession, ChatUser
-from agent_c.chat.models.chat_session import ChatSessionQueryResponse, ChatSessionIndexEntry
+from agent_c.chat.models.chat_session_index import ChatSessionQueryResponse, ChatSessionIndexEntry
 
 class NewChatSessionEvent(BaseEvent):
     """

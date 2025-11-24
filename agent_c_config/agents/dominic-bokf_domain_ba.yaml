@@ -7,7 +7,6 @@ agent_description: |
   orchestrated 11-domain analysis workflow.
 model_id: "claude-sonnet-4-5"
 tools:
-  - ThinkTools
   - WorkspaceTools
   - WorkspacePlanningTools
   - AgentCloneTools

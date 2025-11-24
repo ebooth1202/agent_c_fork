@@ -5,7 +5,6 @@ agent_description: |
   System Integration Testing Specialist for realtime core package. Validates authentication flows, connection reliability, system coordination, and operational infrastructure through comprehensive testing strategies that ensure stable, secure, and operationally excellent foundational systems.
 model_id: "claude-sonnet-4-5"
 tools:
-  - ThinkTools
   - WorkspaceTools
   - AgentCloneTools
   - AgentTeamTools

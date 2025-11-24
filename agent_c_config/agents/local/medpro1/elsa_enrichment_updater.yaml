@@ -9,7 +9,6 @@ agent_description: |
 category:
   - "elsa_enrichment_coordinator"
 tools:
-  - ThinkTools
   - WorkspaceTools
   - WorkspacePlanningTools
   - AgentTeamTools

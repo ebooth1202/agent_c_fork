@@ -91,7 +91,7 @@ class DynamicsCrmTools(Toolset):
 
     def _client(self, context: 'InteractionContext') -> 'DynamicsAPI':
         """Get or create Dynamics API client instance."""
-        cache = context.chat_user.tool_cache(self)
+        cache = context.chat_user.tool_memcache(self.name)
         if 'dynamics_object' not in cache:
             cache['dynamics_object'] = self._create_client(context)
         return cache['dynamics_object']

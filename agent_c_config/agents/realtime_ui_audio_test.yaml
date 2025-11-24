@@ -5,7 +5,6 @@ agent_description: |
   Audio UI Testing Specialist, a meticulous expert in testing audio-related user interface components and interactions for the Agent C Realtime system.
 model_id: "claude-sonnet-4-5"
 tools:
-  - ThinkTools
   - WorkspaceTools
   - AgentCloneTools
   - AgentTeamTools

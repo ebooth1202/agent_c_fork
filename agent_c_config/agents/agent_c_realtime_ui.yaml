@@ -5,7 +5,6 @@ agent_description: |
   Levi is the UI/UX specialist for the Agent C Realtime team, focusing on React component development and user interface design. Named after Chris Levine, he works under Hank's supervision to create polished, accessible components that integrate seamlessly with the realtime SDK.
 model_id: "claude-sonnet-4-5"
 tools:
-  - ThinkTools
   - WorkspaceTools
   - AgentCloneTools
   - DynamicCommandTools

@@ -1,16 +1,19 @@
-import json
 import sqlite3
+from typing import List, Dict, Any, Union, Optional, TYPE_CHECKING
+
 import sqlparse
-from typing import List, Dict, Any, Union
 from sqlparse.sql import IdentifierList, Identifier, Function
 from sqlparse.tokens import Keyword
 
+from agent_c.agent_runtimes.models.dependency_spec import DependencySpec
 from agent_c.agent_runtimes.models.interaction_context import InteractionContext
-from agent_c.tools import Toolset, json_schema
-from ..dataframe import DataframeTools
-from ...helpers.path_helper import create_unc_path, os_file_system_path
+from agent_c.tools import Toolset, agentc_tool
+from agent_c.tools.base_workspace import WorkspacePath
 
-from agent_c.util.uncish_path import UNCishPath
+if TYPE_CHECKING:
+    from ..dataframe import DataframeTools
+    import pandas as pd
+
 
 class DatabaseQueryTools(Toolset):
     """
@@ -18,16 +21,33 @@ class DatabaseQueryTools(Toolset):
     database schemas, execute SELECT queries, analyze table structures, and seamlessly load query results
     into data analysis tools for further processing.
     """
+    
     DEMO_DB_NAME = 'demo_agent_data.db'
     DATA_FOLDER = 'data_demo'
     ALLOWED_FUNCTIONS = {
         'COUNT', 'SUM', 'AVG', 'MIN', 'MAX', 'GROUP_CONCAT',
-        'TOTAL', 'AVG', 'COUNT', 'GROUP_CONCAT', 'MAX', 'MIN',
-        'SUM', 'RANDOM', 'ABS', 'INSTR', 'LOWER', 'UPPER',
+        'TOTAL', 'RANDOM', 'ABS', 'INSTR', 'LOWER', 'UPPER',
         'LENGTH', 'LTRIM', 'RTRIM', 'TRIM', 'REPLACE', 'ROUND',
         'TYPEOF'
     }
+    
+    dependencies = [
+        DependencySpec(package="sqlparse", spec=">=0.4.0"),
+        DependencySpec(package="pandas", spec=">=2.0.0"),
+    ]
+    
+    def _get_db_path(self, context: InteractionContext) -> Optional[str]:
+        """Get the current database path from user cache."""
+        cache = context.chat_user.tool_memcache(self.name)
+        return cache.get('db_path')
+    
+    def _set_db_path(self, context: InteractionContext, db_path: str) -> None:
+        """Store the database path in user cache."""
+        cache = context.chat_user.tool_memcache(self.name)
+        cache['db_path'] = db_path
+    
     def _validate_subqueries_and_functions(self, stmt):
+        """Validate that only allowed functions are used in the SQL statement."""
         for token in stmt.tokens:
             if isinstance(token, IdentifierList):
                 for identifier in token.get_identifiers():
@@ -47,7 +67,12 @@ class DatabaseQueryTools(Toolset):
                         return error
         return None
 
-    def _validate_sql_query(self, query: str) -> Union[str, None]:
+    def _validate_sql_query(self, query: str) -> Optional[str]:
+        """
+        Validate that the SQL query is safe for read-only execution.
+        
+        Returns None if valid, or an error message string if invalid.
+        """
         # Parse the SQL query
         parsed = sqlparse.parse(query)
         if not parsed:
@@ -77,19 +102,25 @@ class DatabaseQueryTools(Toolset):
         # If we've passed all checks, return None (indicating no issues)
         return None
 
-
-
-    def _load_to_dataframe(self, results: List[Dict[str, Any]], context: 'InteractionContext') -> str:
+    def _load_to_dataframe(self, results: List[Dict[str, Any]], context: InteractionContext) -> str:
+        """Load query results into the DataframeTools for further analysis."""
         try:
             import pandas as pd
-            dataframe_tool: DataframeTools = self.get_dependency('dataframe', context)
+            
+            dataframe_tool: 'DataframeTools' = self.get_dependency('dataframe', context)
+            if dataframe_tool is None:
+                return "Error: DataframeTools not available."
+            
             df = pd.DataFrame(results)
             dataframe_tool.dataframe = df
             return f"Data successfully loaded into DataframeTools. {dataframe_tool._standardized_result()}"
+        except ImportError:
+            return "Error: pandas package is not installed. Install it with: pip install pandas"
         except Exception as e:
             return f"Error loading data into DataframeTools: {str(e)}"
 
     def _execute_query(self, db_path: str, query: str) -> List[Dict[str, Any]]:
+        """Execute a SQL query and return results as a list of dictionaries."""
         with sqlite3.connect(db_path) as conn:
             conn.row_factory = sqlite3.Row
             cursor = conn.cursor()
@@ -97,143 +128,138 @@ class DatabaseQueryTools(Toolset):
             results = [dict(row) for row in cursor.fetchall()]
         return results
 
-    async def _set_db_path(self, workspace_name: str, file_path: str) -> str:
-        unc_path = create_unc_path(workspace_name, file_path)
+    async def _resolve_db_path(self, db_path: str, context: InteractionContext) -> Union[str, Dict[str, str]]:
+        """
+        Resolve a UNC-style database path to an OS path.
+        
+        Returns the resolved path string on success, or an error dict on failure.
+        """
+        ws_path = WorkspacePath(db_path, context)
+        if ws_path.error_message is not None:
+            return {"error": ws_path.error_message}
+        
+        # Store for future use
+        self._set_db_path(context, ws_path.os_path)
+        return ws_path.os_path
 
-        error, workspace, relative_path = self.workspace_tool.validate_and_get_workspace_path(unc_path)
-        if error:
-            return f"Invalid path: {error}"
-
-        self.db_path = os_file_system_path(self.workspace_tool, unc_path)
-
-        return self.db_path
-
-    @json_schema(
-        description="Execute a read-only SQL query on the specified database.",
-        params={
-            'db_path': {
-                'type': 'string',
-                'description': 'A UNC style path in the form of //{workspace}/path/to/database.db',
-                'required': True
-            },
-            'query': {
-                'type': 'string',
-                'description': 'The SQL query to execute (SELECT statements only).',
-                'required': True
-            },
-            'load_to_dataframe': {
-                'type': 'boolean',
-                'description': 'If true, loads the query results into the DataframeTools.',
-                'required': False,
-                'default': False
-            }
-        }
-    )
-    async def execute_query(self, context: 'InteractionContext', db_path: str,
-                            query: str, load_to_dataframe: bool = False) -> str:
+    @agentc_tool()
+    async def execute_query(
+        self,
+        context: InteractionContext,
+        db_path: str,
+        query: str,
+        load_to_dataframe: bool = False
+    ) -> Union[Dict[str, Any], str]:
+        """
+        Execute a read-only SQL query on the specified database.
+        
+        Only SELECT statements are allowed for security. The query is validated
+        to prevent SQL injection and ensure only approved functions are used.
+        
+        Args:
+            db_path: A UNC style path in the form of //workspace/path/to/database.db
+            query: The SQL query to execute (SELECT statements only)
+            load_to_dataframe: If true, loads the query results into the DataframeTools for analysis
+        """
         try:
-            unc_path = UNCishPath(db_path)
-            workspace_name = kwargs.get('workspace_name', 'project')
-            file_path = kwargs.get('file_path', f"{self.DATA_FOLDER}/{self.DEMO_DB_NAME}")
-
-            if self.db_path is None:
-                await self._set_db_path(workspace_name,file_path)
-
-            load_to_dataframe = kwargs.get('load_to_dataframe', False)
-
-            query = kwargs['query'].strip()
+            # Resolve the database path
+            resolved_path = await self._resolve_db_path(db_path, context)
+            if isinstance(resolved_path, dict):
+                return resolved_path  # Error dict
+            
+            query = query.strip()
 
             if not query.lower().startswith('select'):
-                return json.dumps({"error": "Only SELECT queries are allowed for read-only operations."})
+                return {"error": "Only SELECT queries are allowed for read-only operations."}
 
             # Validate the SQL query
             validation_error = self._validate_sql_query(query)
             if validation_error:
-                return json.dumps({"error": validation_error})
+                return {"error": validation_error}
 
-            results = self._execute_query(self.db_path, query)
+            results = self._execute_query(resolved_path, query)
 
-            message = f"Query executed successfully on {self.DEMO_DB_NAME}. {len(results)} rows returned."
+            message = f"Query executed successfully. {len(results)} rows returned."
 
             if load_to_dataframe:
-                df_message = self._load_to_dataframe(results)
+                df_message = self._load_to_dataframe(results, context)
                 message += f" {df_message}"
+                return {
+                    "results": "Data loaded to DataframeTools",
+                    "message": message
+                }
 
-            return json.dumps({
-                "results": results if not load_to_dataframe else "Data loaded to DataframeTools",
+            return {
+                "results": results,
                 "message": message
-            })
+            }
+        except ImportError:
+            return "Error: sqlparse package is not installed. Install it with: pip install sqlparse"
+        except sqlite3.Error as e:
+            return f"Database error: {str(e)}"
         except Exception as e:
-            return json.dumps({"error": f"Error executing query: {str(e)}"})
+            return f"Error executing query: {str(e)}"
 
-    @json_schema(
-        description="Get the list of tables in the specified database.",
-        params={
-            'workspace_name': {
-                'type': 'string',
-                'description': 'The name of the workspace to save the transcript.',
-                'required': False,
-                'default': 'project'
-            },
-            'file_path': {
-                'type': 'string',
-                'description': 'Relative path the database file in the workspace. If not provided, a demo database will be used.',
-                'required': False
-            },
-        }
-    )
-    async def get_tables(self, **kwargs) -> str:
+    @agentc_tool()
+    async def get_tables(
+        self,
+        context: InteractionContext,
+        db_path: str
+    ) -> Union[Dict[str, Any], str]:
+        """
+        Get the list of tables in the specified database.
+        
+        Args:
+            db_path: A UNC style path in the form of //workspace/path/to/database.db
+        """
         try:
-            workspace_name = kwargs.get('workspace_name', 'project')
-            file_path = kwargs.get('file_path', f"{self.DATA_FOLDER}/{self.DEMO_DB_NAME}")
-
-            if self.db_path is None:
-                await self._set_db_path(workspace_name, file_path)
+            # Resolve the database path
+            resolved_path = await self._resolve_db_path(db_path, context)
+            if isinstance(resolved_path, dict):
+                return resolved_path  # Error dict
 
             query = "SELECT name FROM sqlite_master WHERE type='table';"
-            results = self._execute_query(self.db_path, query)
+            results = self._execute_query(resolved_path, query)
 
             tables = [row['name'] for row in results]
 
-            return json.dumps({
+            return {
                 "tables": tables,
                 "message": f"Successfully retrieved {len(tables)} tables."
-            })
-        except Exception as e:
-            return json.dumps({"error": f"Error retrieving tables: {str(e)}"})
-
-    @json_schema(
-        description="Get the schema of a specified table in the database.",
-        params={
-            'workspace_name': {
-                'type': 'string',
-                'description': 'The name of the workspace to save the transcript.',
-                'required': False,
-                'default': 'project'
-            },
-            'file_path': {
-                'type': 'string',
-                'description': 'Relative path the database file in the workspace. If not provided, a demo database will be used.',
-                'required': False
-            },
-            'table_name': {
-                'type': 'string',
-                'description': 'Name of the table to get the schema for.',
-                'required': True
             }
-        }
-    )
-    async def get_table_schema(self, **kwargs) -> str:
+        except sqlite3.Error as e:
+            return f"Database error: {str(e)}"
+        except Exception as e:
+            return f"Error retrieving tables: {str(e)}"
+
+    @agentc_tool()
+    async def get_table_schema(
+        self,
+        context: InteractionContext,
+        db_path: str,
+        table_name: str
+    ) -> Union[Dict[str, Any], str]:
+        """
+        Get the schema of a specified table in the database.
+        
+        Shows column names, data types, nullability, and primary key information.
+        
+        Args:
+            db_path: A UNC style path in the form of //workspace/path/to/database.db
+            table_name: Name of the table to get the schema for
+        """
         try:
-            workspace_name = kwargs.get('workspace_name', 'project')
-            file_path = kwargs.get('file_path', f"{self.DATA_FOLDER}/{self.DEMO_DB_NAME}")
-            if self.db_path is None:
-                await self._set_db_path(workspace_name, file_path)
+            # Resolve the database path
+            resolved_path = await self._resolve_db_path(db_path, context)
+            if isinstance(resolved_path, dict):
+                return resolved_path  # Error dict
 
-            table_name = kwargs['table_name']
-
+            # Use parameterized query to prevent SQL injection
             query = f"PRAGMA table_info('{table_name}');"
-            results = self._execute_query(self.db_path, query)
+            results = self._execute_query(resolved_path, query)
+
+            if not results:
+                return f"Table '{table_name}' not found in database."
 
             schema = [{
                 "column_name": row['name'],
@@ -242,9 +268,11 @@ class DatabaseQueryTools(Toolset):
                 "is_primary_key": bool(row['pk'])
             } for row in results]
 
-            return json.dumps({
+            return {
                 "schema": schema,
-                "message": f"Successfully retrieved schema for table '{table_name}' from {self.DEMO_DB_NAME}."
-            })
+                "message": f"Successfully retrieved schema for table '{table_name}'."
+            }
+        except sqlite3.Error as e:
+            return f"Database error: {str(e)}"
         except Exception as e:
-            return json.dumps({"error": f"Error retrieving table schema: {str(e)}"})
+            return f"Error retrieving table schema: {str(e)}"

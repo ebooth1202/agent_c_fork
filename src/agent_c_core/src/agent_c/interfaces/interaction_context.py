@@ -4,6 +4,7 @@ from types import MethodType
 from typing import Any, Callable, Dict, Optional
 
 from agent_c.interfaces.render_logic import RenderLogicInterface
+from agent_c.util.observable import AsyncObservableMixin
 
 HelperFn = Callable[..., Any]
 
@@ -27,8 +28,9 @@ if TYPE_CHECKING:
     from agent_c.interfaces.input.interaction_inputs import InteractionInputs
 
 
-class AbstractInteractionContext(AbstractUserNotifier, RenderLogicInterface):
-    """Abstract base class for interaction context."""
+class AbstractInteractionContext(AsyncObservableMixin, RenderLogicInterface):
+    """Abstract base class for interaction context.
+    """
 
     def __init__(
             self,
@@ -65,6 +67,7 @@ class AbstractInteractionContext(AbstractUserNotifier, RenderLogicInterface):
             chat_session_manager: The chat session manager
             helpers: Optional dictionary of helper functions to register
         """
+        super().__init__()
         self.chat_session = chat_session
         self.chat_user = chat_user
         self.inputs = inputs
@@ -107,7 +110,9 @@ class AbstractInteractionContext(AbstractUserNotifier, RenderLogicInterface):
 
     @interaction_id.setter
     def interaction_id(self, value: str) -> None:
+        old = self.interaction_id
         self._interaction_id = value
+        self.trigger('interaction_id_changed', old, value)
 
     @property
     def chat_session(self) -> Optional['AbstractChatSession']:
@@ -151,7 +156,9 @@ class AbstractInteractionContext(AbstractUserNotifier, RenderLogicInterface):
 
     @agent_runtime.setter
     def agent_runtime(self, value: 'AbstractAgentRuntime') -> None:
+        old = self.agent_runtime
         self._agent_runtime = value
+        self.trigger('agent_runtime_changed', old, value)
 
     @property
     def tool_providers(self) -> Optional[ToolProviderDict]:
@@ -207,17 +214,6 @@ class AbstractInteractionContext(AbstractUserNotifier, RenderLogicInterface):
     @block_loader.setter
     def block_loader(self, value: 'AbstractBlockLoader') -> None:
         self._block_loader = value
-
-    @property
-    def notifier(self) -> Optional['AbstractUserNotifier']:
-        """The notifier to use for sending messages to the user."""
-        if hasattr(self, '_notifier'):
-            return self._notifier
-        return None
-
-    @notifier.setter
-    def notifier(self, value: 'AbstractUserNotifier') -> None:
-        self._notifier = value
 
     @property
     def env_provider(self) -> Optional['AbstractEnvProvider']:

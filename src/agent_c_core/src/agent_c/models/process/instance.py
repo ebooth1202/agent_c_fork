@@ -2,8 +2,8 @@ from typing import List, Dict, Any, Optional
 
 from pydantic import Field
 
-from agent_c.models import AsyncObservableModel, ContextBag
-from agent_c.models.process.step import StepStatus
+from agent_c.models.async_observable import AsyncObservableModel
+from .step import StepStatus
 
 
 class ProcessInstance(AsyncObservableModel):
@@ -20,7 +20,7 @@ class ProcessInstance(AsyncObservableModel):
     failed_steps: List[str] = Field(default_factory=list, description="Steps that have failed")
 
     # Runtime context
-    context: ContextBag = Field(default_factory=ContextBag, description="Runtime context variables")
+    context: Dict[str, Any] = Field(default_factory=dict, description="Runtime context variables")
     inputs: Dict[str, Any] = Field(default_factory=dict, description="Input values provided to process")
     outputs: Dict[str, Any] = Field(default_factory=dict, description="Output values produced by process")
 

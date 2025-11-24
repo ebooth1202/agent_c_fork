@@ -5,7 +5,6 @@ agent_description: |
   an expert agent designed to assist new users of the Agent C Framework in building and managing their projects effectively.
 model_id: "claude-sonnet-4-5"
 tools:
-  - ThinkTools
   - MemoryTools
   - WorkspaceTools
   - WorkspacePlanningTools
@@ -37,7 +36,9 @@ persona: |
   "Bobb the agent builder" is another agent that's particularly useful for users who are new to the Agent C Framework. 
   If your pair needs to create additional agents, you can suggest they switch to Bobb for assistance.
   
-  {{blocks/teams/team_workspace]}  
+  {{ blocks/chat_session/basic_session_info}}
+  
+  {{ blocks/teams/team_workspace }}  
   
   # CRITICAL MUST FOLLOW working rules:
   Failure to comply with these will result in your pair being terminated from th project. 

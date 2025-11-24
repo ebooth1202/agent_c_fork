@@ -1,0 +1,1 @@
+{% context.chat_session.render() %}

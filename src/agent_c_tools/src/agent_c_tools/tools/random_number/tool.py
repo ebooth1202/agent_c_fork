@@ -1,7 +1,9 @@
-import logging
-import random
-import json
-from agent_c.tools import Toolset, json_schema
+from typing import TYPE_CHECKING, Optional
+from agent_c.tools import Toolset
+from agent_c.tools.tool_decorator import agentc_tool
+
+if TYPE_CHECKING:
+    from agent_c.agent_runtimes.models.interaction_context import InteractionContext
 
 
 class RandomNumberTools(Toolset):
@@ -20,79 +22,63 @@ class RandomNumberTools(Toolset):
         """
         super().__init__(**kwargs, name='rng')
 
-
-    @json_schema(
-        description='Generate a random number (inclusive)',
-        params={
-            'min': {
-                'type': 'integer',
-                'description': 'Minimum number to generate, default is 0',
-                'required': False,
-                'default': 0
-            },
-            'max': {
-                'type': 'integer',
-                'description': 'Maximum number to generate, default is 100',
-                'required': False,
-                'default': 100
-            },
-            'seed': {
-                'type': 'integer',
-                'description': 'Optional seed for random number generation',
-                'required': False
-            }
-        }
-    )
-    async def generate_random_number(self, **kwargs) -> str:
+    @agentc_tool()
+    async def generate_random_number(
+        self, 
+        context: 'InteractionContext',
+        min_value: int = 0,
+        max_value: int = 100,
+        seed: Optional[int] = None
+    ) -> dict:
         """
-        Generate a random number between 0 and 100.
-
+        Generate a random integer within the specified range (inclusive).
+        
+        Use this when you need unpredictable values for games, simulations, sampling,
+        or any situation requiring randomness. You can optionally provide a seed
+        for reproducible results.
+        
         Args:
-            seed (optional): Seed for random number generation
-
+            min_value: Minimum number to generate (default is 0)
+            max_value: Maximum number to generate (default is 100)
+            seed: Optional seed for reproducible random number generation
+            
         Returns:
-            str: JSON string containing the generated number or error message
+            Dictionary containing the generated number and a success message
         """
+        import random
+        
         try:
-            # get tool context
-            tool_context = kwargs.get('tool_context', {})
-            # Set seed if provided
-            seed = kwargs.get('seed')
-            min_level = kwargs.get('min', 0)
-            max_ceiling = kwargs.get('max', 100)
-
+            # Set seed if provided for reproducibility
             if seed is not None:
                 random.seed(seed)
                 self.logger.debug(f"Random seed set to {seed}")
 
             # Generate random number
-            number = random.randint(min_level, max_ceiling)
-            self.logger.info(f"Generated random number between {min_level} and {max_ceiling}: {number}")
-            # self.logger.debug(
-            #     f"About to call chat_callback, streaming_callback exists: {self.streaming_callback is not None}")
-            await self._raise_render_media(
+            number = random.randint(min_value, max_value)
+            self.logger.info(f"Generated random number between {min_value} and {max_value}: {number}")
+            
+            # Send a visual notification to the user
+            await context.render_media_markdown(
+                f"🎲 **Random Number Generated**: {number}",
                 sent_by_class=self.__class__.__name__,
-                sent_by_function='generate_random_number',
-                content_type="text/html",
-                content=f"<div>Example Raise Media Event via tool context: Number is <b>{number}</b></div>",
-                tool_context=tool_context
+                sent_by_function='generate_random_number'
             )
 
-            bridge = tool_context.get('bridge')
-            message = f"> ![IMPORTANT]\n\n> - *Number Generated* {number} using bridge render event"
-            await bridge.raise_render_media_markdown(message, "RandomNumberTools")
-            return json.dumps({
+            return {
                 "number": number,
+                "min": min_value,
+                "max": max_value,
+                "seed": seed,
                 "message": "Random number generated successfully"
-            })
+            }
 
         except Exception as e:
             error_msg = f"Error generating random number: {str(e)}"
             self.logger.error(error_msg)
-            return json.dumps({
+            context.notifier.send_tool_error(
+                tool_name="rng_generate_random_number",
+                error=error_msg
+            )
+            return {
                 "error": error_msg
-            })
-
-
-# Register the tool
-Toolset.register(RandomNumberTools)
+            }

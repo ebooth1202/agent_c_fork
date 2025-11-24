@@ -1,4 +1,4 @@
-from typing import Optional, List, Dict, Any
+from typing import Optional, List, Dict, Any, Union
 
 from pydantic import Field
 
@@ -15,15 +15,25 @@ class StateMachineOrchestrator(AsyncObservableModel):
     instances: Dict[str, StateMachineInstance] = Field(default_factory=dict,
                                                        description="State machine instances by name",
                                                        exclude=True)
+    def machine_count(self) -> int:
+        """Get the count of managed state machines"""
+        return len(self.instances)
 
-    def add_machine(self, name: str, template: StateMachineTemplate) -> StateMachineInstance:
+    def add_machine(self, name: str, template: Union[StateMachineTemplate, StateMachineInstance]) -> StateMachineInstance:
         """Add a new state machine from a template"""
+        instance = None
+        if isinstance(template, StateMachineInstance):
+            instance = template
+            template = instance.template
+
         if name not in self.templates:
             self.trigger('template_added', name=name, template=template)
 
         self.templates[name] = template
 
-        instance = StateMachineInstance(name, template)
+        if instance is None:
+            instance = StateMachineInstance(name, template)
+
         self.instances[name] = instance
         self.trigger('machine_added', name=name, instance=instance)
 
@@ -62,4 +72,4 @@ class StateMachineOrchestrator(AsyncObservableModel):
         super().model_post_init(__context)
         for name, template in self.templates.items():
             instance = StateMachineInstance(name, template)
-            self._instances[name] = instance
+            self.instances[name] = instance

@@ -1,7 +1,8 @@
 from typing import Optional, Dict, List
 
 from agent_c.config.saved_chat import SavedChatLoader
-from agent_c.chat.models.chat_session import ChatSession, ChatSessionQueryResponse, ChatSessionIndexEntry
+from agent_c.chat.models.chat_session import ChatSession
+from agent_c.chat.models.chat_session_index import ChatSessionQueryResponse, ChatSessionIndexEntry
 from agent_c.interfaces.chat_session_manager import AbstractChatSessionManager
 from agent_c.util.logging_utils import LoggingManager
 

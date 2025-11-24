@@ -1,17 +1,23 @@
-from enum import Enum
-from typing import Dict, Any, List, Literal, Optional
 import json
+import logging
+from enum import Enum
+from typing import Dict, Any, List, Literal, Optional, TYPE_CHECKING
 from datetime import datetime
 from collections import Counter
+
 import requests
 
-from agent_c.tools import json_schema, Toolset
-from ....helpers.media_file_html_helper import get_file_html
-from ....helpers.path_helper import ensure_file_extension, create_unc_path, os_file_system_path
+from agent_c.tools import agentc_tool
+from agent_c.agent_runtimes.models.dependency_spec import DependencySpec
+from agent_c_tools.helpers.workspace_helpers import WorkspaceHelper
 from ..base import YouTubeBase, YouTubeError
+
+if TYPE_CHECKING:
+    from agent_c.models import InteractionContext
 
 
 class CommentOrderType(str, Enum):
+    """Order types for comment retrieval."""
     RELEVANCE = "relevance"  # Top comments first
     TIME = "time"  # Most recent first
 
@@ -22,105 +28,64 @@ class YouTubeCommentsError(YouTubeError):
 
 
 class YoutubeCommentsTools(YouTubeBase):
-    """
-    YouTube video comment retrieval and analysis tool.
+    """YouTube video comment retrieval and analysis tools."""
     
-    This toolset provides comprehensive access to YouTube video comments, enabling retrieval,
-    analysis, and insights generation from comment data. It supports comment sorting,
-    reply inclusion, and sentiment analysis.
-    
-    Available Methods:
-        - fetch_comments: Retrieve comments from a YouTube video with sorting and filtering options
-        - analyze_comments: Analyze comments for insights including engagement metrics and trends
-    
-    Key Features:
-        - Multiple comment ordering options (relevance, time)
-        - Reply comment inclusion
-        - Comment engagement metrics (likes, reply counts)
-        - Temporal analysis of comment activity
-        - Top commenter identification
-        - Most liked and most discussed comment tracking
-        - Automatic caching for performance
-        - Workspace file integration for large datasets
-    
-    Requirements:
-        - YouTube Data API v3 credentials (via YouTubeBase)
-        - WorkspaceTools (for file operations)
-        - requests Python package
-    
-    Usage Notes:
-        - Uses pagination to retrieve all requested comments
-        - Returns only first 10 comments in preview; full results saved to workspace
-        - Caching reduces API quota usage on repeated queries
-        - Analysis includes engagement over time and top contributors
-    """
+    dependencies = [
+        DependencySpec(package="requests", spec=">=2.28.0"),
+    ]
+
     def __init__(self, **kwargs):
         super().__init__(**kwargs, name='youtube_comments')
 
-    @json_schema(
-        'Fetch comments from a YouTube video with sorting options',
-        {
-            'video_url': {
-                'type': 'string',
-                'description': 'The URL of the YouTube video.',
-                'required': True
-            },
-            'max_comments': {
-                'type': 'integer',
-                'description': 'Maximum number of comments to fetch. Default is 100.',
-                'required': False,
-                'default': 100
-            },
-            'order': {
-                'type': 'string',
-                'description': 'Order of comments: "relevance" (top comments) or "time" (most recent). Default is relevance.',
-                'enum': ['relevance', 'time'],
-                'required': False,
-                'default': 'relevance'
-            },
-            'include_replies': {
-                'type': 'boolean',
-                'description': 'Whether to include reply comments. Default is False.',
-                'required': False,
-                'default': False
-            },
-            'workspace_name': {
-                'type': 'string',
-                'description': 'The name of the workspace to save the transcript.',
-                'required': False,
-                'default': 'project'
-            },
-            'file_path': {
-                'type': 'string',
-                'description': 'The path for saving the transcript file. Defaults to the workspace root.',
-                'required': False
-            },
-            'file_name': {
-                'type': 'string',
-                'description': 'The name for saving the comments file. Defaults to video_id_comments.',
-                'required': False
-            }
-        }
-    )
-    async def fetch_comments(self, **kwargs) -> str:
-        try:
-            video_url = kwargs.get('video_url')
-            max_comments = kwargs.get('max_comments', 100)
-            order = kwargs.get('order', 'relevance')
-            include_replies = kwargs.get('include_replies', False)
-            file_name = kwargs.get('file_name')
-            workspace_name = kwargs.get('workspace_name', 'project')
-            file_path = kwargs.get('file_path')
-            tool_context = kwargs.get('tool_context', {})
+    @agentc_tool()
+    async def fetch_comments(
+        self,
+        context: 'InteractionContext',
+        video_url: str,
+        file_path: str,
+        workspace_name: str = 'project',
+        max_comments: int = 100,
+        order: Literal['relevance', 'time'] = 'relevance',
+        include_replies: bool = False,
+        file_name: Optional[str] = None
+    ) -> Dict[str, Any]:
+        """
+        Fetch comments from a YouTube video with sorting and filtering options.
+        
+        Use this to retrieve user comments from a YouTube video. The comments can be ordered by
+        relevance (top comments) or time (most recent). Optionally include reply comments.
 
+        Args:
+            video_url: The URL of the YouTube video
+            file_path: The path for saving the comments file in the workspace
+            workspace_name: The name of the workspace to save comments (default: 'project')
+            max_comments: Maximum number of comments to fetch (default: 100)
+            order: Order of comments - "relevance" for top comments or "time" for most recent (default: 'relevance')
+            include_replies: Whether to include reply comments (default: False)
+            file_name: Optional custom name for the file (defaults to video_id_comments)
+
+        Returns:
+            Preview of comments (first 10), total count, and file path information
+        """
+        try:
             video_id = self._extract_video_id(video_url)
             if not video_id:
-                self.logger.error(f'Invalid YouTube URL: {video_url}')
-                return self._error_response('Invalid YouTube URL or Video ID could not be extracted.')
+                error_msg = f'Invalid YouTube URL or Video ID could not be extracted: {video_url}'
+                self.logger.error(error_msg)
+                context.notifier.send_tool_error(self.name, error_msg)
+                return error_msg
+
+            # Get API key
+            api_key = self._get_api_key(context)
+            if not api_key:
+                error_msg = "YouTube API key not configured. Set GOOGLE_YOUTUBE_API_KEY environment variable."
+                context.notifier.send_tool_error(self.name, error_msg)
+                return error_msg
 
             # Create a unique cache key based on the fetch parameters
-            cache_key = f"comments_{video_id}_{order}_{include_replies}_{max_comments}"
-            cached_comments = self.tool_cache.get(cache_key)
+            user_id = context.chat_user.user_id
+            cache_key = f"{user_id}_comments_{video_id}_{order}_{include_replies}_{max_comments}"
+            cached_comments = context.tool_cache.get(cache_key)
 
             if cached_comments:
                 self.logger.debug(f'Found cached comments for video: {video_id}')
@@ -129,52 +94,83 @@ class YoutubeCommentsTools(YouTubeBase):
                 self.logger.debug(f'Fetching comments for video: {video_id}')
                 comments = await self._fetch_youtube_comments(
                     video_id=video_id,
+                    api_key=api_key,
                     max_comments=max_comments,
                     order=order,
-                    include_replies=include_replies
+                    include_replies=include_replies,
+                    context=context
                 )
                 # Cache the full results
-                self.tool_cache.set(cache_key, json.dumps(comments), expire=self.cache_expire)
+                context.tool_cache.set(cache_key, json.dumps(comments), expire=self.cache_expire)
 
             # Save full results to file
-            file_name = file_name if file_name else f"{video_id}_comments_{order}"
-            await self._save_data(data=comments, data_type='comments',
-                                  file_name=file_name, file_path=file_path, workspace_name=workspace_name,
-                                  tool_context=tool_context)
+            final_file_name = file_name if file_name else f"{video_id}_comments_{order}"
+            
+            # Get workspace tools dependency
+            workspace_tools_src = self.get_dependency('WorkspaceTools', context)
+            if workspace_tools_src is None:
+                error_msg = "WorkspaceTools dependency not available"
+                context.notifier.send_tool_error(self.name, error_msg)
+                return error_msg
+            
+            workspace_tools = WorkspaceHelper(workspace_tools_src)
+
+            saved_path = await workspace_tools.write_and_notify(
+                workspace_name=workspace_name,
+                file_path=file_path or final_file_name,
+                data=comments,
+                extension='json',
+                context=context,
+                notification_message=f"YouTube comments saved ({len(comments)} comments)"
+            )
 
             self.logger.info(f'Fetched {len(comments)} comments for video: {video_id}')
 
             # Return limited preview in response
             preview_comments = comments[:10]  # Always return only first 10 for preview
 
-            return json.dumps({
+            return {
                 'instruction': 'Only a snippet of comments is returned for preview. Full comments are saved in workspace and cache.',
                 'comments': preview_comments,
                 'total_comments': len(comments),
                 'order_type': order,
-                'file_path': file_path,
-                'cache_key': cache_key  # Return cache key for analysis to use
-            })
+                'file_path': saved_path,
+                'cache_key': cache_key
+            }
 
+        except YouTubeError as e:
+            error_msg = str(e)
+            self.logger.error(f'YouTube error in fetch_comments: {error_msg}')
+            context.notifier.send_tool_error(self.name, error_msg)
+            return error_msg
         except Exception as e:
-            self.logger.error(f'Error in fetch_comments: {str(e)}')
-            return self._error_response(str(e))
+            error_msg = f'Error in fetch_comments: {str(e)}'
+            self.logger.error(error_msg)
+            context.notifier.send_tool_error(self.name, error_msg)
+            return error_msg
 
     async def _fetch_youtube_comments(
-            self,
-            video_id: str,
-            max_comments: int,
-            order: Literal['relevance', 'time'] = 'relevance',
-            include_replies: bool = False
+        self,
+        video_id: str,
+        api_key: str,
+        max_comments: int,
+        order: Literal['relevance', 'time'],
+        include_replies: bool,
+        context: 'InteractionContext'
     ) -> List[Dict[str, Any]]:
         """
         Fetch comments from YouTube API with enhanced ordering and reply support.
 
         Args:
             video_id: The YouTube video ID
+            api_key: YouTube API key
             max_comments: Maximum number of comments to fetch
             order: 'relevance' for top comments or 'time' for most recent
             include_replies: Whether to fetch reply comments
+            context: Interaction context
+
+        Returns:
+            List of comment dictionaries
         """
         comments = []
         page_token = ""
@@ -182,7 +178,7 @@ class YoutubeCommentsTools(YouTubeBase):
 
         while len(comments) < max_comments:
             params = {
-                "key": self.api_key,
+                "key": api_key,
                 "part": "snippet,replies",
                 "videoId": video_id,
                 "maxResults": min(100, max_comments - len(comments)),
@@ -231,108 +227,123 @@ class YoutubeCommentsTools(YouTubeBase):
                 if not page_token:
                     break
             else:
-                self._handle_api_error(response)
+                self._handle_api_error(response, context)
 
         return comments[:max_comments]
 
-    @json_schema(
-        'Analyze YouTube comments for insights with ordering support',
-        {
-            'video_url': {
-                'type': 'string',
-                'description': 'The URL of the YouTube video.',
-                'required': True
-            },
-            'max_comments': {
-                'type': 'integer',
-                'description': 'Maximum number of comments to analyze. Default is 100.',
-                'required': False,
-                'default': 100
-            },
-            'order': {
-                'type': 'string',
-                'description': 'Order of comments: "relevance" (top comments) or "time" (most recent). Default is relevance.',
-                'enum': ['relevance', 'time'],
-                'required': False,
-                'default': 'relevance'
-            },
-            'include_replies': {
-                'type': 'boolean',
-                'description': 'Whether to include reply comments in analysis. Default is False.',
-                'required': False
-            },
-            'workspace_name': {
-                'type': 'string',
-                'description': 'The name of the workspace to save the transcript.',
-                'required': False,
-                'default': 'project'
-            },
-            'file_path': {
-                'type': 'string',
-                'description': 'The path for saving the transcript file. Defaults to the workspace root.',
-                'required': False
-            },
-            'file_name': {
-                'type': 'string',
-                'description': 'The name for saving the analysis file. Defaults to video_id_analysis.',
-                'required': False
-            }
-        }
-    )
-    async def analyze_comments(self, **kwargs) -> str:
-        try:
-            video_url = kwargs.get('video_url')
-            max_comments = kwargs.get('max_comments', 100)
-            order = kwargs.get('order', 'relevance')
-            include_replies = kwargs.get('include_replies', False)
-            file_name = kwargs.get('file_name')
-            workspace_name = kwargs.get('workspace_name', 'project')
-            file_path = kwargs.get('file_path')
-            tool_context = kwargs.get('tool_context', {})
+    @agentc_tool()
+    async def analyze_comments(
+        self,
+        context: 'InteractionContext',
+        video_url: str,
+        file_path: str,
+        workspace_name: str = 'project',
+        max_comments: int = 100,
+        order: Literal['relevance', 'time'] = 'relevance',
+        include_replies: bool = False,
+        file_name: Optional[str] = None
+    ) -> Dict[str, Any]:
+        """
+        Analyze YouTube comments for insights including engagement metrics and trends.
+        
+        Use this to get statistical analysis of video comments including top commenters,
+        engagement over time, most liked comments, and conversation trends.
 
+        Args:
+            video_url: The URL of the YouTube video
+            file_path: The path for saving the analysis file in the workspace
+            workspace_name: The name of the workspace to save analysis (default: 'project')
+            max_comments: Maximum number of comments to analyze (default: 100)
+            order: Order of comments - "relevance" or "time" (default: 'relevance')
+            include_replies: Whether to include reply comments in analysis (default: False)
+            file_name: Optional custom name for the analysis file (defaults to video_id_analysis)
+
+        Returns:
+            Analysis results including engagement metrics, top commenters, and trends
+        """
+        try:
             video_id = self._extract_video_id(video_url)
             if not video_id:
-                return self._error_response('Invalid YouTube URL or Video ID could not be extracted.')
+                error_msg = 'Invalid YouTube URL or Video ID could not be extracted.'
+                context.notifier.send_tool_error(self.name, error_msg)
+                return error_msg
 
             # Try to get from cache first
-            cache_key = f"comments_{video_id}_{order}_{include_replies}_{max_comments}"
-            cached_comments = self.tool_cache.get(cache_key)
+            user_id = context.chat_user.user_id
+            cache_key = f"{user_id}_comments_{video_id}_{order}_{include_replies}_{max_comments}"
+            cached_comments = context.tool_cache.get(cache_key)
 
             if cached_comments:
                 self.logger.debug(f'Using cached comments for analysis: {video_id}')
                 comments = json.loads(cached_comments)
             else:
                 # If not in cache, fetch them (this will also cache them)
-                comments_result = json.loads(await self.fetch_comments(**kwargs))
+                comments_result = await self.fetch_comments(
+                    context=context,
+                    video_url=video_url,
+                    file_path=file_path,
+                    workspace_name=workspace_name,
+                    max_comments=max_comments,
+                    order=order,
+                    include_replies=include_replies,
+                    file_name=file_name
+                )
 
-                if 'error' in comments_result:
-                    return self._error_response(f"Failed to fetch comments: {comments_result['error']}")
+                if isinstance(comments_result, str):
+                    return comments_result  # Error message
 
                 # Get from cache using the key returned by fetch_comments
-                cached_comments = self.tool_cache.get(comments_result['cache_key'])
+                cached_comments = context.tool_cache.get(comments_result['cache_key'])
                 comments = json.loads(cached_comments)
 
             analysis = await self._analyze_comments(comments, include_replies)
 
-            file_name = file_name if file_name else f"{video_id}_analysis_{order}"
-            await self._save_data(data=analysis, data_type='analysis', file_name=file_name,
-                                  file_path=file_path, workspace_name=workspace_name, tool_context=tool_context)
+            # Save analysis to file
+            final_file_name = file_name if file_name else f"{video_id}_analysis_{order}"
+            
+            workspace_tools_src = self.get_dependency('WorkspaceTools', context)
+            if workspace_tools_src is None:
+                error_msg = "WorkspaceTools dependency not available"
+                context.notifier.send_tool_error(self.name, error_msg)
+                return error_msg
+            
+            workspace_tools = WorkspaceHelper(workspace_tools_src)
+
+            saved_path = await workspace_tools.write_and_notify(
+                workspace_name=workspace_name,
+                file_path=file_path or final_file_name,
+                data=analysis,
+                extension='json',
+                context=context,
+                notification_message=f"Comment analysis saved ({len(comments)} comments analyzed)"
+            )
 
             self.logger.debug(f'Analyzed {len(comments)} comments for video: {video_id}')
 
-            return json.dumps({
+            return {
                 'analysis': analysis,
-                'file_path': file_path,
+                'file_path': saved_path,
                 'order_type': order
-            })
+            }
 
         except Exception as e:
-            self.logger.error(f'Error in analyze_comments: {str(e)}')
-            return self._error_response(str(e))
+            error_msg = f'Error in analyze_comments: {str(e)}'
+            self.logger.error(error_msg)
+            context.notifier.send_tool_error(self.name, error_msg)
+            return error_msg
 
     @staticmethod
     async def _analyze_comments(comments: List[Dict[str, Any]], include_replies: bool) -> Dict[str, Any]:
-        """Analyze comments for insights with enhanced metrics."""
+        """
+        Analyze comments for insights with enhanced metrics.
+        
+        Args:
+            comments: List of comment dictionaries
+            include_replies: Whether replies are included in the data
+            
+        Returns:
+            Dictionary containing analysis results
+        """
         main_comments = [c for c in comments if not c.get("is_reply", False)]
         reply_comments = [c for c in comments if c.get("is_reply", False)] if include_replies else []
 
@@ -344,8 +355,11 @@ class YoutubeCommentsTools(YouTubeBase):
             "engagement_over_time": {},
             "avg_likes_per_comment": 0,
             "most_liked_comments": sorted(main_comments, key=lambda x: x["likes"], reverse=True)[:5],
-            "most_discussed_comments": sorted(main_comments, key=lambda x: x["reply_count"], reverse=True)[
-                                       :5] if include_replies else []
+            "most_discussed_comments": sorted(
+                main_comments,
+                key=lambda x: x.get("reply_count", 0),
+                reverse=True
+            )[:5] if include_replies else []
         }
 
         # Calculate average likes
@@ -370,40 +384,3 @@ class YoutubeCommentsTools(YouTubeBase):
             analysis["engagement_over_time"][date]["likes"] += comment["likes"]
 
         return analysis
-
-    async def _save_data(self, data: Any, data_type: Literal['comments','analysis'],
-                         workspace_name: str,
-                         file_path: str = None, tool_context: Optional[Dict] = None, **kwargs) -> str:
-        """Save data to a file in the workspace.
-         Args:
-                data: List of search results to save.
-                data_type: Type of data being saved (comments or analysis).
-                workspace_name: Name of the workspace to save the file in.
-                file_path: Relative path and name of the file in the workspace.
-        """
-        file_path = ensure_file_extension(file_path, 'json')
-        unc_path = create_unc_path(workspace_name, file_path)
-        error, workspace, relative_path = self.workspace_tool.validate_and_get_workspace_path(unc_path)
-        if error:
-            return f"Invalid path: {error}"
-        result = await self.workspace_tool.write(path=unc_path, mode='write', data=json.dumps(data, indent=2))
-        result_data = json.loads(result)
-        if 'error' in result_data:
-            return f"Error writing file: {result_data['error']}"
-
-        # Get the full path of the file
-        os_path = os_file_system_path(self.workspace_tool, unc_path)
-
-
-        await self._raise_render_media(
-            sent_by_class=self.__class__.__name__,
-            sent_by_function=f'save_youtube_video_{data_type}',
-            content_type="text/html",
-            content=get_file_html(os_path=os_path, unc_path=unc_path, additional_html=f"Youtube {data_type.capitalize()} saved."),
-            tool_context=tool_context
-        )
-        self.logger.debug(f'Saved data to workspace: {unc_path}')
-        return unc_path
-
-
-Toolset.register(YoutubeCommentsTools, required_tools=['WorkspaceTools'])

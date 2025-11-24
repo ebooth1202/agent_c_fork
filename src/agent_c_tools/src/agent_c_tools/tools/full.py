@@ -1,3 +1,4 @@
+from .agentc import AgentCTools
 from .workspace import WorkspaceTools, LocalStorageWorkspace
 from .web_search import WebSearchTools
 from .web_search import WikipediaTools, HackerNewsTools, TavilyResearchTools
@@ -9,7 +10,6 @@ from .user_bio import UserBioTools
 from .web import WebTools
 from .weather import Weather
 from .random_number import RandomNumberTools
-from .think import ThinkTools
 from .dynamics_crm import DynamicsCrmTools
 from .markdown_to_html_report import MarkdownToHtmlReportTools
 from .css_explorer import CssExplorerTools
@@ -36,11 +36,12 @@ from .microsoft_stream.tool import MicrosoftStreamTools
 from .ace_proto import AceProtoTools
 from .json_explorer import JsonExplorerTools, JsonEditorTools
 from .office_to_markdown import OfficeToMarkdownTools
+from .process import ProcessTools
 
 __all__ = [
     # Essential Tools for good agents
+    'AgentCTools',
     'MemoryTools',
-    'ThinkTools',
     'MarkdownToHtmlReportTools',
     'ToolbeltTools',
 
@@ -114,5 +115,8 @@ __all__ = [
 
     # Office Tools
     'OfficeToMarkdownTools',
+
+    # Process Management
+    'ProcessTools',
 
 ]

@@ -6,7 +6,6 @@ agent_description: |
   the analysis of the first pass in enhanced with additional information from internal dependencies, helpers, models etc.
 model_id: "claude-sonnet-4-5"
 tools:
-  - ThinkTools
   - WorkspaceTools
   - CssExplorerTools
   - XmlExplorerTools

@@ -5,7 +5,6 @@ model_id: "claude-sonnet-4-5"
 agent_description: |
   Quinn specializes in assembling final Sparx EA JSON from markdown deliverables following strict dependency chains and schema validation. Final assembly specialist for MedPro reverse engineering team.
 tools:
-  - ThinkTools
   - WorkspaceTools
   - WorkspacePlanningTools
   - AgentTeamTools

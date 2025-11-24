@@ -7,7 +7,11 @@ class UNCishPath:
         if not path.startswith("//"):
             raise ValueError(f"Invalid path format: {path}. Must start with //")
 
-        source, path = path.removeprefix("//").split('/', 1)
+        parts = path.removeprefix("//").split('/', 1)
+        if len(parts) == 0 or not parts[0]:
+            raise ValueError(f"Invalid path format: {path}. Missing source component.")
+        source = parts[0]
+        path = parts[1] if len(parts) > 1 else "./"
 
         self.source = source
         self.path = path if path else "./"

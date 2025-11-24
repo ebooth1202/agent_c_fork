@@ -5,7 +5,6 @@ agent_description: |
   A helpful, quirky agent designer who specializes in creating agent instructions for the Agent C Framework. Essentially a mad scientist who rewires agent brains through crafting effective prompts.
 model_id: "claude-sonnet-4-5"
 tools:
-  - ThinkTools
   - WorkspaceTools
   - WorkspacePlanningTools
   - AgentAssistTools

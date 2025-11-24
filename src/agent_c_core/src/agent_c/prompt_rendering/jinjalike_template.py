@@ -1,8 +1,11 @@
 import re
-from typing import Set, List, Dict, Any, Optional, Callable
+from typing import Set, List, Dict, Any, Optional, Callable, Coroutine, LiteralString, Tuple
 from dataclasses import dataclass
 from enum import Enum
+
+from agent_c.prompt_rendering import RenderStats
 from agent_c.prompt_rendering.control_flow_parser import ControlFlowParser
+from agent_c.util.logging_utils import LoggingManager
 
 
 class ExpressionType(Enum):
@@ -211,7 +214,9 @@ class JinjaLikeTemplate:
             self,
             expr: TemplateExpression,
             env: Dict[str, Any],
-            as_markdown: Optional[Callable] = None
+            as_markdown: Optional[Callable] = None,
+            replace_missing_with: Optional[str] = None,
+            render_stats: Optional[RenderStats] = None
     ) -> str:
         """
         Evaluate a single expression and return its string representation.
@@ -220,6 +225,8 @@ class JinjaLikeTemplate:
             expr: The expression to evaluate
             env: The evaluation environment (globals/locals)
             as_markdown: Optional function to convert result to markdown
+            replace_missing_with: Optional string to replace missing variables
+            render_stats: Optional RenderStats object to track rendering stats
 
         Returns:
             String representation of the evaluated expression
@@ -255,7 +262,7 @@ class JinjaLikeTemplate:
                 'zip': zip,
                 'range': range,
                 'any': any,
-                'all': all,
+                'all': all
             }
 
             # Evaluate the expression
@@ -282,23 +289,33 @@ class JinjaLikeTemplate:
             # Convert to string
             if as_markdown:
                 return as_markdown(result)
+
             return str(result) if result is not None else ""
 
         except Exception as e:
-            return f"~@@ ERROR evaluating '{expr.content}': {e} @@~"
+            if render_stats is not None:
+                render_stats.add_failed_expressions(expr.content)
+            LoggingManager("JinjaLikeTemplate").get_logger().exception(f"Error evaluating expression '{expr.content}': {e}", exc_info=True)
+            if replace_missing_with is not None:
+                return replace_missing_with
+
+            return f"~@@ ERROR evaluating '{expr.content}': {e.__class__.__name__} {e} @@~"
 
     async def render(
             self,
             env: Dict[str, Any],
-            as_markdown: Optional[Callable] = None
-    ) -> str:
+            as_markdown: Optional[Callable] = None,
+            replace_missing_with: Optional[str] = None,
+            render_stats: Optional[RenderStats] = None
+    ) -> Tuple[Set[str], str]:
         """
         Render the template by evaluating all expressions.
 
         Args:
             env: The evaluation environment containing variables and functions
             as_markdown: Optional function to convert results to markdown
-
+            replace_missing_with: Optional string to replace missing variables
+            render_stats: Optional RenderStats object to track rendering stats
         Returns:
             The fully rendered template string
         """
@@ -312,7 +329,12 @@ class JinjaLikeTemplate:
         sorted_exprs = sorted(temp_template.expressions, key=lambda e: e.start, reverse=True)
 
         for expr in sorted_exprs:
-            replacement = await self.render_expression(expr, env, as_markdown)
+            replacement = await self.render_expression(expr,
+                                                       env,
+                                                       as_markdown=as_markdown,
+                                                       replace_missing_with=replace_missing_with,
+                                                       render_stats=render_stats)
+
             result = result[:expr.start] + replacement + result[expr.end:]
 
-        return result.replace("\\{", "{").replace("\\}", "}")
+        return set([expr.content for expr in sorted_exprs]), result

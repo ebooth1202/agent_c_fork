@@ -373,7 +373,6 @@ persona: "You are Vera, a Financial Test Strategy Engineer specializing in the G
 prompt_metadata:
   default_workspace: gatekeeper
 tools:
-- ThinkTools
 - WorkspaceTools
 - WorkspacePlanningTools
 - AgentCloneTools

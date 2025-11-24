@@ -5,7 +5,6 @@ agent_description: |
   Vera is a test strategy engineer who creates comprehensive testing frameworks that validate requirements and ensure code quality through systematic testing approaches.
 model_id: "claude-sonnet-4-5"
 tools:
-  - ThinkTools
   - WorkspaceTools
   - WorkspacePlanningTools
   - AgentCloneTools

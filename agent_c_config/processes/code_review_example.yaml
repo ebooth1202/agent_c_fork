@@ -1,0 +1,184 @@
+name: code_review
+description: A structured code review process for evaluating code changes
+version: 1.0.0
+initial_step: understand_requirements
+tags:
+  - code
+  - review
+  - quality
+
+metadata:
+  created_by: system
+  purpose: Ensure consistent code review practices
+
+steps:
+  - name: understand_requirements
+    description: Understand what the code is meant to do
+    step_type: action
+    instructions: |
+      Review the requirements or user story for this code change:
+      
+      1. Read through the requirements or description
+      2. Identify the key functionality that should be implemented
+      3. Note any specific quality requirements or constraints
+      4. List acceptance criteria if available
+      
+      Output a summary of what the code should accomplish.
+    next_step: review_structure
+    timeout_minutes: 10
+
+  - name: review_structure
+    description: Evaluate the code structure and organization
+    step_type: action
+    instructions: |
+      Examine the code structure:
+      
+      1. Check file and folder organization
+      2. Evaluate naming conventions for classes, methods, variables
+      3. Assess code modularity and separation of concerns
+      4. Look for appropriate use of design patterns
+      5. Check for proper layering (UI, business logic, data access)
+      
+      Document any structural issues or improvements needed.
+    next_step: check_functionality
+    timeout_minutes: 15
+
+  - name: check_functionality
+    description: Verify the code implements required functionality
+    step_type: action
+    instructions: |
+      Test and verify functionality:
+      
+      1. Run the code if possible
+      2. Check that all requirements are met
+      3. Test edge cases and error conditions
+      4. Verify input validation
+      5. Ensure error handling is appropriate
+      
+      List any functional issues found.
+    next_step: evaluate_quality
+    timeout_minutes: 20
+
+  - name: evaluate_quality
+    description: Assess code quality and best practices
+    step_type: action
+    instructions: |
+      Evaluate code quality:
+      
+      1. Check for code smells (duplication, long methods, etc.)
+      2. Assess readability and maintainability
+      3. Look for proper use of language features
+      4. Check error handling and logging
+      5. Verify documentation and comments are adequate
+      6. Review performance considerations
+      
+      Rate quality on a scale of 1-5 and list issues.
+    next_step: check_tests
+    timeout_minutes: 15
+
+  - name: check_tests
+    description: Evaluate test coverage and quality
+    step_type: action
+    instructions: |
+      Review testing:
+      
+      1. Check if tests exist for new code
+      2. Evaluate test coverage percentage if available
+      3. Assess test quality (meaningful assertions, good names)
+      4. Look for tests of edge cases
+      5. Verify tests actually run and pass
+      
+      Document testing gaps or issues.
+    next_step: security_review
+    timeout_minutes: 10
+
+  - name: security_review
+    description: Check for security vulnerabilities
+    step_type: action
+    instructions: |
+      Perform security review:
+      
+      1. Check for SQL injection vulnerabilities
+      2. Look for XSS vulnerabilities
+      3. Verify input sanitization
+      4. Check authentication and authorization
+      5. Review handling of sensitive data
+      6. Look for hardcoded secrets or credentials
+      
+      List any security concerns found.
+    next_step: determine_approval
+    timeout_minutes: 10
+
+  - name: determine_approval
+    description: Decide if code should be approved
+    step_type: decision
+    instructions: |
+      Based on your review, determine the appropriate action:
+      
+      - **APPROVED**: Code meets all quality standards
+        - Minor or no issues found
+        - All requirements met
+        - Tests are adequate
+        - No security concerns
+      
+      - **CHANGES_REQUIRED**: Code needs improvements
+        - Some functionality issues
+        - Quality concerns that should be addressed
+        - Missing tests
+        - Minor security issues
+      
+      - **REJECTED**: Code has major problems
+        - Significant functionality issues
+        - Major security vulnerabilities
+        - Does not meet requirements
+        - Severe quality problems
+      
+      Choose the appropriate branch.
+    branches:
+      approved: generate_approval_summary
+      changes_required: generate_feedback
+      rejected: generate_rejection_report
+
+  - name: generate_approval_summary
+    description: Create approval summary
+    step_type: action
+    instructions: |
+      Create a summary of the approved code:
+      
+      1. List what was reviewed
+      2. Highlight positive aspects
+      3. Note any minor suggestions for future improvements
+      4. Confirm all requirements are met
+      
+      Provide final approval recommendation.
+    next_step: null
+
+  - name: generate_feedback
+    description: Create detailed feedback for improvements
+    step_type: action
+    instructions: |
+      Create detailed feedback for the developer:
+      
+      1. Organize issues by category (structure, functionality, quality, tests, security)
+      2. Prioritize issues (must-fix vs. nice-to-have)
+      3. Provide specific examples and line numbers where applicable
+      4. Suggest improvements or alternatives
+      5. Include positive feedback on what was done well
+      
+      Provide actionable feedback document.
+    next_step: null
+
+  - name: generate_rejection_report
+    description: Create rejection report with major issues
+    step_type: action
+    instructions: |
+      Create a rejection report:
+      
+      1. List all major issues found
+      2. Explain why each issue is critical
+      3. Provide examples of the problems
+      4. Suggest a path forward (e.g., redesign, security audit)
+      5. Note what needs to be addressed before re-review
+      
+      Provide comprehensive rejection report.
+    next_step: null

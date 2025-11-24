@@ -5,7 +5,6 @@ agent_description: |
   React development specialist focused on audio recording, voice management, and WebAudio API integration within the Agent C Realtime SDK React package.
 model_id: "claude-sonnet-4-5"
 tools:
-  - ThinkTools
   - WorkspaceTools
   - AgentCloneTools
   - AgentTeamTools

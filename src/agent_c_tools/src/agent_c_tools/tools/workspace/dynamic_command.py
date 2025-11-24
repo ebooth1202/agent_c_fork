@@ -2,6 +2,7 @@ from typing import Dict, Any, Optional
 
 from agent_c.agent_runtimes.models.interaction_context import InteractionContext
 from agent_c.tools import Toolset
+from agent_c.tools.base_workspace import WorkspacePath
 from agent_c.tools.tool_decorator import tool, agentc_tool
 from agent_c.util.logging_utils import LoggingManager
 from agent_c.util.uncish_path import UNCishPath
@@ -44,6 +45,11 @@ class DynamicCommandTools(Toolset):
     def _create_command_tool(cls, base_cmd: str, description: str) -> None:
         """
         Create a dynamic tool for a specific command.
+        
+        This uses a closure pattern to dynamically generate tools at class initialization time.
+        Each tool is a proper @agentc_tool decorated function that gets attached to the class
+        via setattr. Because setattr doesn't trigger __set_name__, we must manually call it
+        to ensure the tool gets registered in ToolDefRegistry.
 
         Args:
             base_cmd: The base command name (e.g., 'git', 'npm')
@@ -78,19 +84,11 @@ class DynamicCommandTools(Toolset):
                     str: YAML-formatted command execution result or error message
 
                 """
-                # Validate required fields
-                success, message = validate_required_fields(
-                    kwargs={"path": path},
-                    required_fields=['path']
-                )
-                if not success:
-                    return message
+                unc_path = WorkspacePath(path, context)
+                if unc_path.error_message:
+                    return f"ERROR: Invalid path: {unc_path.error_message}"
 
-                unc_path = UNCishPath(path)
-                if unc_path.source not in context.chat_user.workspaces:
-                    return f"ERROR: User does not have a workspace source named: {unc_path.source}"
-
-                workspace = context.chat_user.workspaces[unc_path.source]
+                workspace = unc_path.workspace
                 rel_path = unc_path.path
 
                 # Verify workspace supports commands
@@ -149,7 +147,7 @@ class DynamicCommandTools(Toolset):
         # Create and bind the tool to this instance
         tool_method = make_tool_impl(base_cmd, description)
         setattr(cls, f"run_{base_cmd}", tool_method)
-
+        
         LoggingManager(cls.__name__).get_logger().info(f"Registered dynamic tool: run_{base_cmd}")
 
 DynamicCommandTools.create_tools()

@@ -15,7 +15,6 @@ agent_description: |
   DO with this system?"
 model_id: "claude-sonnet-4-5"
 tools:
-  - ThinkTools
   - WorkspaceTools
   - WorkspacePlanningTools
   - AgentCloneTools

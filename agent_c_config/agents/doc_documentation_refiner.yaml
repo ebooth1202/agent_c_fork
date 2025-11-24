@@ -5,7 +5,6 @@ agent_description: |
   Doc the Documentation Refiner is a specialized agent designed to transform raw documentation sources into well-organized, token-efficient reference materials for other AI agents. Processes MDX files and creates structured, indexed documentation optimized for AI consumption.
 model_id: "claude-sonnet-4-5"
 tools:
-  - ThinkTools
   - WorkspaceTools
   - WorkspacePlanningTools
   - AgentAssistTools

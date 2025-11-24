@@ -14,7 +14,6 @@ category:
   - "client_delivery"
 
 tools:
-  - ThinkTools
   - WorkspaceTools
   - WorkspacePlanningTools
   - AgentCloneTools
