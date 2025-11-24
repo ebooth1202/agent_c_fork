@@ -21,7 +21,6 @@ import { Check, Copy, ChevronRight, ChevronDown, Info, Lightbulb, Megaphone, Ale
 import remarkGithubAlertsToDirectives from "remark-github-admonitions-to-directives";
 
 
-
 // Initialize mermaid once
 let mermaidInitialized = false
 const initializeMermaid = () => {
@@ -319,7 +318,13 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
   }, [])
   
 
-
+  /**
+   * There are some duplicates in here to make GitHub Style and Directive Style
+   * ouput the same things because those two styles call certain ones different things.
+   * 
+   * important / info
+   * caution / danger
+   */
   const alertConfig = React.useMemo(() => ({
     note: {
       icon: Info,
@@ -345,6 +350,14 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
       iconColor: 'text-purple-500',
       textColor: 'text-purple-900 dark:text-purple-100'
     },
+    info: {
+      icon: Megaphone,
+      label: 'Important',
+      borderColor: 'border-l-purple-500',
+      bgColor: 'bg-purple-50 dark:bg-purple-900/20',
+      iconColor: 'text-purple-500',
+      textColor: 'text-purple-900 dark:text-purple-100'
+    },    
     warning: {
       icon: AlertTriangle,
       label: 'Warning',
@@ -354,6 +367,14 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
       textColor: 'text-yellow-900 dark:text-yellow-100'
     },
     caution: {
+      icon: ShieldAlert,
+      label: 'Caution',
+      borderColor: 'border-l-red-500',
+      bgColor: 'bg-red-50 dark:bg-red-900/20',
+      iconColor: 'text-red-500',
+      textColor: 'text-red-900 dark:text-red-100'
+    },
+    danger: {
       icon: ShieldAlert,
       label: 'Caution',
       borderColor: 'border-l-red-500',
