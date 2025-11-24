@@ -3,6 +3,8 @@ from typing import Optional, List, Dict, Any, Literal
 
 from agent_c.agent_runtimes.models.runtime_events import BaseEvent
 from agent_c.agent_runtimes.models.runtime_events.session_event import SessionEvent
+from agent_c.prompt_rendering.template_utils import alert
+
 
 class SystemPromptEvent(SessionEvent):
     """
@@ -102,7 +104,7 @@ class SystemMessageEvent(SessionEvent):
         if "content" not in data or not data["content"]:
             if "message" in data:
                 message = data.pop("message")
-                data["content"] = f":::{alert_type}\n{message}\n:::\n"
+                data["content"] = alert(alert_type, message)
 
         return data
 
