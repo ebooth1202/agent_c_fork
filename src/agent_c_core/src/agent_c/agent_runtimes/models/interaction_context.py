@@ -10,7 +10,7 @@ from agent_c.util.registries.event import EventRegistry
 from agent_c.util.slugs import  MnemonicSlugs
 from agent_c.util.user_notifier import UserNotifier
 from pydantic import Field, model_validator
-from typing import Optional, Dict, Any, Callable, Awaitable, TYPE_CHECKING, Union, List, Literal
+from typing import Optional, Dict, Any, Callable, Awaitable, TYPE_CHECKING, Union, List, Literal, MutableMapping
 from agent_c.agent_runtimes.models.runtime_events import BaseEvent, RenderMediaEvent, SystemMessageEvent
 from agent_c.agent_runtimes.runtimes.runtime_factory import RuntimeFactoryUserAdapter, RuntimeFactory
 from agent_c.interfaces.agent_configuration import AbstractAgentConfiguration
@@ -23,7 +23,7 @@ from agent_c.interfaces.tool_cache import AbstractToolCache
 from agent_c.interfaces.tools import ToolProviderDict
 from agent_c.interfaces.user_notifier import AbstractUserNotifier
 from agent_c.interfaces.input.interaction_inputs import InteractionInputs
-from agent_c.prompt_rendering import PromptBuilder
+from agent_c.prompt_rendering import PromptBuilder, RenderStats
 from agent_c.interfaces.render_variable_provider import RenderVariableProvider
 from agent_c.tools.collection import ToolCollection
 from agent_c.util.string import platform_timestamp
@@ -223,13 +223,16 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
                                          sent_by_class=self.__class__.__name__)
     
     async def preview_system_prompt(self,
-                                    starting_template: Optional[StringOrTemplate] = None,
-                                    data: Optional[Dict[str, Any]] = None) -> str:
+                                    data: Optional[MutableMapping[str, Any]] = None,
+                                    render_stats: Optional[RenderStats] = None) -> str:
+        if render_stats is None:
+            render_stats = RenderStats()
+
         if data is None:
             data: Dict[str, any] = {}
 
         self.agent_runtime = self.chat_user.runtime_factory.runtime_for_agent(self.current_agent)
-        prompt = await self.render_system_prompt(starting_template, data)
+        prompt = await self.render_system_prompt(data)
 
         pop_list = [ key for key, value in data.items() if key.startswith('blocks/')]
         for key in pop_list:
@@ -237,6 +240,7 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
 
         for key in self.__class__._global_helper_list:
             data.pop(key, None)
+
         data.pop('rendered_agent_instructions', None)
 
         data['context'] = self.dict()
@@ -245,29 +249,30 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
             content = YAMLStringSerializer.serialize(data)
         except Exception as e:
             content = f"Error generating render variables: {e.__class__}:  {e}"
-
-        footer = f"\n<details>\n<summary>Click to expand - Render information</summary>\n\n```yaml\n{content}\n```\n\n</details>\n"
+        stat_content = YAMLStringSerializer.serialize(render_stats.dict())
+        footer = f"\n<details>\n<summary>Click to expand - Render information</summary>\n\n## Render Variables\n```yaml\n{content}\n```\n\n## Render Stats\n```yaml\n{stat_content}\n```\n\n</details>\n"
         markdown_text = f"{prompt}\n\n---\n\n{footer}"
         await self.render_media_markdown(markdown_text=markdown_text)
         return prompt
         
     
     async def render_system_prompt(self,
-                                   starting_template: Optional[StringOrTemplate] = None,
-                                   data: Optional[Dict[str, Any]] = None) -> str:
+                                   data: Optional[Dict[str, Any]] = None,
+                                   replace_missing_with: str = "",
+                                   render_stats: Optional[RenderStats] = None) -> str:
 
         self.tool_collection.refresh_tools()
         self.apply_tool_helpers()
-
-        if starting_template is None:
-            starting_template = self.current_agent.template
 
         if data is None:
             data: Dict[str, any] = copy(self.chat_user.metadata)
             data.update(copy(self.current_agent.metadata))
             data.update(copy(self.chat_session.metadata))
 
-        return await self.prompt_builder.render_system_prompt(starting_template, self, data, replace_missing_with="")
+        return await self.prompt_builder.render_system_prompt(context=self,
+                                                              data=data,
+                                                              replace_missing_with=replace_missing_with,
+                                                              render_stats=render_stats)
 
     async def update_session_system_message(self, role: str = "system"):
         prompt = await self.render_system_prompt()
