@@ -232,7 +232,7 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
             data: Dict[str, any] = {}
 
         self.agent_runtime = self.chat_user.runtime_factory.runtime_for_agent(self.current_agent)
-        prompt = await self.render_system_prompt(data)
+        prompt = await self.render_system_prompt(data, render_stats=render_stats)
 
         pop_list = [ key for key, value in data.items() if key.startswith('blocks/')]
         for key in pop_list:

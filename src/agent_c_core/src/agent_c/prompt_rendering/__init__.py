@@ -10,14 +10,23 @@ class RenderStats:
 
         self.missing_blocks: Set[str] = set()
         self.skipped_blocks: Set[str] = set()
+        self.failed_expressions: Set[str] = set()
 
     def dict(self) -> Dict[str, Any]:
+        expr_list = [expr for expr in self.expressions_used if not expr.startswith("blocks/")]
         return {
-            "expressions_used": list(self.expressions_used),
+            "expressions_used": expr_list,
+            "failed_expressions": list(self.failed_expressions),
             "blocks_used": list(self.blocks_used),
             "skipped_blocks": list(self.skipped_blocks),
             "missing_blocks": list(self.missing_blocks),
         }
+
+    def add_failed_expressions(self, failed_expressions: Union[Set[str], List[str], str]):
+        if isinstance(failed_expressions, str):
+            self.failed_expressions.add(failed_expressions)
+        else:
+            self.failed_expressions.update(failed_expressions)
 
     def add_missing_blocks(self, missing_blocks: Union[Set[str], List[str], str]):
         if isinstance(missing_blocks, str):
