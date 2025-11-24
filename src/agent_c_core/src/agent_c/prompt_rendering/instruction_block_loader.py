@@ -22,7 +22,10 @@ class InstructionBlockLoader(ConfigLoader, metaclass=SingletonCacheMeta):
         self.logger = logging_manager.get_logger()
         self.blocks_folder = Path(self.config_path).joinpath("blocks")
         self.registry: Type[BlockRegistry] = BlockRegistry
-        self.key_prefix = key_prefix if key_prefix else ""
+        if key_prefix:
+            self.key_prefix = f"{key_prefix}/blocks/"
+        else:
+            self.key_prefix = "blocks/"
 
     def _discover_blocks(self) -> List[str]:
         """
@@ -50,10 +53,7 @@ class InstructionBlockLoader(ConfigLoader, metaclass=SingletonCacheMeta):
     def to_block_key(self, block_path: str, file_path: str) -> str:
         key = file_path.removeprefix(block_path).removesuffix(".yaml").removesuffix(".yml").removesuffix(".md").replace("\\", "/").lstrip("/")
 
-        if self.key_prefix:
-            key = f"{self.key_prefix}/blocks/{key}"
-
-        return f"blocks/{key}"
+        return f"{self.key_prefix}{key}".lower()
 
     def load_blocks(self):
         """
