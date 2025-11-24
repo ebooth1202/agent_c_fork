@@ -175,14 +175,24 @@ class ToolDescriptor(ToolDefinition):
         if self._use_prefix is None and owner and hasattr(owner, 'prefix_tool_names'):
             self._use_prefix = getattr(owner, 'prefix_tool_names')
 
-
         if name_prefix is None and owner and hasattr(owner, 'name'):
             self._name_prefix = getattr(owner, 'name')
+            name_prefix = self._name_prefix
 
         if name_sep is None and owner and hasattr(owner, 'tool_sep'):
             self._name_sep = getattr(owner, 'tool_sep')
+            name_sep = self._name_sep
 
         tool_name = name if name else self._wrapped_func.__name__
+
+        if self.block is None:
+            if name_prefix:
+                block_start = f"blocks/tools/{name_prefix}/"
+            else:
+                block_start = "blocks/tools/"
+
+            self.block = f"{block_start}{tool_name}_tool_agent_instructions"
+
         if self._use_prefix:
             # Build initial schema for bare function usage (no prefix)
             prefix = f"{name_prefix}{name_sep}" if name_prefix and name_sep else ""
