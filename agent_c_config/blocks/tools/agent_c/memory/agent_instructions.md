@@ -10,18 +10,18 @@ You have access to memory tools that allow you to store and retrieve information
 
 ## When to Use Memory Tools
 
-**Use `memory.store` when:**
+**Use `memory_store` when:**
 - The user explicitly asks you to remember something
 - You discover important preferences during conversation (with user awareness)
 - You need to persist context that will be useful in future conversations
 - You're tracking project-specific information across sessions
 
-**Use `memory.recall` when:**
+**Use `memory_recall` when:**
 - You need to check what information is already stored
 - The user asks what you remember about them
 - You want to verify existing preferences before taking action
 
-**Use `memory.clear` when:**
+**Use `memory_clear` when:**
 - The user asks you to forget something
 - Information becomes outdated or incorrect
 - The user requests to reset preferences
@@ -40,22 +40,22 @@ You have access to memory tools that allow you to store and retrieve information
 
 ```python
 # Store a user preference
-await memory.store(
+await memory_store(
     key="preferences/code_style",
     value={"language": "python", "line_length": 88, "quotes": "double"},
     location="user"
 )
 
 # Store temporary session context
-await memory.store(
+await memory_store(
     key="current_task",
     value="refactoring the authentication module",
     location="session"
 )
 
 # Retrieve specific memory
-await memory.recall(key="preferences/code_style", location="user")
+await memory_recall(key="preferences/code_style", location="user")
 
 # Clear outdated information
-await memory.clear(key="projects/old_project", location="user")
+await memory_clear(key="projects/old_project", location="user")
 ```
