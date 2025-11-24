@@ -1,4 +1,3 @@
-"""
 """Excel Tools for Agent C Framework - Thin Interface
 Clean, thin interface layer that delegates to business logic components.
 Each method is under 25 lines and focuses solely on interface responsibilities.
