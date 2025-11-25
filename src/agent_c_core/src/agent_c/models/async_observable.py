@@ -1,8 +1,6 @@
 import time
 from contextlib import contextmanager, asynccontextmanager
 from typing import Any, Generator, AsyncGenerator, Optional
-
-from botocore.config import Config
 from pydantic import Field, ConfigDict
 
 from pydantic import BaseModel
