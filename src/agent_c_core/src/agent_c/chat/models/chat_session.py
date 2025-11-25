@@ -12,6 +12,8 @@ from agent_c.agent_runtimes.models.agent_config import CurrentAgentConfiguration
 from .chat_session_index import ChatSessionIndexEntry
 from .chat_session_mixins.sub_sessions import ChatSubsessionMixin
 from ...agent_runtimes.agent_memory_provider import AgentMemoryProvider
+from ...agent_runtimes.event_stream_adapter import EventStreamAdapter
+from ...agent_runtimes.models.runtime_events.chat import CompletionStartedEvent
 from ...interfaces.render_logic import RenderLogicInterface
 from ...state_machines.models.toggle_machine import ToggleMachine
 from ...state_machines.registry import StateMachineRegistry
@@ -55,7 +57,7 @@ class ChatSession(UpdatableModel, ChatSubsessionMixin, AgentMemoryProvider, Rend
     state_machine_templates: Dict[str, StateMachineTemplate] = Field(default_factory=dict, description="List of state machine templates associated with the session")
     machine_orchestrator: Optional[StateMachineOrchestrator] = Field(None, description="Orchestrator managing state machines for the session", exclude=True)
     machine_instances: Dict[str, Any] = Field(default_factory=dict, description="Instances of state machines in the session", exclude=True)
-
+    event_stream: EventStreamAdapter = Field(None, description="Event stream adapter for the session", exclude=True)
     _global_helper_list: List[str] = ["clone_prime_block",
                                       "collapsible",
                                       "collapsible_block",
@@ -115,9 +117,17 @@ class ChatSession(UpdatableModel, ChatSubsessionMixin, AgentMemoryProvider, Rend
         data['chat_session_info'] = f"{self:line}"
         data['active_workspace'] = self.active_workspace.name if self.active_workspace else "None"
 
+    async def on_completion_started(self, event: 'CompletionStartedEvent'):
+        if event.session_id != self.session_id:
+            return
+
+        await self.atrigger("completion_started", event)
+
     def extend_context(self, interaction_context: 'InteractionContext', globals: Dict[str, Any]) -> None:
-        if 'session' in globals:
+        if 'sess' in globals:
             return  # Already extended
+
+        self.event_stream = interaction_context.event_stream
 
         ns = interaction_context.get_or_create_namespace("sess")
         for method in self._global_helper_list:
