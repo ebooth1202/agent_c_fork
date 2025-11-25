@@ -4,7 +4,6 @@ from typing import Dict, Any, Optional, TYPE_CHECKING
 
 from agent_c.tools import agentc_tool
 from agent_c.agent_runtimes.models.dependency_spec import DependencySpec
-from agent_c_tools.helpers.workspace_helpers import WorkspaceHelper
 from ..base import YouTubeBase, YouTubeError
 
 if TYPE_CHECKING:
@@ -286,24 +285,19 @@ class YoutubeTranscriptTools(YouTubeBase):
                     f"Unexpected transcript data format: {type(transcript_data[0])}"
                 )
 
-        # Get workspace tools dependency
-        workspace_tools_src = self.get_dependency('WorkspaceTools', context)
-        if workspace_tools_src is None:
-            raise YouTubeTranscriptError("WorkspaceTools dependency not available")
-        
-        workspace_tools = WorkspaceHelper(workspace_tools_src)
-
-        # Save the transcript
-        unc_path = await workspace_tools.write_and_notify(
-            workspace_name=workspace_name,
-            file_path=file_path,
-            data=save_data,
-            extension='txt',
+        # Save to workspace using helper
+        from ..workspace_helper import save_to_workspace
+        unc_path = await save_to_workspace(
+            tool_instance=self,
             context=context,
-            notification_message="YouTube transcript saved"
+            data=save_data,
+            file_path=file_path,
+            workspace_name=workspace_name,
+            extension='.txt',
+            notification_emoji='📄',
+            notification_message='YouTube transcript saved',
+            error_class=YouTubeTranscriptError
         )
-
-        self.logger.debug(f'Saved transcript to workspace: {unc_path}')
         return unc_path
 
     @staticmethod
