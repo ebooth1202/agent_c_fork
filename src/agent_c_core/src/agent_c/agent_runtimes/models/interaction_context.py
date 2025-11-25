@@ -1,19 +1,14 @@
 import threading
 from copy import copy
-from types import MethodType
-
-from agent_c.interfaces import StringOrTemplate
 from agent_c.serializers.yaml import YAMLStringSerializer
 from agent_c.tools import ToolCache
 from agent_c.util.logging_utils import LoggingManager
 from agent_c.util.registries.event import EventRegistry
 from agent_c.util.slugs import  MnemonicSlugs
-from agent_c.util.user_notifier import UserNotifier
 from pydantic import Field, model_validator
 from typing import Optional, Dict, Any, Callable, Awaitable, TYPE_CHECKING, Union, List, Literal, MutableMapping
 from agent_c.agent_runtimes.models.runtime_events import BaseEvent, RenderMediaEvent, SystemMessageEvent
 from agent_c.agent_runtimes.runtimes.runtime_factory import RuntimeFactoryUserAdapter, RuntimeFactory
-from agent_c.interfaces.agent_configuration import AbstractAgentConfiguration
 from agent_c.interfaces.agent_runtime import AbstractAgentRuntime
 from agent_c.interfaces.chat_session import AbstractChatSession
 from agent_c.interfaces.chat_session_manager import AbstractChatSessionManager
@@ -372,11 +367,13 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
             event (Union[BaseEvent, str]): The event to be sent.
         """
         try:
-
             if isinstance(event, str):
                 for field in self.event_opts.keys():
                     if field in kwargs:
                         kwargs.pop(field)
+
+                if 'type' in kwargs:
+                    kwargs.pop('type')
 
                 event = EventRegistry.create_event(event, **self.event_opts, **kwargs)
 
