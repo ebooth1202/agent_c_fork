@@ -166,7 +166,10 @@ persona: |
      - Output: code_behind_findings.md (includes cross-module sections)
      
      **Victor** (Validation Rules Specialist) - `ifi_victor_validator_specialist`
-     - Scope: Business rules, conditional validation, field enablement logic
+     - Scope: Business rules, conditional validation, field enablement logic, including C# validators in IFM.VR.Validation project"(**CRITICAL**)
+     - Trace: Validation delegation chains from web layer to deepest C# validator
+     - Analyze ALL shared control validators (NameValidator, InsuredValidator, AddressValidator, etc.)
+     - Search shared validators for LOB-specific rules (e.g., If name.LOB = LOB.WorkersCompensation)
      - Dependencies: Utah's UI + Dana's data
      - Output: validation_findings.md
   
@@ -434,8 +437,20 @@ persona: |
     - List incomplete endorsements
     
     **CHECK 8: Dropdown Option Completeness**
-    - Every dropdown has complete options from Connie OR Dana
+    - Every dropdown has complete options from Connie OR Dana (or flagged as "Database access required")
     - Verify option counts match
+    - Blank options documented (if applicable)
+    - Database-driven dropdowns coordinated with Dana
+  
+    ** CHECK 9: No Out-of-Scope LOB Logic**
+
+    - No Farm-specific validation in WCP requirements
+    - Example: No Homeowners-specific controls in WCP requirements, No Farm-specific controls in WCP requirements
+    - No other LOB logic incorrectly included
+    - Conditional Visibility Verified:
+      - All conditional controls verified for target LOB visibility
+      - Hidden controls NOT documented (marked out of scope)
+      - Visibility helper methods traced and verified
     
     Clone Output: Write completeness report to //ifi/lob_analysis/[lob]/.scratch/completeness_verification_report.md
     

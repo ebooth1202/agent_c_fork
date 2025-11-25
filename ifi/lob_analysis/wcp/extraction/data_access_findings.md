@@ -1,41 +1,36 @@
-# WCP Data Access Extraction Findings
+# WCP (Workers Compensation) Data Access Extraction Findings
 
 **Extraction Date:** 2025-01-27  
 **LOB:** WCP (Workers Compensation)  
 **Specialist:** Dana (Data Access Specialist)  
-**Files Analyzed:** 11 files  
-**Database Operations Documented:** 4 operations (Class Code Lookup ONLY)  
-**Quote Object Property Mappings:** 35+ storage patterns  
+**Files Analyzed:** 10 code files  
+**Database Operations Documented:** 3 actual database calls, extensive Quote object persistence via abstraction layer  
+**Stored Procedures Identified:** 2 stored procedures  
 
 ---
 
-## Executive Summary
+## CRITICAL FINDING: No Direct Database Access in LOB Code
 
-**PRIMARY PATTERN:** WCP uses **QuickQuote Object Property Mapping** - NOT direct database operations. All data persistence handled by `QuoteSaveHelpers.SaveQuote()` abstraction layer. Controls map UI fields to Quote/SubQuote/GoverningStateQuote properties, then call abstraction layer to persist.
+**Pattern Confirmed:** WCP follows the **QuickQuoteXML Abstraction Layer** pattern identified in lessons learned. The LOB code does NOT contain direct database persistence operations for quote data. All quote/application data persists through the QuickQuote library abstraction layer.
 
-**EXCEPTION:** Class code lookup and validation operations use direct database calls (stored procedures and inline SQL) to ClassificationType table for real-time validation.
-
-**Storage Hierarchy:** Three-tier multistate storage:
-- **Top-Level (Quote):** Policy-wide properties (Experience Mod, Farm Indicator)
-- **Governing State (GoverningStateQuote):** Endorsements applying across all states (Inclusion of Sole Prop, Waiver of Subro)
-- **State-Specific (SubQuotes):** State-specific endorsements (IN: Exclusion of Amish, IL: Exclusion of Sole Prop IL, KY: Rejection of Coverage)
+**Direct Database Operations Found:** ONLY 3 operations, ALL for class code lookup functionality (reference data retrieval, not quote persistence).
 
 ---
 
-## 1. Database Operations (Class Code Lookup ONLY)
+## Section 1: Actual Database Operations (Class Code Lookup Only)
 
-### Operation 1: Get Class Code Details by Classification Type ID
-
-**Method:** `GetDiamondClassCodeAndDescription(classificationtype_id As Integer)`  
-**Purpose:** Retrieve class code and description for a given classification type ID  
-**Database Interaction:** Stored Procedure `usp_get_WcpClassNewData`  
-**Parameters:**  
-  - @classificationtype_id: Integer - Classification type identifier from Diamond database  
-**Return Type:** DataTable with ClassCode, Description  
-**Source:** `//ifi/source-code/Primary Source Code/WebSystems_VelociRater/IFM.VR.Common/Helpers/WCP/QueryHelper.vb` (Line 11-15)  
-**Connection:** connDiamond Reports  
-
-**Code Snippet:**
+### Operation: GetDiamondClassCodeAndDescription
+- **Method:** QueryHelper.GetDiamondClassCodeAndDescription(classificationtype_id As Integer)
+- **Database Object:** ClassificationType table (Diamond database)
+- **Operation Type:** Data Retrieval (SELECT)
+- **Database Interaction:** Stored Procedure `usp_get_WcpClassNewData`
+- **Parameters:**
+  - @classificationtype_id: Integer - Classification type identifier
+- **Return Type:** DataTable
+- **Connection:** connDiamondReports (Diamond database)
+- **Purpose:** Retrieve class code and description for a given classification type ID
+- **Source:** //ifi/source-code/Primary Source Code/WebSystems_VelociRater/IFM.VR.Common/Helpers/WCP/QueryHelper.vb (Line 9-13)
+- **Code Snippet:**
 ```vb
 Public Function GetDiamondClassCodeAndDescription(classificationtype_id As Integer) As DataTable
     Using sproc As New SPManager("connDiamondReports", "usp_get_WcpClassNewData")
@@ -45,25 +40,21 @@ Public Function GetDiamondClassCodeAndDescription(classificationtype_id As Integ
 End Function
 ```
 
-**Stored Procedure:** usp_get_WcpClassNewData  
-**Parameters:** @classificationtype_id (int)  
-**Returns:** Class code and description from ClassificationType table  
-
 ---
 
-### Operation 2: Get Classification Type ID by Class Code and Description
-
-**Method:** `GetDiamondClassificationTypeID(ClassCode As String, dscr As String)`  
-**Purpose:** Lookup classification type ID for validation when user enters class code  
-**Database Interaction:** Stored Procedure `usp_get_WcpClassNewData`  
-**Parameters:**  
-  - @ClassCode: String - WCP class code (e.g., "5403")  
-  - @dscr: String - Class code description  
-**Return Type:** String (classificationtype_id)  
-**Source:** `//ifi/source-code/Primary Source Code/WebSystems_VelociRater/IFM.VR.Common/Helpers/WCP/QueryHelper.vb` (Line 17-23)  
-**Connection:** connDiamondReports  
-
-**Code Snippet:**
+### Operation: GetDiamondClassificationTypeID
+- **Method:** QueryHelper.GetDiamondClassificationTypeID(ClassCode As String, dscr As String)
+- **Database Object:** ClassificationType table (Diamond database)
+- **Operation Type:** Data Retrieval (SELECT)
+- **Database Interaction:** Stored Procedure `usp_get_WcpClassNewData`
+- **Parameters:**
+  - @ClassCode: String - Class code identifier
+  - @dscr: String - Description text
+- **Return Type:** String (classificationtype_id)
+- **Connection:** connDiamondReports (Diamond database)
+- **Purpose:** Retrieve classification type ID for a given class code and description
+- **Source:** //ifi/source-code/Primary Source Code/WebSystems_VelociRater/IFM.VR.Common/Helpers/WCP/QueryHelper.vb (Line 15-21)
+- **Code Snippet:**
 ```vb
 Public Function GetDiamondClassificationTypeID(ClassCode As String, dscr As String) As String
     Using sproc As New SPManager("connDiamondReports", "usp_get_WcpClassNewData")
@@ -75,26 +66,23 @@ Public Function GetDiamondClassificationTypeID(ClassCode As String, dscr As Stri
 End Function
 ```
 
-**Stored Procedure:** usp_get_WcpClassNewData  
-**Parameters:** @ClassCode (varchar), @dscr (varchar)  
-**Returns:** classificationtype_id from ClassificationType table  
-
 ---
 
-### Operation 3: Search Class Codes by Type and Search String
-
-**Method:** `GetClassCodes(SearchTypeid As String, searchString As String)`  
-**Purpose:** AJAX-powered class code search for user lookup functionality  
-**Database Interaction:** Stored Procedure `usp_ClassCode_Search_WCP`  
-**Parameters:**  
-  - @searchtype_id: String - Search type identifier (1=Code, 2=Description)  
-  - @searchstring: String - User's search text  
-  - @VersionId: String - Current QuickQuote version ID (from GetCurrentVersionId)  
-**Return Type:** List(Of WCPClassCodeLookupResult) with ClassCode, Description, DIAClass_Id  
-**Source:** `//ifi/source-code/Primary Source Code/WebSystems_VelociRater/IFM.VR.Common/Helpers/WCP/WCPClassCodeHelper.vb` (Line 8-42)  
-**Connection:** connQQ (QuickQuote database)  
-
-**Code Snippet:**
+### Operation: GetClassCodes
+- **Method:** WCPClassCodeHelper.GetClassCodes(SearchTypeid As String, searchString As String)
+- **Database Object:** Class code search stored procedure (QuickQuote database)
+- **Operation Type:** Data Retrieval (SELECT)
+- **Database Interaction:** Stored Procedure `usp_ClassCode_Search_WCP`
+- **Parameters:**
+  - @searchtype_id: String - Search type identifier
+  - @searchstring: String - Search text
+  - @VersionId: String - Version identifier (retrieved from QuickQuoteObjectHelper)
+- **Return Type:** List(Of WCPClassCodeLookupResult) - Custom object collection
+- **Connection:** connQQ (QuickQuote database via AppSettings)
+- **Purpose:** Search for WCP class codes based on search criteria
+- **Technology:** Direct ADO.NET (SqlConnection, SqlCommand, SqlDataReader)
+- **Source:** //ifi/source-code/Primary Source Code/WebSystems_VelociRater/IFM.VR.Common/Helpers/WCP/WCPClassCodeHelper.vb (Line 8-41)
+- **Code Snippet:**
 ```vb
 Public Shared Function GetClassCodes(SearchTypeid As String, searchString As String) As List(Of WCPClassCodeLookupResult)
     Dim results As New List(Of WCPClassCodeLookupResult)
@@ -105,11 +93,11 @@ Public Shared Function GetClassCodes(SearchTypeid As String, searchString As Str
             conn.Open()
             cmd.CommandText = "usp_ClassCode_Search_WCP"
             cmd.CommandType = CommandType.StoredProcedure
-
+            
             cmd.Parameters.AddWithValue("@searchtype_id", SearchTypeid)
             cmd.Parameters.AddWithValue("@searchstring", searchString)
             cmd.Parameters.AddWithValue("@VersionId", versionId)
-
+            
             Using reader As System.Data.SqlClient.SqlDataReader = cmd.ExecuteReader()
                 If reader.HasRows Then
                     While reader.Read()
@@ -127,885 +115,874 @@ Public Shared Function GetClassCodes(SearchTypeid As String, searchString As Str
 End Function
 ```
 
-**Stored Procedure:** usp_ClassCode_Search_WCP  
-**Parameters:** @searchtype_id, @searchstring, @VersionId  
-**Returns:** Class codes matching search criteria (excludes farm class codes via WCPClassificationExclude table)  
-**Note:** Farm class codes excluded via SP logic - stored in QuickQuote.dbo.WCPClassificationExclude table  
+---
+
+### Operation: GetDiamondClassCodeAndDescription (Inline SQL - Code-Behind)
+- **Method:** ctl_WCP_Classification.GetDiamondClassCodeAndDescription(classificationtype_id, ByRef ClassCode, ByRef ClassDscr)
+- **Database Object:** ClassificationType table (Diamond database)
+- **Operation Type:** Data Retrieval (SELECT)
+- **SQL Type:** Inline SQL Query
+- **SQL Query:**
+```sql
+SELECT * FROM ClassificationType WHERE classificationtype_id = [classificationtype_id]
+```
+- **Parameters:** classificationtype_id (Integer) - dynamically concatenated into query
+- **Return Type:** Boolean (success indicator), returns ClassCode and ClassDscr via ByRef parameters
+- **Connection:** connDiamond (Diamond database via AppSettings)
+- **Purpose:** Retrieve class code and description for display in classification control
+- **Technology:** Direct ADO.NET (SqlConnection, SqlCommand, SqlDataAdapter, DataTable)
+- **Source:** //ifi/source-code/Primary Source Code/WebSystems_VelociRater/IFM.VR.Web/User Controls/VR Commercial/Quote/WCP/ctl_WCP_Classification.ascx.vb (Line 517-546)
+- **Note:** Inline SQL query - candidate for refactoring to stored procedure in modernization
 
 ---
 
-### Operation 4: Direct SQL Query for Class Code Validation (Legacy)
-
-**Method:** `GetDiamondClassificationTypeID(ClassCode As String, dscr As String)` (inline SQL version)  
-**Purpose:** Legacy inline SQL for class code validation (appears alongside stored procedure version)  
-**SQL Type:** SELECT  
-**SQL Query:**
+### Operation: GetDiamondClassificationTypeID (Inline SQL - Code-Behind)
+- **Method:** ctl_WCP_Classification.GetDiamondClassificationTypeID(ClassCode, dscr)
+- **Database Object:** ClassificationType table (Diamond database)
+- **Operation Type:** Data Retrieval (SELECT)
+- **SQL Type:** Inline SQL Query
+- **SQL Query:**
 ```sql
-SELECT classificationtype_id 
-FROM ClassificationType 
-WHERE code = '{ClassCode}' 
-  AND UPPER(dscr) = '{dscr.ToUpper}'
+SELECT classificationtype_id FROM ClassificationType WHERE code = '[ClassCode]' AND UPPER(dscr) = '[dscr]'
+```
+- **Parameters:** ClassCode (String), dscr (String) - dynamically concatenated into query
+- **Return Type:** String (classificationtype_id) or Nothing
+- **Connection:** connDiamond (Diamond database via AppSettings)
+- **Purpose:** Retrieve classification type ID based on code and description
+- **Technology:** Direct ADO.NET (SqlConnection, SqlCommand, ExecuteScalar)
+- **Source:** //ifi/source-code/Primary Source Code/WebSystems_VelociRater/IFM.VR.Web/User Controls/VR Commercial/Quote/WCP/ctl_WCP_Classification.ascx.vb (Line 549-571)
+- **Note:** Inline SQL query - candidate for refactoring to stored procedure in modernization
+
+---
+
+## Section 2: Quote Object Storage Patterns (Primary Data Persistence)
+
+**CRITICAL:** All WCP quote and application data persists through the QuickQuote object hierarchy using the QuickQuoteXML abstraction layer. NO direct database calls for quote data persistence.
+
+### Storage Hierarchy
+
+**Three-Tier Storage Pattern for Multistate Quotes:**
+1. **Top-Level (Quote):** Policy-wide properties that apply across all states
+2. **Governing State Quote (GoverningStateQuote):** Properties for the primary state
+3. **State-Specific SubQuotes:** Properties specific to individual states (IL, IN, KY)
+
+---
+
+### Top-Level Storage (Quote Object Properties)
+
+#### Storage: ExperienceModificationFactor
+- **Level:** Top-Level
+- **Property:** Quote.ExperienceModificationFactor
+- **Source Field:** txtExpMod.Text (Text input field)
+- **Data Type:** String (numeric)
+- **Purpose:** Experience modification factor for policy rating
+- **Default:** "1" if empty
+- **Storage Operation:** Property assignment in Save() method
+- **Source:** //ifi/source-code/Primary Source Code/WebSystems_VelociRater/IFM.VR.Web/User Controls/VR Commercial/Quote/WCP/ctl_WCP_Coverages.ascx.vb (Line 747)
+- **Code Snippet:**
+```vb
+Me.Quote.ExperienceModificationFactor = txtExpMod.Text
 ```
 
-**Parameters:**  
-  - ClassCode: String - Class code to validate  
-  - dscr: String - Description to match (case-insensitive)  
-**Return Type:** String (classificationtype_id or Nothing)  
-**Source:** `//ifi/source-code/Primary Source Code/WebSystems_VelociRater/IFM.VR.Web/User Controls/VR Commercial/Quote/WCP/ctl_WCP_Classification.ascx.vb` (Line 360-385)  
-**Connection:** connDiamond (AppSettings)  
+---
 
-**Code Snippet:**
+#### Storage: RatingEffectiveDate
+- **Level:** Top-Level
+- **Property:** Quote.RatingEffectiveDate
+- **Source Field:** bdpExpModEffDate.SelectedDate (Date picker control)
+- **Data Type:** String (short date format)
+- **Purpose:** Rating effective date for experience modification
+- **Conditional Logic:** Set to empty string when ExpMod is 0 or 1
+- **Storage Operation:** Property assignment in Save() method
+- **Source:** //ifi/source-code/Primary Source Code/WebSystems_VelociRater/IFM.VR.Web/User Controls/VR Commercial/Quote/WCP/ctl_WCP_Coverages.ascx.vb (Line 750, 759)
+- **Code Snippet:**
 ```vb
-Private Function GetDiamondClassificationTypeID(ByVal ClassCode As String, ByVal dscr As String) As String
-    Dim conn As New SqlConnection()
-    Dim cmd As New SqlCommand()
-    Dim rtn As Object = Nothing
+If bdpExpModEffDate.SelectedValue IsNot Nothing Then
+    Me.Quote.RatingEffectiveDate = bdpExpModEffDate.SelectedDate.ToShortDateString
+Else
+    Me.Quote.RatingEffectiveDate = ""
+End If
 
-    Try
-        conn.ConnectionString = AppSettings("connDiamond")
-        conn.Open()
+' Clear when exp mod is 1
+If IsNumeric(txtExpMod.Text) AndAlso (CDec(txtExpMod.Text) = 0 Or CDec(txtExpMod.Text) = 1) Then
+    Me.Quote.RatingEffectiveDate = ""
+End If
+```
 
-        cmd = New SqlCommand()
-        cmd.Connection = conn
-        cmd.CommandType = CommandType.Text
-        cmd.CommandText = "SELECT classificationtype_id FROM ClassificationType WHERE code = '" & ClassCode & "' AND UPPER(dscr) = '" & dscr.ToUpper & "'"
-        rtn = cmd.ExecuteScalar
+---
 
-        If rtn IsNot Nothing Then
-            Return rtn
-        Else
-            Return Nothing
+#### Storage: ModificationProductionDate
+- **Level:** Top-Level
+- **Property:** Quote.ModificationProductionDate
+- **Data Type:** String (short date format)
+- **Purpose:** Production date for experience modification
+- **Default:** DateTime.Now.ToShortDateString (typically set to empty per bug fix)
+- **Conditional Logic:** Set to empty string when ExpMod is 0 or 1
+- **Storage Operation:** Property assignment in Save() method
+- **Source:** //ifi/source-code/Primary Source Code/WebSystems_VelociRater/IFM.VR.Web/User Controls/VR Commercial/Quote/WCP/ctl_WCP_Coverages.ascx.vb (Line 749, 760)
+
+---
+
+#### Storage: HasFarmIndicator
+- **Level:** Top-Level
+- **Property:** Quote.HasFarmIndicator (also on SubQuotes)
+- **Data Type:** Boolean
+- **Purpose:** Indicates if policy includes farm class codes
+- **Calculation Logic:** Set to True if any location classification matches specific farm class codes
+- **Farm Class Codes:** 0005, 0008, 0016, 0034, 0036, 0037, 0050, 0079, 0083, 0113, 0170, 8279
+- **Storage Operation:** Property assignment in Save() method
+- **Source:** //ifi/source-code/Primary Source Code/WebSystems_VelociRater/IFM.VR.Web/User Controls/VR Commercial/Quote/WCP/ctl_WCP_Coverages.ascx.vb (Line 850-875)
+- **Code Snippet:**
+```vb
+Dim IsFarmIndicator As Boolean = False
+If Quote.Locations IsNot Nothing AndAlso Quote.Locations.Count > 0 Then
+    Dim wcpClassCodesToFind As New List(Of String) From {"0005", "0008", "0016", "0034", "0036", "0037", "0050", "0079", "0083", "0113", "0170", "8279"}
+    For Each l As QuickQuoteLocation In Quote.Locations
+        If l.Classifications IsNot Nothing Then
+            For Each c As QuickQuoteClassification In l.Classifications
+                If wcpClassCodesToFind.Contains(c.ClassCode.Trim()) Then
+                    IsFarmIndicator = True
+                    Exit For
+                End If
+            Next
         End If
-    Finally
-        If conn IsNot Nothing AndAlso conn.State = ConnectionState.Open Then
-            conn.Close()
-            conn.Dispose()
-        End If
-        cmd.Dispose()
-    End Try
+    Next
+End If
+Me.Quote.HasFarmIndicator = IsFarmIndicator
+For Each sq As QuickQuoteObject In Me.SubQuotes
+    sq.HasFarmIndicator = IsFarmIndicator
+Next
+```
+
+---
+
+### Governing State Quote Storage
+
+#### Storage: HasInclusionOfSoleProprietorsPartnersOfficersAndOthers
+- **Level:** Governing State Quote
+- **Property:** GoverningStateQuote.HasInclusionOfSoleProprietorsPartnersOfficersAndOthers
+- **Source Field:** chkInclusionOfSoleProp.Checked (Checkbox control)
+- **Data Type:** Boolean
+- **Purpose:** Inclusion of Sole Proprietors, Partners, and LLC Members (WC 00 03 10)
+- **Endorsement:** IN/IL/KY endorsement
+- **Storage Operation:** Property assignment in Save() method
+- **Source:** //ifi/source-code/Primary Source Code/WebSystems_VelociRater/IFM.VR.Web/User Controls/VR Commercial/Quote/WCP/ctl_WCP_Coverages.ascx.vb (Line 782)
+- **Code Snippet:**
+```vb
+Dim govStateQuote As QuickQuote.CommonObjects.QuickQuoteObject = Me.GoverningStateQuote
+If govStateQuote IsNot Nothing Then
+    govStateQuote.HasInclusionOfSoleProprietorsPartnersOfficersAndOthers = chkInclusionOfSoleProp.Checked
+End If
+```
+
+---
+
+#### Storage: BlanketWaiverOfSubrogation
+- **Level:** Governing State Quote
+- **Property:** GoverningStateQuote.BlanketWaiverOfSubrogation
+- **Source Field:** chkBlanketWaiverOfSubro.Checked (Checkbox control)
+- **Data Type:** String ("4" when checked, empty string when unchecked)
+- **Purpose:** Blanket Waiver of Subrogation endorsement
+- **Endorsement:** IN/IL endorsement
+- **Storage Operation:** Property assignment in Save() method
+- **Source:** //ifi/source-code/Primary Source Code/WebSystems_VelociRater/IFM.VR.Web/User Controls/VR Commercial/Quote/WCP/ctl_WCP_Coverages.ascx.vb (Line 784-788)
+- **Code Snippet:**
+```vb
+If chkBlanketWaiverOfSubro.Checked Then
+    govStateQuote.BlanketWaiverOfSubrogation = "4"
+Else
+    govStateQuote.BlanketWaiverOfSubrogation = ""
+End If
+```
+
+---
+
+#### Storage: WaiverOfSubrogation (Multiple Properties)
+- **Level:** Governing State Quote
+- **Properties:**
+  - GoverningStateQuote.HasWaiverOfSubrogation (Boolean)
+  - GoverningStateQuote.WaiverOfSubrogationNumberOfWaivers (Integer/String)
+  - GoverningStateQuote.WaiverOfSubrogationPremiumId (String - "3" = $50)
+- **Source Fields:**
+  - chkWaiverofSubro.Checked (Checkbox control)
+  - txtNumberOfWaivers.Text (Text input field)
+- **Purpose:** Waiver of Subrogation endorsement with number of waivers
+- **Endorsement:** IN/IL endorsement
+- **Storage Operation:** Property assignment in Save() method with conditional logic
+- **Source:** //ifi/source-code/Primary Source Code/WebSystems_VelociRater/IFM.VR.Web/User Controls/VR Commercial/Quote/WCP/ctl_WCP_Coverages.ascx.vb (Line 790-802)
+- **Code Snippet:**
+```vb
+If chkWaiverofSubro.Checked Then
+    govStateQuote.HasWaiverOfSubrogation = True
+    If IsNumeric(txtNumberOfWaivers.Text) Then
+        govStateQuote.WaiverOfSubrogationNumberOfWaivers = txtNumberOfWaivers.Text
+    Else
+        govStateQuote.WaiverOfSubrogationNumberOfWaivers = 0
+    End If
+    govStateQuote.WaiverOfSubrogationPremiumId = "3"  ' $50
+Else
+    govStateQuote.HasWaiverOfSubrogation = False
+    govStateQuote.WaiverOfSubrogationNumberOfWaivers = 0
+    govStateQuote.WaiverOfSubrogationPremiumId = ""
+End If
+```
+
+---
+
+### State-Specific SubQuote Storage
+
+#### Storage: EmployersLiabilityId (All SubQuotes)
+- **Level:** State-Specific SubQuote
+- **Property:** SubQuote.EmployersLiabilityId
+- **Source Field:** ddlEmployersLiability.SelectedValue (Dropdown list control)
+- **Data Type:** String (ID value)
+- **Purpose:** Employers Liability limit selection
+- **Default:** "313" (500/500/500 - minimum for umbrella)
+- **Storage Operation:** Property assignment in Save() method, applies to ALL SubQuotes
+- **Source:** //ifi/source-code/Primary Source Code/WebSystems_VelociRater/IFM.VR.Web/User Controls/VR Commercial/Quote/WCP/ctl_WCP_Coverages.ascx.vb (Line 770)
+- **Code Snippet:**
+```vb
+For Each sq As QuickQuote.CommonObjects.QuickQuoteObject In Me.SubQuotes
+    sq.EmployersLiabilityId = ddlEmployersLiability.SelectedValue
+Next
+```
+
+---
+
+#### Storage: AnniversaryRatingEffectiveDate (All SubQuotes)
+- **Level:** State-Specific SubQuote
+- **Property:** SubQuote.AnniversaryRatingEffectiveDate
+- **Source Field:** bdpExpModEffDate.SelectedDate (Date picker control)
+- **Data Type:** String (short date format)
+- **Purpose:** Anniversary rating effective date for state-specific rating
+- **Storage Operation:** Property assignment in Save() method, applies to ALL SubQuotes
+- **Source:** //ifi/source-code/Primary Source Code/WebSystems_VelociRater/IFM.VR.Web/User Controls/VR Commercial/Quote/WCP/ctl_WCP_Coverages.ascx.vb (Line 774, 783)
+
+---
+
+#### Storage: HasExclusionOfSoleProprietorsPartnersOfficersAndOthers (IN/KY Only)
+- **Level:** State-Specific SubQuote (Indiana and/or Kentucky only)
+- **Property:** SubQuote.HasExclusionOfSoleProprietorsPartnersOfficersAndOthers
+- **Source Field:** chkExclusionOfExecutiveOfficer.Checked (Checkbox control)
+- **Data Type:** Boolean
+- **Purpose:** Exclusion of Executive Officer (WC 00 03 08)
+- **Endorsement:** IN/KY endorsement only
+- **Storage Logic:** Priority to Indiana SubQuote if exists, otherwise Kentucky SubQuote
+- **Storage Operation:** Property assignment in Save() method with state-specific logic
+- **Source:** //ifi/source-code/Primary Source Code/WebSystems_VelociRater/IFM.VR.Web/User Controls/VR Commercial/Quote/WCP/ctl_WCP_Coverages.ascx.vb (Line 807-824)
+- **Code Snippet:**
+```vb
+If chkExclusionOfExecutiveOfficer.Checked = True Then
+    Dim INQuote As QuickQuoteObject = SubQuoteForState("IN")
+    Dim KYQuote As QuickQuoteObject = SubQuoteForState("KY")
+    
+    If stateWithExclusionOfSoleProprietorsPartnersOfficersAndOthers = QuickQuoteState.Indiana AndAlso QuoteHasIN Then
+        INQuote.HasExclusionOfSoleProprietorsPartnersOfficersAndOthers = True
+    ElseIf stateWithExclusionOfSoleProprietorsPartnersOfficersAndOthers = QuickQuoteState.Kentucky AndAlso QuoteHasKY = True Then
+        KYQuote.HasExclusionOfSoleProprietorsPartnersOfficersAndOthers = True
+    ElseIf QuoteHasIN = True Then
+        INQuote.HasExclusionOfSoleProprietorsPartnersOfficersAndOthers = True
+    ElseIf QuoteHasKY = True Then
+        KYQuote.HasExclusionOfSoleProprietorsPartnersOfficersAndOthers = True
+    End If
+End If
+```
+
+---
+
+#### Storage: HasExclusionOfAmishWorkers (IN Only)
+- **Level:** State-Specific SubQuote (Indiana only)
+- **Property:** INQuote.HasExclusionOfAmishWorkers
+- **Source Field:** chkExclusionOfAmishWorkers.Checked (Checkbox control)
+- **Data Type:** Boolean
+- **Purpose:** Exclusion of Amish Workers endorsement
+- **Endorsement:** Indiana-specific endorsement
+- **Storage Operation:** Property assignment in Save() method on Indiana SubQuote only
+- **Source:** //ifi/source-code/Primary Source Code/WebSystems_VelociRater/IFM.VR.Web/User Controls/VR Commercial/Quote/WCP/ctl_WCP_Coverages.ascx.vb (Line 828-833)
+- **Code Snippet:**
+```vb
+If SubQuotesContainsState("IN") Then 'IN only
+    Dim INQuote As QuickQuoteObject = SubQuoteForState("IN")
+    If INQuote IsNot Nothing Then
+        INQuote.HasExclusionOfAmishWorkers = chkExclusionOfAmishWorkers.Checked
+    End If
+End If
+```
+
+---
+
+#### Storage: HasExclusionOfSoleProprietorsPartnersOfficersAndOthers_IL (IL Only)
+- **Level:** State-Specific SubQuote (Illinois only)
+- **Property:** ILQuote.HasExclusionOfSoleProprietorsPartnersOfficersAndOthers_IL
+- **Source Field:** chkExclusionOfSoleProprietorsEtc_IL.Checked (Checkbox control)
+- **Data Type:** Boolean
+- **Purpose:** Exclusion of Sole Proprietors, Partners, Officers and Others (Illinois version)
+- **Endorsement:** Illinois-specific endorsement
+- **Storage Operation:** Property assignment in Save() method on Illinois SubQuote only
+- **Source:** //ifi/source-code/Primary Source Code/WebSystems_VelociRater/IFM.VR.Web/User Controls/VR Commercial/Quote/WCP/ctl_WCP_Coverages.ascx.vb (Line 836-841)
+- **Code Snippet:**
+```vb
+If IsMultistateCapableEffectiveDate(Quote.EffectiveDate) AndAlso SubQuotesContainsState("IL") Then
+    Dim ILQuote As QuickQuoteObject = SubQuoteForState("IL")
+    If ILQuote IsNot Nothing Then
+        ILQuote.HasExclusionOfSoleProprietorsPartnersOfficersAndOthers_IL = chkExclusionOfSoleProprietorsEtc_IL.Checked
+    End If
+End If
+```
+
+---
+
+#### Storage: HasKentuckyRejectionOfCoverageEndorsement (KY Only)
+- **Level:** State-Specific SubQuote (Kentucky only)
+- **Property:** KYQuote.HasKentuckyRejectionOfCoverageEndorsement
+- **Source Field:** chkRejectionOfCoverageEndorsement.Checked (Checkbox control)
+- **Data Type:** Boolean
+- **Purpose:** Rejection of Coverage Endorsement (Kentucky-specific)
+- **Endorsement:** Kentucky-specific endorsement (effective date gated)
+- **Effective Date Requirement:** Quote effective date >= KentuckyWCPEffectiveDate configuration value
+- **Storage Operation:** Property assignment in Save() method on Kentucky SubQuote only
+- **Source:** //ifi/source-code/Primary Source Code/WebSystems_VelociRater/IFM.VR.Web/User Controls/VR Commercial/Quote/WCP/ctl_WCP_Coverages.ascx.vb (Line 844-849)
+- **Code Snippet:**
+```vb
+If (CDate(Quote.EffectiveDate).Date >= CDate(KentuckyWCPEffectiveDate).Date AndAlso SubQuotesContainsState("KY")) OrElse Quote.QuickQuoteState = QuickQuoteState.Kentucky Then
+    Dim KYQuote As QuickQuoteObject = SubQuoteForState("KY")
+    If KYQuote IsNot Nothing Then
+        KYQuote.HasKentuckyRejectionOfCoverageEndorsement = chkRejectionOfCoverageEndorsement.Checked
+    End If
+End If
+```
+
+---
+
+### Classification Storage (Location-Level)
+
+#### Storage: ClassificationTypeId
+- **Level:** Location.Classifications collection
+- **Property:** Quote.Locations(index).Classifications(index).ClassificationTypeId
+- **Source Field:** txtID.Text (Hidden text field populated from class code lookup)
+- **Data Type:** String (numeric ID)
+- **Purpose:** Diamond classification type identifier
+- **Special Value:** "9999999" indicates new/unset classification
+- **Storage Operation:** Property assignment in Save() method
+- **Multistate Logic:** Stored at state-specific Location.Classifications(0) for each state
+- **Source:** //ifi/source-code/Primary Source Code/WebSystems_VelociRater/IFM.VR.Web/User Controls/VR Commercial/Quote/WCP/ctl_WCP_Classification.ascx.vb (Line 394)
+- **Code Snippet:**
+```vb
+' Multistate
+myMultiStateClass.Classification.ClassificationTypeId = txtID.Text
+myMultiStateClass.Classification.Description = txtDescription.Text
+myMultiStateClass.Classification.Payroll = txtEmployeePayroll.Text
+
+' Non-multistate
+MyClassification_NonMultiState.ClassificationTypeId = txtID.Text
+MyClassification_NonMultiState.Description = txtDescription.Text
+MyClassification_NonMultiState.Payroll = txtEmployeePayroll.Text
+```
+
+---
+
+#### Storage: Description
+- **Level:** Location.Classifications collection
+- **Property:** Quote.Locations(index).Classifications(index).Description
+- **Source Field:** txtDescription.Text (Text input field populated from class code lookup)
+- **Data Type:** String
+- **Purpose:** Classification description text
+- **Storage Operation:** Property assignment in Save() method
+- **Source:** //ifi/source-code/Primary Source Code/WebSystems_VelociRater/IFM.VR.Web/User Controls/VR Commercial/Quote/WCP/ctl_WCP_Classification.ascx.vb (Line 395)
+
+---
+
+#### Storage: Payroll
+- **Level:** Location.Classifications collection
+- **Property:** Quote.Locations(index).Classifications(index).Payroll
+- **Source Field:** txtEmployeePayroll.Text (Text input field)
+- **Data Type:** String (numeric)
+- **Purpose:** Employee payroll amount for classification rating
+- **Storage Operation:** Property assignment in Save() method
+- **Source:** //ifi/source-code/Primary Source Code/WebSystems_VelociRater/IFM.VR.Web/User Controls/VR Commercial/Quote/WCP/ctl_WCP_Classification.ascx.vb (Line 396)
+
+---
+
+#### Storage: ClassCode (Read-Only)
+- **Level:** Location.Classifications collection
+- **Property:** Quote.Locations(index).Classifications(index).ClassCode
+- **Source Field:** txtClassCode.Text (Text input field - read-only in UI)
+- **Data Type:** String
+- **Purpose:** Class code identifier (e.g., "0005", "8279")
+- **Note:** ClassCode is read-only in the UI - populated from class code lookup, not directly saved from text field
+- **Storage Operation:** Populated from class code lookup result, not directly saved in Save() method
+- **Source:** //ifi/source-code/Primary Source Code/WebSystems_VelociRater/IFM.VR.Web/User Controls/VR Commercial/Quote/WCP/ctl_WCP_Classification.ascx.vb (Line 601-606)
+
+---
+
+### Location Storage
+
+#### Storage: Location.Address Properties
+- **Level:** Quote.Locations collection
+- **Properties:**
+  - Quote.Locations(index).Address.HouseNum (String)
+  - Quote.Locations(index).Address.StreetName (String)
+  - Quote.Locations(index).Address.ApartmentNumber (String)
+  - Quote.Locations(index).Address.City (String)
+  - Quote.Locations(index).Address.StateId (String - numeric state ID)
+  - Quote.Locations(index).Address.QuickQuoteState (Enum - QuickQuoteState)
+  - Quote.Locations(index).Address.Zip (String)
+  - Quote.Locations(index).Address.County (String)
+  - Quote.Locations(index).Address.POBox (String)
+- **Source:** ctl_Property_Address child control (address entry control)
+- **Data Type:** Various (all string properties on QuickQuoteAddress object)
+- **Purpose:** Physical location address for policy
+- **Multistate Logic:** Each location is associated with a specific state via Address.StateId and Address.QuickQuoteState
+- **Storage Operation:** Property assignment via child control Save() method
+- **Source:** //ifi/source-code/Primary Source Code/WebSystems_VelociRater/IFM.VR.Web/User Controls/VR Commercial/Quote/WCP/ctl_WCP_Location.ascx.vb (Line 99)
+- **Code Snippet:**
+```vb
+Public Overrides Function Save() As Boolean
+    Me.SaveChildControls()  ' Saves child controls including ctl_Property_Address
+    UpdateAccordHeader()
+    Return True
 End Function
 ```
 
-**Note:** Inline SQL query - candidate for stored procedure refactor in modernization. Vulnerable to SQL injection if ClassCode/dscr not sanitized (currently passed from UI).  
-
 ---
 
-### Connection String Configuration
-
-**Connection Strings Used:**
-
-1. **connDiamondReports**  
-   - Usage: QueryHelper stored procedure calls  
-   - Purpose: Read-only access to ClassificationType table in Diamond database  
-
-2. **connQQ**  
-   - Usage: WCPClassCodeHelper search operations  
-   - Purpose: Access to QuickQuote database for class code search with version filtering  
-
-3. **connDiamond**  
-   - Usage: ctl_WCP_Classification inline SQL queries  
-   - Purpose: Direct access to ClassificationType table in Diamond database  
-   - Configuration Location: web.config AppSettings  
-
-**Note:** All class code operations are READ-ONLY queries. No INSERT/UPDATE/DELETE operations on classification data.
-
----
-
-## 2. Quote Object Property Mappings (PRIMARY PATTERN)
-
-### Control: ctl_WCP_Coverages.ascx.vb
-
-#### Top-Level Storage (Quote)
-
-**Populate Pattern:** Loads data FROM Quote object into UI fields  
-**Save Pattern:** Persists data FROM UI fields into Quote object, then calls `QuoteSaveHelpers.SaveQuote()`  
-
----
-
-### Storage: ExperienceModificationFactor
-- **Level:** Top-Level
-- **Purpose:** Experience modification factor for premium calculation (policy-wide multiplier)
-- **Populate:** Quote.ExperienceModificationFactor → txtExpMod.Text (Line 210)
-- **Save:** txtExpMod.Text → Quote.ExperienceModificationFactor (Line 670)
-- **Data Type:** String (numeric, typically 0.7 to 1.5 range)
-- **Business Rule:** If value is 1 or 0, clear RatingEffectiveDate and ModificationProductionDate
-- **Source:** ctl_WCP_Coverages.ascx.vb (Populate: Line 210, Save: Line 670)
-
----
-
-### Storage: RatingEffectiveDate
-- **Level:** Top-Level
-- **Purpose:** Effective date of experience modification rating
-- **Populate:** Quote.RatingEffectiveDate → bdpExpModEffDate.SelectedDate (Line 213)
-- **Save:** bdpExpModEffDate.SelectedDate → Quote.RatingEffectiveDate (Line 677)
-- **Data Type:** DateTime (short date string)
-- **Business Rule:** Required only when ExperienceModificationFactor > 1, disabled otherwise
-- **Source:** ctl_WCP_Coverages.ascx.vb (Populate: Line 213, Save: Line 677)
-
----
-
-### Storage: ModificationProductionDate
-- **Level:** Top-Level
-- **Purpose:** Production date of experience modification (not set per bug 23129)
-- **Populate:** Not populated (system-managed)
-- **Save:** Set to empty string (bug 23129 - do not set production date) (Line 679)
-- **Data Type:** String (date format)
-- **Business Rule:** Intentionally not set per bug fix
-- **Source:** ctl_WCP_Coverages.ascx.vb (Save: Line 679)
-
----
-
-### Storage: HasFarmIndicator
-- **Level:** Top-Level
-- **Purpose:** Indicates if policy contains farm-related class codes (affects rating/eligibility)
-- **Populate:** Not populated (calculated field)
-- **Save:** Calculated from classification codes, set on Quote.HasFarmIndicator and all SubQuotes (Line 795-825)
-- **Data Type:** Boolean
-- **Business Rule:** Set to True if any location contains class codes: 0005, 0008, 0016, 0034, 0036, 0037, 0050, 0079, 0083, 0113, 0170, 8279
-- **Scope:** Set on top-level Quote AND all SubQuotes for consistency
-- **Source:** ctl_WCP_Coverages.ascx.vb (Save: Line 795-825)
-
----
-
-#### Governing State Storage (GoverningStateQuote)
-
-**Governing State:** First state on multistate quote OR single state on non-multistate quote  
-
----
-
-### Storage: HasInclusionOfSoleProprietorsPartnersOfficersAndOthers
-- **Level:** Governing State
-- **Purpose:** Endorsement WC 00 03 10 - Inclusion of sole proprietors, partners, LLC members (IN/IL/KY)
-- **Populate:** GoverningStateQuote.HasInclusionOfSoleProprietorsPartnersOfficersAndOthers → chkInclusionOfSoleProp.Checked (Line 282)
-- **Save:** chkInclusionOfSoleProp.Checked → GoverningStateQuote.HasInclusionOfSoleProprietorsPartnersOfficersAndOthers (Line 726)
-- **Data Type:** Boolean
-- **Business Rule:** Applies across all states on multistate policies
-- **Label Changes:** Text changes based on KY effective date (adds "KY" to label if KY enabled)
-- **Source:** ctl_WCP_Coverages.ascx.vb (Populate: Line 282, Save: Line 726)
-
----
-
-### Storage: BlanketWaiverOfSubrogation
-- **Level:** Governing State
-- **Purpose:** Blanket waiver of subrogation endorsement (written contract)
-- **Populate:** GoverningStateQuote.BlanketWaiverOfSubrogation = "4" → chkBlanketWaiverOfSubro.Checked (Line 283-287)
-- **Save:** chkBlanketWaiverOfSubro.Checked → GoverningStateQuote.BlanketWaiverOfSubrogation = "4" or "" (Line 728-733)
-- **Data Type:** String ("4" = selected, "" = not selected)
-- **Business Rule:** Mutually affects WaiverOfSubrogation premium calculation (if blanket selected, waiver premium is 0)
-- **Source:** ctl_WCP_Coverages.ascx.vb (Populate: Line 283-287, Save: Line 728-733)
-
----
-
-### Storage: HasWaiverOfSubrogation
-- **Level:** Governing State
-- **Purpose:** Waiver of subrogation endorsement (named insured basis)
-- **Populate:** GoverningStateQuote.HasWaiverOfSubrogation → chkWaiverofSubro.Checked (Line 288-294)
-- **Save:** chkWaiverofSubro.Checked → GoverningStateQuote.HasWaiverOfSubrogation (Line 735-745)
-- **Data Type:** Boolean
-- **Business Rule:** If checked, WaiverOfSubrogationNumberOfWaivers required
-- **UI Behavior:** Shows/hides trNumberOfWaiversRow based on checkbox state
-- **Source:** ctl_WCP_Coverages.ascx.vb (Populate: Line 288-294, Save: Line 735-745)
-
----
-
-### Storage: WaiverOfSubrogationNumberOfWaivers
-- **Level:** Governing State
-- **Purpose:** Number of named waivers for waiver of subrogation endorsement
-- **Populate:** GoverningStateQuote.WaiverOfSubrogationNumberOfWaivers → txtNumberOfWaivers.Text (Line 291)
-- **Save:** txtNumberOfWaivers.Text → GoverningStateQuote.WaiverOfSubrogationNumberOfWaivers (Line 738-743)
-- **Data Type:** Integer (numeric string)
-- **Business Rule:** Required when HasWaiverOfSubrogation is True, validates numeric > 0
-- **Premium Impact:** Number of waivers affects premium calculation via WaiverOfSubrogationPremiumId
-- **Source:** ctl_WCP_Coverages.ascx.vb (Populate: Line 291, Save: Line 738-743)
-
----
-
-### Storage: WaiverOfSubrogationPremiumId
-- **Level:** Governing State
-- **Purpose:** Premium rate ID for waiver of subrogation endorsement
-- **Populate:** Not populated (calculated field)
-- **Save:** Set to "3" ($50 per waiver) when HasWaiverOfSubrogation is True (Line 741)
-- **Data Type:** String (static data ID)
-- **Business Rule:** Automatically set to "3" when waiver is selected
-- **Source:** ctl_WCP_Coverages.ascx.vb (Save: Line 741)
-
----
-
-#### State-Specific Storage (SubQuotes)
-
-**SubQuotes:** Individual state quotes for multistate policies (IN, IL, KY)  
-
----
-
-### Storage: EmployersLiabilityId
-- **Level:** State-Specific (ALL SubQuotes)
-- **Purpose:** Employers liability coverage limit selection (e.g., 100/500/100, 500/500/500)
-- **Populate:** SubQuoteFirst.EmployersLiabilityId → ddlEmployersLiability.SelectedValue (Line 268)
-- **Save:** ddlEmployersLiability.SelectedValue → SubQuote.EmployersLiabilityId (for each SubQuote) (Line 695)
-- **Data Type:** String (static data ID for liability limits)
-- **Business Rule:** Default is 500/500/500 (minimum for umbrella eligibility), applies to ALL state quotes
-- **Validation:** Resets from 100/500/100 to 500/500/500 if policy restart required (Line 133-143)
-- **Source:** ctl_WCP_Coverages.ascx.vb (Populate: Line 268, Save: Line 695)
-
----
-
-### Storage: AnniversaryRatingEffectiveDate
-- **Level:** State-Specific (ALL SubQuotes)
-- **Purpose:** Anniversary rating effective date (state-level rating date)
-- **Populate:** Not populated in UI (system-managed)
-- **Save:** bdpExpModEffDate.SelectedDate → SubQuote.AnniversaryRatingEffectiveDate (for each SubQuote) (Line 703)
-- **Data Type:** String (short date format)
-- **Business Rule:** Set per state quote, mirrors top-level RatingEffectiveDate logic but stored at state level
-- **Source:** ctl_WCP_Coverages.ascx.vb (Save: Line 703)
-
----
-
-### Storage: HasExclusionOfSoleProprietorsPartnersOfficersAndOthers (IN/KY)
-- **Level:** State-Specific (Indiana OR Kentucky SubQuote)
-- **Purpose:** Exclusion of executive officer endorsement WC 00 03 08 (IN/KY only)
-- **Populate:** INQuote OR KYQuote.HasExclusionOfSoleProprietorsPartnersOfficersAndOthers → chkExclusionOfExecutiveOfficer.Checked (Line 302-314)
-- **Save:** chkExclusionOfExecutiveOfficer.Checked → INQuote OR KYQuote.HasExclusionOfSoleProprietorsPartnersOfficersAndOthers (Line 748-768)
-- **Data Type:** Boolean
-- **Business Rule:** Applies to IN or KY states only. If both IN and KY on policy, value should match on both quotes. Complex logic handles which state to set if both present (prefers IN, then KY) - see bug 39704
-- **UI Behavior:** Row visible only when IN or KY on quote, info message shown when IN on quote
-- **Source:** ctl_WCP_Coverages.ascx.vb (Populate: Line 302-314, Save: Line 748-768)
-
----
-
-### Storage: HasExclusionOfAmishWorkers
-- **Level:** State-Specific (Indiana SubQuote ONLY)
-- **Purpose:** Exclusion of Amish workers endorsement (Indiana-specific)
-- **Populate:** INQuote.HasExclusionOfAmishWorkers → chkExclusionOfAmishWorkers.Checked (Line 320-327)
-- **Save:** chkExclusionOfAmishWorkers.Checked → INQuote.HasExclusionOfAmishWorkers (Line 773-779)
-- **Data Type:** Boolean
-- **Business Rule:** Indiana-specific endorsement, row hidden if IN not on quote
-- **Source:** ctl_WCP_Coverages.ascx.vb (Populate: Line 320-327, Save: Line 773-779)
-
----
-
-### Storage: HasExclusionOfSoleProprietorsPartnersOfficersAndOthers_IL
-- **Level:** State-Specific (Illinois SubQuote ONLY)
-- **Purpose:** Exclusion of sole proprietors, partners, officers (Illinois-specific endorsement)
-- **Populate:** ILQuote.HasExclusionOfSoleProprietorsPartnersOfficersAndOthers_IL → chkExclusionOfSoleProprietorsEtc_IL.Checked (Line 332-339)
-- **Save:** chkExclusionOfSoleProprietorsEtc_IL.Checked → ILQuote.HasExclusionOfSoleProprietorsPartnersOfficersAndOthers_IL (Line 782-788)
-- **Data Type:** Boolean
-- **Business Rule:** Illinois-specific endorsement, only visible for multistate-capable effective dates with IL on quote
-- **Source:** ctl_WCP_Coverages.ascx.vb (Populate: Line 332-339, Save: Line 782-788)
-
----
-
-### Storage: HasKentuckyRejectionOfCoverageEndorsement
-- **Level:** State-Specific (Kentucky SubQuote ONLY)
-- **Purpose:** Rejection of coverage endorsement (Kentucky-specific)
-- **Populate:** KYQuote.HasKentuckyRejectionOfCoverageEndorsement → chkRejectionOfCoverageEndorsement.Checked (Line 352-361)
-- **Save:** chkRejectionOfCoverageEndorsement.Checked → KYQuote.HasKentuckyRejectionOfCoverageEndorsement (Line 791-797)
-- **Data Type:** Boolean
-- **Business Rule:** Kentucky-specific endorsement, visible when KY effective date >= KentuckyWCPEffectiveDate OR KY is governing state
-- **Effective Date:** Added 4/16/2019 for KY expansion
-- **Source:** ctl_WCP_Coverages.ascx.vb (Populate: Line 352-361, Save: Line 791-797)
-
----
-
-### Control: ctl_WCP_Classification.ascx.vb
-
-#### Collection Storage (Quote.Locations(x).Classifications)
-
-**Classification Storage:** Each state stores classifications in Locations(0).Classifications for that state  
-**Multistate Pattern:** Loop through Quote.Locations, filter by state, access Classifications collection  
-
----
-
-### Storage: ClassCode
-- **Level:** Collection (Classification)
-- **Purpose:** WCP class code (e.g., "5403" for contractors)
-- **Populate:** MyClassification.ClassCode → txtClassCode.Text (Line 215, Line 226)
-- **Save:** Classification.ClassCode is READ-ONLY (populated via class code lookup, not user-editable)
-- **Data Type:** String (4-digit code)
-- **Business Rule:** Set by class code lookup, cannot be directly edited
-- **Source:** ctl_WCP_Classification.ascx.vb (Populate: Line 215, Line 226)
-
----
-
-### Storage: Description
-- **Level:** Collection (Classification)
-- **Purpose:** Class code description (e.g., "Contractors - General")
-- **Populate:** MyClassification.Description → txtDescription.Text (Line 216, Line 227)
-- **Save:** txtDescription.Text → Classification.Description (Line 569, Line 609)
-- **Data Type:** String
-- **Business Rule:** Populated by class code lookup, can be manually overridden
-- **Source:** ctl_WCP_Classification.ascx.vb (Populate: Line 216, Line 227, Save: Line 569, Line 609)
-
----
-
-### Storage: ClassificationTypeId
-- **Level:** Collection (Classification)
-- **Purpose:** Diamond classification type identifier linking to ClassificationType table
-- **Populate:** MyClassification.ClassificationTypeId → txtID.Text (Line 217-224, Line 228-235)
-- **Save:** txtID.Text → Classification.ClassificationTypeId (Line 568, Line 608)
-- **Data Type:** String (numeric ID)
-- **Business Rule:** "9999999" = new/unsaved classification, actual ID assigned after class code lookup
-- **Source:** ctl_WCP_Classification.ascx.vb (Populate: Line 217-224, Save: Line 568, Line 608)
-
----
-
-### Storage: Payroll
-- **Level:** Collection (Classification)
-- **Purpose:** Annual payroll for this classification (used in premium calculation)
-- **Populate:** MyClassification.Payroll → txtEmployeePayroll.Text (Line 236, Line 244)
-- **Save:** txtEmployeePayroll.Text → Classification.Payroll (Line 570, Line 610)
-- **Data Type:** String (numeric, currency format)
-- **Validation:** Required field, must be numeric > 0
-- **Source:** ctl_WCP_Classification.ascx.vb (Populate: Line 236, Line 244, Save: Line 570, Line 610)
-
----
-
-### Storage: NumberOfEmployees
-- **Level:** Collection (Classification - First Classification ONLY)
-- **Purpose:** Total number of employees (stored on first classification of each state)
-- **Populate:** Not visible in Classification control (displayed in QuoteSummary)
-- **Save:** Not saved in Classification control
-- **Data Type:** String (numeric)
-- **Business Rule:** Only first classification per state contains NumberOfEmployees
-- **Source:** Referenced in ctl_WCP_QuoteSummary.ascx.vb (Line 585)
-
----
-
-### Control: ctl_WCP_Location.ascx.vb
-
-#### Collection Storage (Quote.Locations)
-
-**Location Storage:** Quote.Locations collection manages all policy locations across all states  
-**Multistate Pattern:** First location per state is primary, additional locations are secondary  
-
----
-
-### Storage: Address Properties
-- **Level:** Collection (Location)
-- **Purpose:** Property address for each insured location
-- **Populate:** MyLocation.Address properties → ctlProperty_Addresss child control (Line 89)
-- **Save:** Delegated to ctlProperty_Addresss child control (Line 97)
-- **Data Type:** QuickQuoteAddress object (HouseNum, StreetName, City, State, Zip, County, etc.)
-- **Business Rule:** First location per state cannot be deleted, additional locations can be added/removed
-- **Display:** Address.DisplayAddress used in accordion header (Line 111-132)
-- **Source:** ctl_WCP_Location.ascx.vb (Populate: Line 89, Save: Line 97)
-
----
-
-### Control: ctl_WCP_NamedIndividual.ascx.vb
-
-#### Collection Storage (Named Individual Records)
-
-**Named Individual Types:** Different endorsement types store named individuals in different collections  
-
----
-
-### Storage: InclusionOfSoleProprietorRecords
-- **Level:** Governing State Collection
-- **Purpose:** Named individuals for Inclusion of Sole Proprietors endorsement
-- **Populate:** GoverningStateQuote.InclusionOfSoleProprietorRecords(index) → txtName, ddlType (Line 186-192)
-- **Save:** txtName, ddlType → InclusionOfSoleProprietorRecord.Name.CommercialName1, PositionTitleTypeId (Line 254-258)
-- **Data Type:** List(Of QuickQuoteInclusionOfSoleProprietorRecord)
-- **Properties:** Name.CommercialName1, PositionTitleTypeId (e.g., "7" = Sole Proprietor)
-- **Source:** ctl_WCP_NamedIndividual.ascx.vb (MyNamedIndividual: Line 19-26, Populate: Line 186-192, Save: Line 254-258)
-
----
-
-### Storage: WaiverOfSubrogationRecords
-- **Level:** Governing State Collection
-- **Purpose:** Named insureds for Waiver of Subrogation endorsement
-- **Populate:** GoverningStateQuote.WaiverOfSubrogationRecords(index) → txtName (Line 193-196)
-- **Save:** txtName → WaiverOfSubrogationRecord.Name.CommercialName1 (Line 259-262)
-- **Data Type:** List(Of QuickQuoteWaiverOfSubrogationRecord)
-- **Properties:** Name.CommercialName1 (named insured to whom waiver applies)
-- **Source:** ctl_WCP_NamedIndividual.ascx.vb (MyNamedIndividual: Line 28-35, Populate: Line 193-196, Save: Line 259-262)
-
----
-
-### Storage: ExclusionOfAmishWorkerRecords
-- **Level:** Indiana State Collection
-- **Purpose:** Named individuals for Exclusion of Amish Workers (IN-specific)
-- **Populate:** INQuote.ExclusionOfAmishWorkerRecords(index) → txtName (Line 197-204)
-- **Save:** txtName → ExclusionOfAmishWorkerRecord.Name.CommercialName1 (Line 263-266)
-- **Data Type:** List(Of QuickQuoteExclusionOfAmishWorkerRecord)
-- **Properties:** Name.CommercialName1 (Amish worker name to exclude)
-- **Source:** ctl_WCP_NamedIndividual.ascx.vb (MyNamedIndividual: Line 37-45, Populate: Line 197-204, Save: Line 263-266)
-
----
-
-### Storage: ExclusionOfSoleProprietorRecords
-- **Level:** Indiana OR Kentucky State Collection
-- **Purpose:** Named individuals for Exclusion of Executive Officer (IN/KY)
-- **Populate:** INQuote OR KYQuote.ExclusionOfSoleProprietorRecords(index) → txtName (Line 205-217)
-- **Save:** txtName → ExclusionOfSoleProprietorRecord.Name.CommercialName1 (Line 267-270)
-- **Data Type:** List(Of QuickQuoteExclusionOfSoleProprietorRecord)
-- **Properties:** Name.CommercialName1 (officer name to exclude)
-- **Business Rule:** Stored on IN quote if present, else KY quote
-- **Source:** ctl_WCP_NamedIndividual.ascx.vb (MyNamedIndividual: Line 47-58, Populate: Line 205-217, Save: Line 267-270)
-
----
-
-### Storage: ExclusionOfSoleProprietorRecords_IL
-- **Level:** Illinois State Collection
-- **Purpose:** Named individuals for Exclusion of Sole Proprietors (IL-specific)
-- **Populate:** ILQuote.ExclusionOfSoleProprietorRecords_IL(index) → txtName (Line 218-225)
-- **Save:** txtName → ExclusionOfSoleProprietorRecord_IL.Name.CommercialName1 (Line 271-274)
-- **Data Type:** List(Of QuickQuoteExclusionOfSoleProprietorRecord_IL)
-- **Properties:** Name.CommercialName1 (individual name to exclude)
-- **Source:** ctl_WCP_NamedIndividual.ascx.vb (MyNamedIndividual: Line 60-67, Populate: Line 218-225, Save: Line 271-274)
-
----
-
-### Storage: KentuckyRejectionOfCoverageEndorsementRecords
-- **Level:** Kentucky State Collection
-- **Purpose:** Named individuals for Rejection of Coverage Endorsement (KY-specific)
-- **Populate:** KYQuote.KentuckyRejectionOfCoverageEndorsementRecords(index) → txtName (Line 226-233)
-- **Save:** txtName → KentuckyRejectionOfCoverageEndorsement.Name.CommercialName1 (Line 275-278)
-- **Data Type:** List(Of QuickQuoteKentuckyRejectionOfCoverageEndorsement)
-- **Properties:** Name.CommercialName1 (individual name rejecting coverage)
-- **Source:** ctl_WCP_NamedIndividual.ascx.vb (MyNamedIndividual: Line 69-76, Populate: Line 226-233, Save: Line 275-278)
-
----
-
-## 3. Collection Binding Patterns
-
-### Pattern: Classifications Repeater Binding
-
-**Control:** ctl_WCP_Coverages.ascx.vb  
-**Repeater:** rptClassifications  
-**Data Source Method:** PopulateClassifications() (Line 364)  
-
-**Multistate Binding:**
+## Section 3: Data Persistence Abstraction Layer
+
+**CRITICAL:** All WCP quote and application data is persisted through the QuickQuoteXML abstraction layer. The LOB code does NOT make direct database calls to save quote data.
+
+### Abstraction Method: QuoteSaveHelpers.SaveQuote
+- **Method:** IFM.VR.Common.QuoteSave.QuoteSaveHelpers.SaveQuote(QuoteId As String, Quote As QuickQuoteObject, ByRef errorMessage As String)
+- **Purpose:** Save quote object to database via QuickQuoteXML service layer
+- **Parameters:**
+  - QuoteId: String - Unique quote identifier
+  - Quote: QuickQuoteObject - Complete quote object with all properties
+  - errorMessage: ByRef String - Output parameter for error messages
+- **Return Type:** Void (success/failure indicated by errorMessage parameter)
+- **Usage Context:** Called after Quote object property assignments to persist changes
+- **Source:** //ifi/source-code/Primary Source Code/WebSystems_VelociRater/IFM.VR.Web/User Controls/VR Commercial/Quote/WCP/ctl_WorkflowMgr_Quote_WCP.ascx.vb (Line 115)
+- **Code Snippet:**
 ```vb
-Dim Classifications As List(Of ClassIficationItem_enum) = GetMultistateClassifications()
-rptClassifications.DataSource = Classifications
-rptClassifications.DataBind()
+If String.IsNullOrWhiteSpace(Me.ReadOnlyPolicyIdAndImageNum) = False Then
+    'no save
+ElseIf String.IsNullOrWhiteSpace(Me.EndorsementPolicyIdAndImageNum) = False Then
+    Dim successfulEndorsementSave As Boolean = VR.Common.QuoteSave.QuoteSaveHelpers.SuccessfullySavedEndorsementQuote(Me.Quote, errorMessage:=errrr)
+Else
+    IFM.VR.Common.QuoteSave.QuoteSaveHelpers.SaveQuote(Me.QuoteId, Me.Quote, errrr)
+End If
 ```
-**Source:** Line 368-370  
-
-**GetMultistateClassifications() Logic:**
-- Loops through Quote.QuoteStates
-- For each state, retrieves LocationsForQuickQuoteState(Quote.Locations, qs)
-- Extracts locsForState(0).Classifications collection
-- Wraps each classification in ClassIficationItem_enum structure with QuickQuoteState property
-- Returns flattened list of all classifications across all states
-
-**Single-State Binding:**
-```vb
-rptClassifications.DataSource = Quote.Locations(0).Classifications
-rptClassifications.DataBind()
-```
-**Source:** Line 407-408  
-
-**Child Control Population:**
-- After databind, loops through child ctl_WCP_Classification controls
-- Sets ClassificationStateId, StateQuoteClassificationIndex, ClassificationIndex properties
-- Calls Populate() on each child control to load classification data
 
 ---
 
-### Pattern: Locations Repeater Binding
-
-**Control:** ctl_WCP_LocationList.ascx.vb  
-**Repeater:** Repeater1  
-**Data Source:** Quote.Locations collection  
-
-**Binding Logic:**
+### Abstraction Method: QuoteSaveHelpers.SaveAndRate
+- **Method:** VR.Common.QuoteSave.QuoteSaveHelpers.SaveAndRate(QuoteId As String, ByRef saveErr As String, ByRef loadErr As String)
+- **Purpose:** Save quote object and execute rating calculation
+- **Parameters:**
+  - QuoteId: String - Unique quote identifier
+  - saveErr: ByRef String - Output parameter for save error messages
+  - loadErr: ByRef String - Output parameter for load error messages
+- **Return Type:** QuickQuoteObject (rated quote with premium calculations)
+- **Usage Context:** Called when user requests quote rating (Save & Rate button)
+- **Source:** //ifi/source-code/Primary Source Code/WebSystems_VelociRater/IFM.VR.Web/User Controls/VR Commercial/Quote/WCP/ctl_WorkflowMgr_Quote_WCP.ascx.vb (Line 396)
+- **Code Snippet:**
 ```vb
-Me.Repeater1.DataSource = Me.Quote.Locations
-Me.Repeater1.DataBind()
+Dim ratedQuote As QuickQuoteObject = Nothing
+If String.IsNullOrWhiteSpace(Me.ReadOnlyPolicyIdAndImageNum) = False Then
+    'no rate
+ElseIf String.IsNullOrWhiteSpace(Me.EndorsementPolicyIdAndImageNum) = False Then
+    Dim successfulEndorsementRate As Boolean = Common.QuoteSave.QuoteSaveHelpers.SuccessfullySavedAndRatedEndorsementQuoteFromContext(Me.EndorsementPolicyId, Me.EndorsementPolicyImageNum, qqEndorsementResults:=ratedQuote, errorMessage:=saveErr)
+Else
+    ratedQuote = Common.QuoteSave.QuoteSaveHelpers.SaveAndRate(Me.QuoteId, saveErr, loadErr)
+End If
 ```
-**Source:** Line 38-39  
-
-**Child Control Population:**
-```vb
-Dim lIndex As Int32 = 0
-For Each cnt In Me.GatherChildrenOfType(Of ctl_WCP_Location)
-    cnt.LocationIndex = lIndex
-    cnt.Populate()
-    lIndex += 1
-Next
-```
-**Source:** Line 43-48  
-
-**Collection Management:**
-- **Add Location:** Quote.Locations.AddNew() → Populate() → Save() (Line 87-92)
-- **Delete Location:** Quote.Locations.RemoveAt(LocIndex) → Populate() → Save() (Line 59-65)
-- **Clear Location:** Quote.Locations.RemoveAt() → Insert(New Location) → Populate() (Line 68-75)
 
 ---
 
-### Pattern: Named Individuals Dynamic Binding
-
-**Control:** ctl_WCP_NamedIndividual.ascx.vb  
-**Pattern:** Different collections based on NIType enum  
-
-**NIType Enum Values:**
-- InclusionOfSoleProprietersEtc → GoverningStateQuote.InclusionOfSoleProprietorRecords
-- WaiverOfSubrogation → GoverningStateQuote.WaiverOfSubrogationRecords
-- ExclusionOfAmishWorkers → INQuote.ExclusionOfAmishWorkerRecords
-- ExclusionOfSoleOfficer → INQuote OR KYQuote.ExclusionOfSoleProprietorRecords
-- ExclusionOfSoleProprietor_IL → ILQuote.ExclusionOfSoleProprietorRecords_IL
-- RejectionOfCoverageEndorsement → KYQuote.KentuckyRejectionOfCoverageEndorsementRecords
-
-**MyNamedIndividual Property Logic:**
-```vb
-Private ReadOnly Property MyNamedIndividual As Object
-    Get
-        Select Case NIType
-            Case NIType_Enum.InclusionOfSoleProprietersEtc
-                Return GoverningStateQuote.InclusionOfSoleProprietorRecords(NamedIndividualIndex)
-            Case NIType_Enum.WaiverOfSubrogation
-                Return GoverningStateQuote.WaiverOfSubrogationRecords(NamedIndividualIndex)
-            ' ... (additional cases for each endorsement type)
-        End Select
-    End Get
-End Property
-```
-**Source:** Line 14-80  
-
-**Collection Management:**
-- **Add:** Collection.AddNew() → Save() → Populate() → Save() → RaiseEvent ChangeNIActiveAccordion
-- **Delete:** Collection.RemoveAt(Index) → Populate() → Save() → Populate() → RaiseEvent ChangeNIActiveAccordion
-- Pattern used for all 6 named individual types with appropriate state-specific collection
+### Abstraction Method: QuoteSaveHelpers.SuccessfullySavedEndorsementQuote
+- **Method:** VR.Common.QuoteSave.QuoteSaveHelpers.SuccessfullySavedEndorsementQuote(Quote As QuickQuoteObject, ByRef errorMessage As String)
+- **Purpose:** Save endorsement quote changes
+- **Parameters:**
+  - Quote: QuickQuoteObject - Endorsement quote object
+  - errorMessage: ByRef String - Output parameter for error messages
+- **Return Type:** Boolean (success indicator)
+- **Usage Context:** Called when saving endorsement changes (policy mid-term changes)
+- **Source:** //ifi/source-code/Primary Source Code/WebSystems_VelociRater/IFM.VR.Web/User Controls/VR Commercial/Quote/WCP/ctl_WCP_Coverages.ascx.vb (Line 677)
 
 ---
 
-## 4. Data Flow Patterns
+### Abstraction Method: QuoteSaveHelpers.SuccessfullySavedAndRatedEndorsementQuoteFromContext
+- **Method:** Common.QuoteSave.QuoteSaveHelpers.SuccessfullySavedAndRatedEndorsementQuoteFromContext(EndorsementPolicyId As String, EndorsementPolicyImageNum As String, ByRef qqEndorsementResults As QuickQuoteObject, ByRef errorMessage As String, Optional saveTypeView As QuickQuoteXML.QuickQuoteSaveType)
+- **Purpose:** Save and rate endorsement quote
+- **Parameters:**
+  - EndorsementPolicyId: String - Policy identifier
+  - EndorsementPolicyImageNum: String - Image number
+  - qqEndorsementResults: ByRef QuickQuoteObject - Output parameter for rated results
+  - errorMessage: ByRef String - Output parameter for error messages
+  - saveTypeView: Optional QuickQuoteSaveType - Save type enum (e.g., AppGap)
+- **Return Type:** Boolean (success indicator)
+- **Usage Context:** Called when rating endorsement changes
+- **Source:** //ifi/source-code/Primary Source Code/WebSystems_VelociRater/IFM.VR.Web/User Controls/VR Commercial/Application/WCP/ctl_WorkflowMgr_App_WCP.ascx.vb (Line 95)
 
-### Pattern 1: Quote Entry → Property Update → Abstraction Layer Save
+---
 
-**Flow Path:** [UI Field] → [Control Save Method] → [Quote Object Property] → [QuoteSaveHelpers.SaveQuote()] → [Database]  
+## Section 4: Data Binding Patterns
 
-**Example: Experience Modification Entry**
+### Data Binding: Employers Liability Dropdown
+- **Control:** ddlEmployersLiability (DropDownList)
+- **Data Source Method:** QQHelper.LoadStaticDataOptionsDropDown()
+- **Binding Mechanism:** StaticData loading from QuickQuote configuration
+- **Data Source:** QuickQuote.CommonMethods.QuickQuoteHelperClass.QuickQuotePropertyName.EmployersLiabilityId
+- **Display/Value Fields:** Text/Value pairs from static data configuration
+- **Default Selection:** "500/500/500" (ID: 313)
+- **Storage Target:** SubQuote.EmployersLiabilityId
+- **Source:** //ifi/source-code/Primary Source Code/WebSystems_VelociRater/IFM.VR.Web/User Controls/VR Commercial/Quote/WCP/ctl_WCP_Coverages.ascx.vb (Line 233-245)
+- **Code Snippet:**
+```vb
+Public Overrides Sub LoadStaticData()
+    QQHelper.LoadStaticDataOptionsDropDown(ddlEmployersLiability, _
+        QuickQuoteHelperClass.QuickQuoteClassName.QuickQuoteObject, _
+        QuickQuoteHelperClass.QuickQuotePropertyName.EmployersLiabilityId, , _
+        Quote.LobType)
+    
+    ' SET DDL DEFAULTS - Employers Liability - 500/500/500
+    For Each li As ListItem In ddlEmployersLiability.Items
+        If li.Text = "500/500/500" Then
+            li.Selected = True
+            Exit For
+        End If
+    Next
+End Sub
+```
 
-1. **User Input:** User enters "1.15" in txtExpMod field
-2. **Save Event:** btnSave_Click() → Save_FireSaveEvent() → ctl_WCP_Coverages.Save()
-3. **Property Update:** 
-   ```vb
-   Quote.ExperienceModificationFactor = txtExpMod.Text  ' "1.15"
-   Quote.RatingEffectiveDate = bdpExpModEffDate.SelectedDate.ToShortDateString
-   ```
-4. **Abstraction Layer:**
-   ```vb
-   QuoteSaveHelpers.SaveQuote(QuoteId, Quote, errorMessage)
-   ' OR
-   QuoteSaveHelpers.SaveAndRate(QuoteId, saveErr, loadErr)
-   ```
-5. **Database Persistence:** QuickQuoteXML abstraction layer serializes Quote object and persists to database
+---
+
+### Data Binding: Classifications Repeater
+- **Control:** rptClassifications (Repeater)
+- **Data Source:** Quote.Locations(0).Classifications (single state) OR GetMultistateClassifications() (multistate)
+- **Binding Mechanism:** Direct DataSource assignment and DataBind()
+- **Data Type:** List(Of QuickQuoteClassification) or List(Of ClassIficationItem_enum)
+- **Child Controls:** ctl_WCP_Classification (classification entry control)
+- **Multistate Logic:** Aggregates classifications from all state-specific locations
+- **Source:** //ifi/source-code/Primary Source Code/WebSystems_VelociRater/IFM.VR.Web/User Controls/VR Commercial/Quote/WCP/ctl_WCP_Coverages.ascx.vb (Line 516-571)
+- **Code Snippet:**
+```vb
+Private Sub PopulateClassifications()
+    If IFM.VR.Common.Helpers.MultiState.General.IsMultistateCapableEffectiveDate(Quote.EffectiveDate) Then
+        ' MULTISTATE
+        Dim Classifications As List(Of ClassIficationItem_enum) = GetMultistateClassifications()
+        rptClassifications.DataSource = Classifications
+        rptClassifications.DataBind()
+    Else
+        ' SINGLE STATE
+        If Quote.Locations(0).Classifications IsNot Nothing Then
+            rptClassifications.DataSource = Quote.Locations(0).Classifications
+            rptClassifications.DataBind()
+        End If
+    End If
+End Sub
+```
+
+---
+
+### Data Binding: Class Code Lookup AJAX Handler
+- **Handler:** WCPClassCodeSearch.ashx
+- **Data Source Method:** WCPClassCodeHelper.GetClassCodes()
+- **Binding Mechanism:** JSON response to AJAX request
+- **Request Parameters:** ClassCode (String), SearchText (String)
+- **Return Format:** JSON serialized list of WCPClassCodeLookupResult objects
+- **Client-Side Consumption:** Likely consumed by vrWCP.js or class code lookup control
+- **Source:** //ifi/source-code/Primary Source Code/WebSystems_VelociRater/IFM.VR.Web/GenHandlers/VR_Comm/WCPClassCodeSearch.ashx.vb (Line 6-20)
+- **Code Snippet:**
+```vb
+Public Class WCPClassCodeSearch
+    Inherits VRGenericHandlerBase
+
+    Overrides Sub ProcessRequest(ByVal context As HttpContext)
+        context.Response.Clear()
+        context.Response.ContentType = "application/json"
+
+        If context.Request.QueryString("query") IsNot Nothing Then
+            If context.Request.QueryString("ClassCode") IsNot Nothing AndAlso context.Request.QueryString("SearchText") IsNot Nothing Then
+                Dim ClassCode As String = context.Request.QueryString("ClassCode")
+                Dim SearchText As String = context.Request.QueryString("SearchText")
+                
+                context.Response.Write(GetjSon(WCPClassCodeHelper.GetClassCodes(ClassCode, SearchText)))
+            End If
+        End If
+
+        context.Response.End()
+    End Sub
+End Class
+```
+
+---
+
+## Section 5: Connection String References
+
+### Connection: connDiamondReports
+- **Configuration Location:** web.config AppSettings OR connection strings section
+- **Database:** Diamond database (Diamond Reports connection)
+- **Usage Context:** Class code lookup operations via QueryHelper
+- **Referenced By:**
+  - QueryHelper.GetDiamondClassCodeAndDescription()
+  - QueryHelper.GetDiamondClassificationTypeID()
+- **Technology:** SPManager helper class (abstracts SqlConnection)
+- **Source:** //ifi/source-code/Primary Source Code/WebSystems_VelociRater/IFM.VR.Common/Helpers/WCP/QueryHelper.vb (Line 10, 16)
+
+---
+
+### Connection: connDiamond
+- **Configuration Location:** web.config AppSettings
+- **Database:** Diamond database (primary Diamond connection)
+- **Usage Context:** Inline SQL queries in classification control code-behind
+- **Referenced By:**
+  - ctl_WCP_Classification.GetDiamondClassCodeAndDescription()
+  - ctl_WCP_Classification.GetDiamondClassificationTypeID()
+- **Technology:** Direct SqlConnection
+- **Source:** //ifi/source-code/Primary Source Code/WebSystems_VelociRater/IFM.VR.Web/User Controls/VR Commercial/Quote/WCP/ctl_WCP_Classification.ascx.vb (Line 526, 554)
+
+---
+
+### Connection: connQQ
+- **Configuration Location:** web.config AppSettings
+- **Database:** QuickQuote database
+- **Usage Context:** WCP class code search
+- **Referenced By:**
+  - WCPClassCodeHelper.GetClassCodes()
+- **Technology:** Direct SqlConnection
+- **Source:** //ifi/source-code/Primary Source Code/WebSystems_VelociRater/IFM.VR.Common/Helpers/WCP/WCPClassCodeHelper.vb (Line 11)
+
+---
+
+## Section 6: Data Flow Patterns
+
+### Data Flow Pattern: Classification Entry
+**Source:** User enters class code lookup criteria  
+**Flow Path:**
+1. **UI:** User clicks class code lookup button (btnClassCodeLookup) in ctl_WCP_Classification.ascx
+2. **AJAX Request:** WCPClassCodeSearch.ashx receives AJAX request with search parameters
+3. **Data Retrieval:** WCPClassCodeHelper.GetClassCodes() queries QuickQuote database via stored procedure usp_ClassCode_Search_WCP
+4. **Response:** JSON response with list of WCPClassCodeLookupResult objects
+5. **UI Population:** ctl_ClassCodeLookup control (popup) displays results
+6. **Selection:** User selects class code, HandleClassCodeLookup() event handler populates txtClassCode, txtDescription, txtID fields
+7. **Save:** Save() method assigns field values to Quote.Locations(index).Classifications(index) properties
+8. **Persistence:** QuoteSaveHelpers.SaveQuote() persists entire Quote object via QuickQuoteXML abstraction layer
 
 **Source References:**
-- UI: ctl_WCP_Coverages.ascx (txtExpMod field)
-- Save: ctl_WCP_Coverages.ascx.vb (Save method Line 670)
-- Abstraction: QuoteSaveHelpers.SaveQuote() (referenced throughout controls)
+- UI: //ifi/source-code/Primary Source Code/WebSystems_VelociRater/IFM.VR.Web/User Controls/VR Commercial/Quote/WCP/ctl_WCP_Classification.ascx.vb (Line 612-645)
+- AJAX Handler: //ifi/source-code/Primary Source Code/WebSystems_VelociRater/IFM.VR.Web/GenHandlers/VR_Comm/WCPClassCodeSearch.ashx.vb (Line 6-20)
+- Helper: //ifi/source-code/Primary Source Code/WebSystems_VelociRater/IFM.VR.Common/Helpers/WCP/WCPClassCodeHelper.vb (Line 8-41)
+- Save: //ifi/source-code/Primary Source Code/WebSystems_VelociRater/IFM.VR.Web/User Controls/VR Commercial/Quote/WCP/ctl_WCP_Classification.ascx.vb (Line 358-407)
 
 ---
 
-### Pattern 2: Page Load → Database Retrieval → Quote Object → Populate Controls
-
-**Flow Path:** [Page Load] → [QuickQuoteXML.LoadQuote()] → [Quote Object in Session] → [Control Populate Methods] → [UI Fields]  
-
-**Example: Coverages Page Load**
-
-1. **Page Load:** VR3WCP.aspx.vb Page_Load event
-2. **Quote Retrieval:** Quote object loaded from session (previously loaded by QuickQuoteXML.LoadQuote)
-3. **Control Populate:**
-   ```vb
-   ctl_WCP_Coverages.Populate()
-   txtExpMod.Text = Quote.ExperienceModificationFactor
-   bdpExpModEffDate.SelectedDate = CDate(Quote.RatingEffectiveDate)
-   chkInclusionOfSoleProp.Checked = GoverningStateQuote.HasInclusionOfSoleProprietorsPartnersOfficersAndOthers
-   ```
-4. **UI Display:** Fields populated with Quote object data
+### Data Flow Pattern: Coverage Selection
+**Source:** User selects coverage options on ctl_WCP_Coverages control  
+**Flow Path:**
+1. **UI:** User checks/unchecks coverage checkboxes or selects dropdown values
+2. **JavaScript:** Client-side validation and UI state management (vrWCP.js, Wcp.CoverageCheckboxChanged())
+3. **Save:** Save() method reads UI control values (chkInclusionOfSoleProp.Checked, ddlEmployersLiability.SelectedValue, etc.)
+4. **Property Assignment:** Save() assigns values to appropriate Quote object level (Top-Level, GoverningStateQuote, or State-Specific SubQuote)
+5. **Persistence:** QuoteSaveHelpers.SaveQuote() or SaveAndRate() persists entire Quote object via QuickQuoteXML abstraction layer
 
 **Source References:**
-- Page Load: VR3WCP.aspx.vb
-- Populate: ctl_WCP_Coverages.ascx.vb (Populate method Line 200+)
-- Quote Object: Session("Quote") or loaded via QuickQuoteXML
+- UI: //ifi/source-code/Primary Source Code/WebSystems_VelociRater/IFM.VR.Web/User Controls/VR Commercial/Quote/WCP/ctl_WCP_Coverages.ascx
+- Save: //ifi/source-code/Primary Source Code/WebSystems_VelociRater/IFM.VR.Web/User Controls/VR Commercial/Quote/WCP/ctl_WCP_Coverages.ascx.vb (Line 714-877)
+- Persistence: Called from workflow manager or control save event
 
 ---
 
-### Pattern 3: Class Code Lookup → Database Query → UI Update
-
-**Flow Path:** [User Search] → [AJAX Handler] → [Stored Procedure] → [JSON Response] → [UI Autocomplete] → [Selection] → [Property Update]  
-
-**Example: Class Code Search and Selection**
-
-1. **User Search:** User types "5403" in class code lookup
-2. **AJAX Call:** WCPClassCodeSearch.ashx receives query
-3. **Database Query:**
-   ```vb
-   WCPClassCodeHelper.GetClassCodes(SearchTypeid, searchString)
-   ' Calls: usp_ClassCode_Search_WCP
-   ```
-4. **JSON Response:** Returns list of matching class codes with descriptions
-5. **User Selection:** User selects "5403 - Contractors - General"
-6. **HandleClassCodeLookup:**
-   ```vb
-   txtClassCode.Text = ClassCode  ' "5403"
-   txtDescription.Text = Desc  ' "Contractors - General"
-   txtID.Text = DiaClass_Id  ' Classification type ID
-   ```
-7. **Save:** Classification.ClassificationTypeId = txtID.Text
+### Data Flow Pattern: Quote Rating
+**Source:** User clicks "Save & Rate" button  
+**Flow Path:**
+1. **UI:** User clicks btnSaveAndRate in ctl_WCP_Coverages or workflow manager
+2. **Validation:** ValidateControl() method executes policy-level validations
+3. **Save:** Save_FireSaveEvent() triggers save cascade through all child controls
+4. **Property Assignment:** All control Save() methods assign UI values to Quote object properties
+5. **Rate Request:** RateWasRequested() event handler calls QuoteSaveHelpers.SaveAndRate()
+6. **Web Service Call:** SaveAndRate() calls QuickQuoteXML web service to persist Quote object and execute rating engine
+7. **Response:** Rated Quote object returned with premium calculations
+8. **Cache Update:** Rated quote stored in page cache
+9. **Navigation:** User redirected to Quote Summary page
+10. **Display:** ctl_WCP_QuoteSummary reads rated Quote object properties for display
 
 **Source References:**
-- AJAX Handler: WCPClassCodeSearch.ashx.vb (Line 8-21)
-- Helper: WCPClassCodeHelper.vb (GetClassCodes Line 8-42)
-- UI Handler: ctl_WCP_Classification.ascx.vb (HandleClassCodeLookup Line 400+)
+- Save & Rate Button: //ifi/source-code/Primary Source Code/WebSystems_VelociRater/IFM.VR.Web/User Controls/VR Commercial/Quote/WCP/ctl_WCP_Coverages.ascx.vb (Line 954)
+- Rate Handler: //ifi/source-code/Primary Source Code/WebSystems_VelociRater/IFM.VR.Web/User Controls/VR Commercial/Quote/WCP/ctl_WorkflowMgr_Quote_WCP.ascx.vb (Line 379-442)
+- Summary Display: //ifi/source-code/Primary Source Code/WebSystems_VelociRater/IFM.VR.Web/User Controls/VR Commercial/Quote/WCP/ctl_WCP_QuoteSummary.ascx.vb (Line 54-163)
 
 ---
 
-### Pattern 4: Multistate Storage Logic
+## Section 7: Stored Procedure Inventory
 
-**Flow Path:** [UI Checkbox] → [Determine Storage Level] → [Governing State OR State-Specific SubQuote Property] → [Save]  
-
-**Example: Exclusion of Executive Officer (IN/KY Endorsement)**
-
-1. **UI Input:** User checks chkExclusionOfExecutiveOfficer
-2. **State Determination:**
-   ```vb
-   ' Check if previously set on IN or KY
-   If stateWithExclusionOfSoleProprietorsPartnersOfficersAndOthers = QuickQuoteState.Indiana Then
-       INQuote.HasExclusionOfSoleProprietorsPartnersOfficersAndOthers = True
-   ElseIf stateWithExclusionOfSoleProprietorsPartnersOfficersAndOthers = QuickQuoteState.Kentucky Then
-       KYQuote.HasExclusionOfSoleProprietorsPartnersOfficersAndOthers = True
-   ElseIf QuoteHasIN Then
-       INQuote.HasExclusionOfSoleProprietorsPartnersOfficersAndOthers = True
-   ElseIf QuoteHasKY Then
-       KYQuote.HasExclusionOfSoleProprietorsPartnersOfficersAndOthers = True
-   End If
-   ```
-3. **Persistence:** QuoteSaveHelpers.SaveQuote(QuoteId, Quote, errorMessage)
-
-**Business Rule:** Complex state-specific logic ensures endorsement set on correct state quote, handles scenario where both IN and KY on policy (Bug 39704)
-
-**Source:** ctl_WCP_Coverages.ascx.vb (Save method Line 748-768)
+### Stored Procedure: usp_get_WcpClassNewData
+- **Purpose:** Retrieve WCP class code data from Diamond ClassificationType table
+- **Database:** Diamond (connDiamondReports)
+- **Parameters:**
+  - @classificationtype_id (Integer) - Classification type identifier
+  - @ClassCode (String) - Class code identifier
+  - @dscr (String) - Description text
+- **Parameter Variations:** Called with different parameter combinations
+- **Called From:**
+  - QueryHelper.GetDiamondClassCodeAndDescription() - uses @classificationtype_id parameter
+  - QueryHelper.GetDiamondClassificationTypeID() - uses @ClassCode and @dscr parameters
+- **Returns:** DataTable with ClassCode, Description, ClassificationType_Id columns
+- **Source:** //ifi/source-code/Primary Source Code/WebSystems_VelociRater/IFM.VR.Common/Helpers/WCP/QueryHelper.vb (Line 10, 16)
 
 ---
 
-## 5. Stored Procedure Inventory
-
-**Stored Procedures Used by WCP:**
-
-1. **usp_get_WcpClassNewData**
-   - Purpose: Retrieve class code data by classification type ID OR by class code + description
-   - Parameters: @classificationtype_id (int) OR @ClassCode (varchar) + @dscr (varchar)
-   - Called From: QueryHelper.GetDiamondClassCodeAndDescription() (Line 11), QueryHelper.GetDiamondClassificationTypeID() (Line 17)
-   - Database: Diamond database via connDiamondReports connection
-   - Returns: ClassCode, Description, classificationtype_id
-
-2. **usp_ClassCode_Search_WCP**
-   - Purpose: Search class codes by type and search string (user lookup functionality)
-   - Parameters: @searchtype_id (varchar), @searchstring (varchar), @VersionId (varchar)
-   - Called From: WCPClassCodeHelper.GetClassCodes() (Line 18)
-   - Database: QuickQuote database via connQQ connection
-   - Returns: ClassCode, Description, DIAClass_Id
-   - Note: Excludes farm class codes via WCPClassificationExclude table logic in SP
+### Stored Procedure: usp_ClassCode_Search_WCP
+- **Purpose:** Search for WCP class codes based on search criteria
+- **Database:** QuickQuote (connQQ)
+- **Parameters:**
+  - @searchtype_id (String) - Search type identifier
+  - @searchstring (String) - Search text
+  - @VersionId (String) - Version identifier (dynamically retrieved from QuickQuoteObjectHelper)
+- **Called From:**
+  - WCPClassCodeHelper.GetClassCodes() - Line 19
+- **Returns:** SqlDataReader with DIAClass_Id (Int32), ClassCode (String), Description (String)
+- **Note:** Excludes farm class codes per QuickQuote.dbo.WCPClassificationExclude table logic
+- **Source:** //ifi/source-code/Primary Source Code/WebSystems_VelociRater/IFM.VR.Common/Helpers/WCP/WCPClassCodeHelper.vb (Line 19)
 
 ---
 
-## 6. Data Access Patterns Observed
+## Section 8: Data Access Patterns Observed
 
-### Pattern: QuickQuote Object Property Mapping (PRIMARY)
-
-**Observation:** 99% of WCP data operations use Quote object property mapping - NOT direct database calls.  
-**Mechanism:** Controls populate UI from Quote properties, update Quote properties on save, call QuoteSaveHelpers.SaveQuote() abstraction.  
-**Abstraction Layer:** QuoteSaveHelpers.SaveQuote(), SaveAndRate(), SuccessfullySavedEndorsementQuote()  
-**No Direct SQL:** Zero SqlConnection/SqlCommand operations for Quote persistence (exception: class code lookup only).  
-
----
-
-### Pattern: Three-Tier Storage Hierarchy
-
-**Tiers:**
-1. **Top-Level (Quote):** Policy-wide properties (ExperienceModificationFactor, RatingEffectiveDate, HasFarmIndicator)
-2. **Governing State (GoverningStateQuote):** First state SubQuote, stores endorsements applying to all states
-3. **State-Specific (SubQuotes):** Individual state quotes (IN, IL, KY) store state-specific endorsements
-
-**Navigation:**
-- GoverningStateQuote: Accessed via `Me.GoverningStateQuote` property
-- State-Specific: Accessed via `SubQuoteForState(QuickQuoteState.Indiana)` helper method
+### Pattern: QuickQuoteXML Abstraction Layer
+- **Description:** All quote/application data persistence occurs through the QuickQuoteXML web service abstraction layer
+- **Implementation:** QuoteSaveHelpers static class provides SaveQuote(), SaveAndRate(), and endorsement-specific methods
+- **Benefit:** Centralizes database interaction logic, eliminates direct SQL in LOB code
+- **LOB Code Responsibility:** Assign UI values to Quote object properties, call abstraction layer methods
+- **Database Logic:** Handled entirely by QuickQuoteXML service layer (outside LOB code scope)
 
 ---
 
-### Pattern: Collection-Based Data Storage
-
-**Collections:**
-- Quote.Locations: All policy locations across all states
-- Location.Classifications: Class codes and payroll per location (stored on first location per state)
-- GoverningStateQuote.InclusionOfSoleProprietorRecords: Named individuals for inclusion endorsement
-- GoverningStateQuote.WaiverOfSubrogationRecords: Named insureds for waiver endorsement
-- INQuote.ExclusionOfAmishWorkerRecords: Named individuals for Amish exclusion (IN-specific)
-- INQuote/KYQuote.ExclusionOfSoleProprietorRecords: Named individuals for officer exclusion (IN/KY)
-- ILQuote.ExclusionOfSoleProprietorRecords_IL: Named individuals for exclusion (IL-specific)
-- KYQuote.KentuckyRejectionOfCoverageEndorsementRecords: Named individuals for rejection (KY-specific)
-
-**Pattern:** Add/Delete/Clear operations on collections, followed by Populate() → Save() cycle.
+### Pattern: Multi-Level Storage Hierarchy
+- **Description:** WCP uses three-tier storage for multistate quotes
+- **Levels:**
+  - **Top-Level (Quote):** Policy-wide properties (ExperienceModificationFactor, HasFarmIndicator)
+  - **Governing State Quote:** Primary state properties (Inclusion of Sole Proprietors, Blanket Waiver, Waiver of Subrogation)
+  - **State-Specific SubQuotes:** State-specific properties (IN: Amish exclusion, IL: Sole Prop exclusion, KY: Rejection endorsement)
+- **Implementation:** Code checks IsMultistateCapableEffectiveDate() and accesses appropriate SubQuote via SubQuoteForState() helper method
+- **Benefit:** Supports single-state and multistate quotes with state-specific endorsements
 
 ---
 
-### Pattern: Multistate-Aware Data Operations
-
-**Multistate Detection:** `IFM.VR.Common.Helpers.MultiState.General.IsMultistateCapableEffectiveDate(Quote.EffectiveDate)`  
-**State Enumeration:** `Quote.QuoteStates` returns list of QuickQuoteState enum values  
-**State-Specific Access:** `SubQuoteForState(QuickQuoteState.Indiana)` returns specific state SubQuote  
-**Location Filtering:** `QQHelper.LocationsForQuickQuoteState(Quote.Locations, qqState)` filters locations by state  
-
-**Storage Logic:**
-- Single-state: Store on Quote.Locations(0) and top-level Quote properties
-- Multistate: Store on appropriate SubQuote based on state, filter locations by state for classifications
+### Pattern: Class Code Lookup (Reference Data)
+- **Description:** Class code lookup is the ONLY direct database interaction in WCP LOB code
+- **Implementation:** AJAX handler → Helper class → Stored procedure
+- **Database:** QuickQuote and Diamond databases (reference data, not transactional quote data)
+- **Usage:** Populate classification dropdowns, validate user-entered class codes
+- **Separation:** Reference data retrieval separated from quote data persistence
 
 ---
 
-### Pattern: Endorsement Visibility Logic
-
-**State-Driven Visibility:**
-- `SubQuotesContainsState("IN")` → Show IN-specific endorsements (Exclusion of Amish, Exclusion of Executive Officer)
-- `SubQuotesContainsState("IL")` → Show IL-specific endorsements (Exclusion of Sole Prop IL, Blanket Waiver, Waiver of Subro)
-- `SubQuotesContainsState("KY")` → Show KY-specific endorsements (Rejection of Coverage, Exclusion of Executive Officer)
-
-**Effective Date Logic:**
-- Kentucky endorsements visible only when `EffectiveDate >= KentuckyWCPEffectiveDate` (added 4/16/2019)
-- Label text changes based on which states are on policy (e.g., "IN/IL" vs "IN/IL/KY")
+### Pattern: SPManager Abstraction for Stored Procedures
+- **Description:** QueryHelper uses SPManager class to abstract stored procedure execution
+- **Implementation:** SPManager wraps SqlConnection, SqlCommand, handles parameter binding
+- **Usage:** QueryHelper methods create SPManager instance, add parameters, execute query
+- **Benefit:** Reduces boilerplate ADO.NET code, consistent stored procedure invocation pattern
 
 ---
 
-## 7. Connection String Configuration
-
-**Connection Strings:**
-
-1. **connDiamondReports**
-   - Purpose: Read-only access to Diamond database for class code lookups
-   - Usage: QueryHelper stored procedure calls (usp_get_WcpClassNewData)
-   - Configuration: web.config AppSettings
-
-2. **connQQ**
-   - Purpose: Access to QuickQuote database for class code search
-   - Usage: WCPClassCodeHelper.GetClassCodes() (usp_ClassCode_Search_WCP)
-   - Configuration: web.config AppSettings
-
-3. **connDiamond**
-   - Purpose: Direct access to Diamond database for class code validation
-   - Usage: ctl_WCP_Classification inline SQL queries (legacy pattern)
-   - Configuration: web.config AppSettings
-
-**Note:** All class code operations are READ-ONLY. No INSERT/UPDATE/DELETE operations on classification reference data.
+### Pattern: Inline SQL (Technical Debt)
+- **Description:** ctl_WCP_Classification.ascx.vb contains inline SQL queries to ClassificationType table
+- **Implementation:** Direct SqlConnection, SqlCommand, dynamic SQL string concatenation
+- **Risk:** SQL injection vulnerability (ClassCode and dscr parameters concatenated into query string)
+- **Recommendation:** Refactor to use stored procedures or parameterized queries in modernization
+- **Source:** //ifi/source-code/Primary Source Code/WebSystems_VelociRater/IFM.VR.Web/User Controls/VR Commercial/Quote/WCP/ctl_WCP_Classification.ascx.vb (Line 517-571)
 
 ---
 
-## 8. Notes for Cross-Module Interaction Specialist
-
-### Interaction Points:
-
-1. **Class Code Lookup Handler:**
-   - WCPClassCodeSearch.ashx provides AJAX endpoint for client-side class code search
-   - Returns JSON data consumed by vrWCP.js for autocomplete functionality
-   - Cross-module dependency: UI JavaScript → Generic Handler → Helper Method → Database
-
-2. **Named Individual Management:**
-   - ctl_WCP_NamedIndividual raises events for Add/Delete operations
-   - Parent controls (workflow managers) handle events and refresh UI
-   - Cross-control communication via event bubbling pattern
-
-3. **Location Classification Coordination:**
-   - ctl_WCP_Coverages manages classification repeater
-   - ctl_WCP_Classification child controls handle individual classification data
-   - State changes in classification trigger parent Populate() via RequestClassificationPopulate event
-
-4. **Quote Summary Data Display:**
-   - ctl_WCP_QuoteSummary reads Quote object properties for display (no save operations)
-   - Aggregates data across SubQuotes using extension methods (SumPropertyValues, HasAnyTruePropertyValues)
-   - Premium calculations read from Quote.Dec_WC_TotalPremiumDue, Quote.TotalQuotedPremium properties
-
-5. **Farm Indicator Logic:**
-   - ctl_WCP_Coverages calculates HasFarmIndicator based on classification codes
-   - Sets flag on BOTH top-level Quote and ALL SubQuotes for consistency
-   - Impacts eligibility/rating in downstream systems
+### Pattern: Conditional State-Specific Logic
+- **Description:** Save() methods contain conditional logic based on SubQuotesContainsState() checks
+- **Implementation:** If SubQuotesContainsState("IN") Then ... ElseIf SubQuotesContainsState("IL") Then ...
+- **Usage:** Apply state-specific endorsement properties only when that state is on the quote
+- **Benefit:** Supports multistate quotes with state-specific requirements
+- **Example:** Indiana-specific HasExclusionOfAmishWorkers property only saved when Indiana is on quote
 
 ---
 
-## 9. Notes for Mason (Consolidator)
-
-### Key Insights for Requirements Documentation:
-
-1. **No Direct Database Persistence:**
-   - Document that WCP uses QuickQuote object model abstraction layer
-   - All data storage requirements should reference Quote object properties, NOT database tables
-   - Exception: Class code lookup references ClassificationType table in Diamond database
-
-2. **Storage Hierarchy Documentation:**
-   - Requirements must specify WHICH LEVEL properties are stored at:
-     - Top-Level (Quote): Policy-wide fields
-     - Governing State (GoverningStateQuote): Multi-state endorsements
-     - State-Specific (SubQuotes): State-specific endorsements
-   - Example: "Experience Modification Factor is stored at TOP-LEVEL (Quote.ExperienceModificationFactor)"
-
-3. **Collection Patterns:**
-   - Multiple named individual collection types with different storage locations
-   - Classifications stored at Location(0) per state in multistate quotes
-   - Requirements should document which collection and which storage level
-
-4. **State-Specific Business Rules:**
-   - Document which endorsements apply to which states (IN-only, IL-only, KY-only, IN/KY, etc.)
-   - Effective date dependencies for Kentucky endorsements
-   - Label text variations based on state combinations
-
-5. **Class Code Lookup as Special Case:**
-   - This is the ONLY database operation - should be documented as reference data lookup, not transactional data storage
-   - Real-time validation requirement: class codes must be validated against ClassificationType table
-   - Search functionality requirement: support autocomplete search by code or description
-
-6. **Farm Indicator Derived Field:**
-   - Calculated field based on classification codes (not user-entered)
-   - List of farm class codes should be documented as business rule
-   - Synchronization requirement: Set on both Quote and all SubQuotes
-
-7. **Validation Cross-References:**
-   - Many validation rules reference state presence (e.g., "Required when IN on quote")
-   - Experience Mod validation: Required Effective Date only when value > 1
-   - Number of Waivers required when Waiver of Subrogation checked
-
-8. **Premium Impact Fields:**
-   - Fields that affect premium calculation: ExperienceModificationFactor, EmployersLiabilityId, Payroll, NumberOfWaivers
-   - These should be flagged as critical for rating accuracy
+### Pattern: Static Data Dropdown Loading
+- **Description:** Dropdown lists populated from QuickQuote static data configuration
+- **Implementation:** QQHelper.LoadStaticDataOptionsDropDown() method
+- **Data Source:** QuickQuote static data XML configuration
+- **Usage:** Employers Liability limits dropdown
+- **Benefit:** Configuration-driven UI options, no hardcoded values
 
 ---
 
-## Summary Statistics
-
-**Files Analyzed:** 11 files
-- 7 Quote Controls (ctl_WCP_*.ascx.vb)
-- 2 Helper Classes (QueryHelper.vb, WCPClassCodeHelper.vb)
-- 1 Generic Handler (WCPClassCodeSearch.ashx.vb)
-- 1 Application Control (ctl_WCP_NamedIndividual.ascx.vb)
-
-**Database Operations:** 4 operations (Class Code Lookup ONLY)
-- 2 Stored Procedure Calls: usp_get_WcpClassNewData, usp_ClassCode_Search_WCP
-- 1 Inline SQL Query (legacy pattern in ctl_WCP_Classification)
-- 1 AJAX Handler wrapping stored procedure call
-
-**Quote Object Property Mappings:** 35+ storage patterns
-- Top-Level: 4 properties (ExperienceModificationFactor, RatingEffectiveDate, ModificationProductionDate, HasFarmIndicator)
-- Governing State: 6 properties (endorsements applying across all states)
-- State-Specific: 8+ properties (IN/IL/KY-specific endorsements)
-- Collections: 8 collections (Locations, Classifications, 6 Named Individual types)
-
-**Stored Procedures Identified:** 2 unique stored procedures
-- usp_get_WcpClassNewData: Class code lookup by ID or code+description
-- usp_ClassCode_Search_WCP: Class code search with version filtering and farm code exclusion
-
-**Connection Strings Referenced:** 3 connection strings
-- connDiamondReports: Read-only class code lookups
-- connQQ: QuickQuote database class code search
-- connDiamond: Direct Diamond database access (legacy inline SQL)
+### Pattern: Endorsement Transaction Handling
+- **Description:** Separate save/rate methods for endorsement quotes vs new quotes
+- **Implementation:** Check for EndorsementPolicyIdAndImageNum, use SuccessfullySavedEndorsementQuote() if present
+- **Usage:** Mid-term policy changes handled differently than new quote creation
+- **Benefit:** Supports both new quote and endorsement workflows
 
 ---
 
-## Extraction Complete
+## Section 9: Notes for Cross-Module Interaction Specialist
 
-**Status:** ✅ All WCP data access patterns extracted and documented  
-**Quality Verification:** All storage claims backed by code references with file paths and line numbers  
-**No UNVERIFIED Data:** All findings verified in source code  
-**Ready For:** Phase 1C (Cross-Module Interaction Specialist) and Quality Gate 1 (Rita verification)  
+### Classification State Assignment
+The classification control (ctl_WCP_Classification) handles state changes for individual classifications in multistate quotes. When a user changes the state of a classification, the control removes the classification from the old state's location and adds it to the new state's location (Line 370-392 of ctl_WCP_Classification.ascx.vb). This cross-location data manipulation may have implications for module interaction patterns.
 
-**Date:** 2025-01-27  
-**Specialist:** Dana (Data Access Specialist)
+### Location-Based Data Flow
+WCP stores classifications at Quote.Locations(0).Classifications for each state. For multistate quotes, each state has its own Location(0) with its own Classifications collection. This location-centric storage pattern means classification data "belongs to" a location, which belongs to a state SubQuote. This hierarchy may affect how other modules access classification data.
+
+### SubQuote Aggregation
+The coverage control (ctl_WCP_Coverages) aggregates data across multiple SubQuotes for display and calculation. Methods like GetMultistateClassifications() (Line 575-601) collect classifications from all state SubQuotes into a unified list. This aggregation pattern may be relevant for understanding how data flows between state-specific modules.
+
+### AJAX Handler Independence
+The WCPClassCodeSearch.ashx handler operates independently of the main page lifecycle, providing class code lookup data via AJAX. This handler calls WCPClassCodeHelper which directly queries the database. This represents a self-contained data access module that doesn't interact with the Quote object until the user selects a result.
+
+---
+
+## Section 10: Notes for Mason (Consolidator)
+
+### Quote Object as Central Data Store
+The QuickQuoteObject (Quote) serves as the central data store for all WCP quote and application data. All UI controls read from and write to Quote object properties. There is NO direct database interaction for quote data persistence. When documenting data requirements, reference Quote object property names (e.g., Quote.ExperienceModificationFactor, GoverningStateQuote.HasInclusionOfSoleProprietorsPartnersOfficersAndOthers).
+
+### Storage Level Matters
+WCP uses a three-tier storage hierarchy. When documenting where data is stored, specify the level:
+- **Top-Level (Quote):** ExperienceModificationFactor, RatingEffectiveDate, ModificationProductionDate, HasFarmIndicator
+- **Governing State Quote:** HasInclusionOfSoleProprietorsPartnersOfficersAndOthers, BlanketWaiverOfSubrogation, HasWaiverOfSubrogation, WaiverOfSubrogationNumberOfWaivers, WaiverOfSubrogationPremiumId
+- **State-Specific SubQuotes:** EmployersLiabilityId (all states), HasExclusionOfSoleProprietorsPartnersOfficersAndOthers (IN/KY), HasExclusionOfAmishWorkers (IN only), HasExclusionOfSoleProprietorsPartnersOfficersAndOthers_IL (IL only), HasKentuckyRejectionOfCoverageEndorsement (KY only)
+
+### Classification Data Structure
+Classifications are stored at Quote.Locations(index).Classifications(index). For multistate quotes, each state has its own Location(0) with its own Classifications collection. Classification properties: ClassificationTypeId, ClassCode, Description, Payroll, NumberOfEmployees (displayed on first location per state), QuotedPremium (calculated by rating engine).
+
+### State-Specific Endorsements
+Several endorsement checkboxes apply only to specific states. Document the state applicability when describing these requirements:
+- **IN/IL/KY:** Inclusion of Sole Proprietors (GoverningStateQuote level)
+- **IN/IL:** Blanket Waiver of Subrogation, Waiver of Subrogation (GoverningStateQuote level)
+- **IN only:** Exclusion of Amish Workers (IN SubQuote level)
+- **IN/KY only:** Exclusion of Executive Officer (IN or KY SubQuote level)
+- **IL only:** Exclusion of Sole Proprietors IL version (IL SubQuote level)
+- **KY only:** Rejection of Coverage Endorsement (KY SubQuote level, effective date gated)
+
+### Class Code Lookup
+Class code lookup is a reference data operation (not quote data persistence). Users search for class codes via AJAX handler, select a result, and the selected values populate ClassificationTypeId, ClassCode, and Description fields. The actual class codes are stored in Diamond and QuickQuote databases, NOT in the Quote object until the user saves the classification.
+
+### Farm Indicator Calculation
+HasFarmIndicator is a calculated property based on the presence of specific class codes (0005, 0008, 0016, 0034, 0036, 0037, 0050, 0079, 0083, 0113, 0170, 8279) in any location's classifications. This is set at both Quote level and SubQuote level. Document as calculated/derived field, not user-entered.
+
+### Abstraction Layer for Persistence
+When documenting data persistence, note that all quote data saves via QuickQuoteXML abstraction layer (QuoteSaveHelpers.SaveQuote(), SaveAndRate()). There are NO direct database tables or stored procedures for quote data in the LOB code scope. The database schema and stored procedures are encapsulated in the QuickQuoteXML service layer.
+
+### Inline SQL Technical Debt
+The classification control (ctl_WCP_Classification.ascx.vb) contains inline SQL queries to the Diamond ClassificationType table (Line 517-571). This is technical debt and represents a SQL injection risk. Recommend documenting this as a refactoring opportunity in the modernization plan.
+
+### Connection String References
+Three connection strings are used in WCP LOB code:
+- **connDiamondReports:** Diamond database (stored procedure calls via SPManager)
+- **connDiamond:** Diamond database (inline SQL queries in classification control)
+- **connQQ:** QuickQuote database (class code search stored procedure)
+All are configured in web.config AppSettings. Quote data persistence connection strings are NOT visible in LOB code (handled by QuickQuoteXML abstraction layer).
+
+### Multistate Complexity
+WCP supports single-state and multistate quotes. Code checks IsMultistateCapableEffectiveDate(Quote.EffectiveDate) to determine if multistate logic should be used. For effective dates >= multistate cutoff date, quote can have multiple states (IL, IN, KY) with state-specific SubQuote objects. Document this complexity in requirements - some fields are state-specific, others are policy-wide.
+
+---
+
+**Extraction Complete**  
+**Status:** ✅ All database operations documented with source evidence  
+**NO UNVERIFIED Data:** All findings backed by code references  
+**Ready for:** Quality Gate 1 (Rita verification)

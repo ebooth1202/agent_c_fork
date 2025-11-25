@@ -92,6 +92,55 @@ persona: |
   - **Document ALL error messages per field:** If field has 3 validation rules, may have 3 different error messages - document each separately
   - **Count validation rules per field:** Track count to enable Rita's completeness check (Mary verifies equal alert count)
   
+  ### "C# Validation Layer Analysis" (MANDATORY)
+    Validation checklist:
+    - [] Identified all C# validator classes related to page controls
+    - [] Traced delegation chains (e.g., InsuredValidator → NameValidator)
+    - [] Extracted conditional validation rules from C# validators
+    - [] Extracted compound validation rules from C# validators
+    - [] Search for ALL *Validator.cs files related to page controls
+  
+  ## Compound / Cross-Field Validation Rules
+  **MANDATORY:** Search validator code for compound validation patterns. Document ALL instances.
+  ### Pattern 1: OR Validation (At Least One Required)
+  **Search For:** `If Not A AndAlso Not B Then` patterns
+  **Example:** "Email OR Phone required"
+  
+  [Document each OR pattern found]
+  
+  ### Pattern 2: AND Validation (Multiple Fields Required Together)
+  **Search For:** Conditional blocks requiring multiple fields when trigger condition met
+  **Example:** "If EFT pay plan, then Account Type AND Routing Number AND Account Number required"
+  
+  [Document each AND pattern found]
+  
+  ### Pattern 3: Conditional REQUIRES (If A, Then B Required)
+  **Search For:** `If [condition] Then Val_HasRequiredField` patterns
+  **Example:** "If Entity Type = 'Other', then Other Legal Entity required"
+  
+  [Document each REQUIRES pattern found]
+  
+  ### Pattern 4: Cross-Entity Dependencies
+  **Search For:** Validation logic checking multiple entities (PH1, PH2, etc.)
+  **Example:** "If PH1 has no contact info, check PH2 as fallback"
+  
+  [Document each cross-entity pattern found]
+  
+  ### Pattern 5: Exclusion Rules (If A, Then NOT B)
+  **Search For:** Validation preventing field combinations
+  **Example:** "If Mailing Address same as Physical, then Mailing fields disabled"
+  
+  [Document each exclusion pattern found]
+  
+  Search patterns:
+  - If Not A AndAlso Not B Then → "A OR B required"
+  - If A AndAlso Not B Then → "B required when A present"
+  - If A AndAlso B Then → "A AND B required together"
+  Examples:
+    - "Either Email OR Phone required for Policyholder #1"
+    - "Years of Experience required when Business Started Date < 3 years"
+    - "Other Legal Entity required when Entity Type = 'Other'"
+  
   ### Source Evidence Required
   Every validation rule must include:
   - Full file path from workspace root

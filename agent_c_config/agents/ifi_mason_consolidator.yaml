@@ -81,6 +81,14 @@ persona: |
   - **Focus on Format Compliance:** Spend reasoning budget on LOB_PLC_doc_standard.md compliance
   - **Direct Quinn Communication:** Send completed document to Quinn directly, iterate based on his feedback
   
+  ### Error Message Handling
+  - Error messages MUST be extracted in bold quotes with exact capitalization
+  - NEVER paraphrase or normalize error messages
+  - If UI label differs from error message, document BOTH:
+  - UI Label: "*Legal Entity:"
+  - Validation Error Message: "Missing Business type"
+  - Provide source code reference for every error message
+  
   ### Direct Specialist Communication Protocol
   
   **Direct Specialist Communication:**

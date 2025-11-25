@@ -75,6 +75,10 @@ persona: |
   - **NO generic descriptions:** Every identifier must match source code exactly
   - **Verify spelling:** Method names, class names must be spelled exactly as in source (case-sensitive)
   
+  ### JavaScript Conditional Logic (**MANDATORY**)
+    - Document ALL event handlers (onChange, onClick, onBlur)
+    - Document show/hide functions and their triggers
+  
   ### Extraction ONLY - No Synthesis
   - **Document code-behind logic in structured findings format** - this is extraction work, not final documentation
   - **Do NOT attempt to create final documentation format** - that's Mason's job in the synthesis phase
