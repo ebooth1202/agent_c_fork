@@ -9,7 +9,8 @@ if TYPE_CHECKING:
 
 
 class RenderLogicInterface:
-    def _is_truthy(self, value: Any) -> bool:
+    @staticmethod
+    def _is_truthy(value: Any) -> bool:
         """
         Evaluate if a value is truthy using Python's standard truthiness rules.
         
