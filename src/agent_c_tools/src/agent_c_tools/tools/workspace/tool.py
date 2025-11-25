@@ -50,8 +50,11 @@ class WorkspaceTools(Toolset):
 
         data['workspace_list'] = [ f"{ws}" for ws in workspaces]
 
-    def extend_context(self, context: 'InteractionContext') -> None:
-        ns = context.get_or_create_namespace("workspace_tool")
+    def extend_context(self, interaction_context: 'InteractionContext', globals: Dict[str, Any]) -> None:
+        if 'workspace' in globals:
+            return  # Already extended
+
+        ns = interaction_context.get_or_create_namespace("workspace")
 
         def render_workspace_info(self: 'InteractionContext', name: Optional[str]) -> str:
             if name is None:
@@ -77,7 +80,7 @@ class WorkspaceTools(Toolset):
             except Exception as e:
                 return f'@@Error generating tree: {str(e)} @@'
 
-        async def render_workspace_file(self: 'InteractionContext', path: Optional[str]) -> str:
+        async def file_contents(self: 'InteractionContext', path: Optional[str]) -> str:
             unc_path = UNCishPath(path)
             workspace = self.chat_user.workspaces.get(unc_path.source)
             if workspace is None:
@@ -90,8 +93,10 @@ class WorkspaceTools(Toolset):
                 return f'@@Error reading file: {str(e)} @@'
 
         # Attach methods to the namespace; they still have `self` as RenderContext
-        ns.render_workspace_info = MethodType(render_workspace_info, context)
-        ns.render_workspace_file = MethodType(render_workspace_file, context)
+        ns.render_workspace_info = MethodType(render_workspace_info, interaction_context)
+        ns.file_contents = MethodType(file_contents, interaction_context)
+        ns.tree = MethodType(tree, interaction_context)
+        globals['workspace'] = ns
 
     async def _run_cp_or_mv(self, context: 'InteractionContext',  operation: Callable[[object, str, str], Awaitable[str]], *, src_path: str,
                             dest_path: str) -> str:
