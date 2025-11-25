@@ -3,9 +3,7 @@ import asyncio
 
 from asyncio import Semaphore
 from typing import Any, Dict, List, Optional, TYPE_CHECKING
-
-from agent_c.agent_runtimes.models.runtime_events.chat import ThoughtDeltaEvent, HistoryDeltaEvent, SystemPromptEvent, SystemMessageEvent
-from agent_c.agent_runtimes.models.runtime_events import ToolCallEvent, InteractionEvent, TextDeltaEvent, CompletionEvent, ToolSelectDeltaEvent, OpenAIUserMessageEvent, AnthropicUserMessageEvent
+from agent_c.agent_runtimes.models.runtime_events import  OpenAIUserMessageEvent, AnthropicUserMessageEvent
 from agent_c.interfaces.agent_runtime import AbstractAgentRuntime
 from agent_c.util.logging_utils import LoggingManager
 from agent_c.agent_runtimes.util.token_counter import TokenCounter
@@ -14,6 +12,18 @@ from agent_c.util.observable import AsyncObservableMixin
 
 if TYPE_CHECKING:
     from agent_c.agent_runtimes.models.interaction_context import InteractionContext
+
+
+async def _raise_completion_end(context: 'InteractionContext', comp_options: Dict[str, Any], stop_reason: str = None, input_tokens: str = None, output_tokens: str = None):
+    """
+    Raise a completion start event to the event stream.
+    """
+    completion_options: Dict[str, Any] = copy.deepcopy(comp_options)
+    completion_options.pop("messages", None)
+    await context.send_event('completion_ended',
+                             stop_reason=stop_reason,
+                             input_tokens=input_tokens,
+                             output_tokens=output_tokens)
 
 
 class BaseAgentRuntime(AbstractAgentRuntime, AsyncObservableMixin):
@@ -98,29 +108,17 @@ class BaseAgentRuntime(AbstractAgentRuntime, AsyncObservableMixin):
         """
         await context.send_event('history_delta', messages=messages, vendor=self.vendor)
 
-    async def _raise_completion_start(self, context: 'InteractionContext', comp_options: Dict[str, Any]):
+    @staticmethod
+    async def _raise_completion_start(context: 'InteractionContext', comp_options: Dict[str, Any]):
         """
         Raise a completion start event to the event stream.
         """
         completion_options: Dict[str, Any] = copy.deepcopy(comp_options)
         completion_options.pop("messages", None)
-        await context.send_event('completion', running=True, completion_options=completion_options)
-
-    async def _raise_completion_end(self, context: 'InteractionContext', comp_options: Dict[str, Any], stop_reason: str = None, input_tokens: str = None, output_tokens: str = None):
-        """
-        Raise a completion start event to the event stream.
-        """
-        completion_options: Dict[str, Any] = copy.deepcopy(comp_options)
-        completion_options.pop("messages", None)
-        await context.send_event('completion',
-                                 running=False,
-                                 completion_options=completion_options,
-                                 stop_reason=stop_reason,
-                                 input_tokens=input_tokens,
-                                 output_tokens=output_tokens)
+        await context.send_event('completion_started', completion_options=completion_options)
 
     async def _raise_tool_call_start(self, context: 'InteractionContext', tool_calls: List[dict[str, Any]], vendor: str = None):
-        await context.send_event('tool_call', active=True, tool_calls=tool_calls,vendor=vendor)
+        await context.send_event('tool_call_started', tool_calls=tool_calls,vendor=vendor)
 
     @staticmethod
     async def _raise_system_prompt(context: 'InteractionContext', prompt: str):
@@ -134,13 +132,13 @@ class BaseAgentRuntime(AbstractAgentRuntime, AsyncObservableMixin):
         await context.send_event('tool_select_delta', tool_calls=tool_calls)
 
     async def _raise_tool_call_end(self, context: 'InteractionContext', tool_calls, tool_results, vendor):
-        await context.send_event('tool_call', active=False, tool_calls=tool_calls, tool_results=tool_results, vendor=vendor)
+        await context.send_event('tool_call_ended', tool_calls=tool_calls, tool_results=tool_results, vendor=vendor)
 
     async def _raise_interaction_start(self, context: 'InteractionContext'):
-        await context.send_event('interaction', started=True, id=context.interaction_id)
+        await context.send_event('interaction_started')
 
     async def _raise_interaction_end(self, context: 'InteractionContext'):
-        await context.send_event("interaction" , started=False, id=context.interaction_id)
+        await context.send_event("interaction_ended" )
 
     async def _raise_text_delta(self, context: 'InteractionContext', content: str):
         await context.send_event('text_delta', content=content)

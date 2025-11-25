@@ -153,7 +153,7 @@ class GPTConversationsRuntime(BaseAgentRuntime):
                 # Check for cancellation before starting
                 if context.client_wants_cancel.is_set():
                     self.logger.info(f"Client requested cancellation before completion start for interaction {context.interaction_id}")
-                    await self._raise_completion_end(context, request_payload, stop_reason="client_cancel")
+                    await _raise_completion_end(context, request_payload, stop_reason="client_cancel")
                     await self._raise_interaction_end(context)
                     return context.chat_session.messages
 
@@ -190,12 +190,12 @@ class GPTConversationsRuntime(BaseAgentRuntime):
                     else:
                         self.logger.exception(f"Unrecoverable error during OpenAI chat: {e}", exc_info=True)
                         await self._raise_system_event(context, f"Exception calling Conversations API.\n\n{e}\n")
-                        await self._raise_completion_end(context, request_payload, stop_reason="exception")
+                        await _raise_completion_end(context, request_payload, stop_reason="exception")
                         return []
 
         self.logger.warning("ABNORMAL TERMINATION OF OPENAI CHAT")
         await self._raise_system_event(context, "ABNORMAL TERMINATION OF OPENAI CHAT")
-        await self._raise_completion_end(context, request_payload, stop_reason="ABEND")
+        await _raise_completion_end(context, request_payload, stop_reason="ABEND")
         return context.chat_session.messages
 
     async def _handle_retryable_error(self, delay):
@@ -327,7 +327,7 @@ class GPTConversationsRuntime(BaseAgentRuntime):
             state['complete'] = True
             
             # Fire completion end event
-            await self._raise_completion_end(context, request_payload, 
+            await _raise_completion_end(context, request_payload,
                                             stop_reason=state['stop_reason'],
                                             input_tokens=state['input_tokens'],
                                             output_tokens=state['output_tokens'])
