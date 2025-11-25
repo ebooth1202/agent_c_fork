@@ -591,7 +591,7 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
             New state after toggling ('open' or 'closed')
         """
 
-        return self.toggle_switch(name)
+        return self.chat_session.toggle(name)
 
     def include_for_state(self, machine_name: str, state_blocks: Dict[str, str], fallback: Optional[str] = None) -> str:
         """
