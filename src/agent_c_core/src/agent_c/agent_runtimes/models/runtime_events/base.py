@@ -1,4 +1,4 @@
-from typing import Any
+from typing import Any, Optional
 from pydantic import Field, field_validator, model_validator
 
 from agent_c.util import to_snake_case
@@ -20,6 +20,7 @@ class BaseEvent(BaseModel):
             the snake_case version of the class name, without "event".
     """
     type: str = Field(..., description="The type of the event. Defaults to the snake case class name without event" )
+    context: Optional[Any] = Field(None, description="Optional context information associated with the event.", exclude=True)
 
     @model_validator(mode='before')
     @classmethod

@@ -46,6 +46,18 @@ class InteractionEvent(SessionEvent):
     started: bool = Field(..., description="If False, the interaction has been completed.")
     id: str = Field(..., description="The ID of the interaction in slug format")
 
+class InteractionStartedEvent(SessionEvent):
+    """
+    Sent to notify the UI that an interaction has been initiated.
+    """
+    pass
+
+class InteractionEndedEvent(SessionEvent):
+    """
+    Sent to notify the UI that an interaction has been completed.
+    """
+    pass
+
 class CompletionEvent(SessionEvent):
     """
     Sent to notify the UI that the completion call.
@@ -56,6 +68,23 @@ class CompletionEvent(SessionEvent):
     - The `completion_options` contains the options used for the completion call, in vendor format.  These can be ignored by most clients
     """
     running: bool = Field(..., description="If True, the completion will run immediately after the event goes out.")
+    completion_options: dict = Field(..., description="The completion options used, in vendor format")
+    stop_reason: Optional[str] = Field(None, description="The reason the completion was stopped")
+    input_tokens: Optional[int] = Field(0, description="The number of tokens in the input")
+    output_tokens: Optional[int] = Field(0, description="The number of tokens in the output")
+
+class CompletionStartedEvent(SessionEvent):
+    """
+    Sent to notify the UI that the completion call has started.
+    """
+    interaction_id: str = Field(..., description="The ID of the interaction in slug format")
+    completion_options: dict = Field(..., description="The completion options used, in vendor format")
+
+class CompletionEndedEvent(SessionEvent):
+    """
+    Sent to notify the UI that the completion call ended.
+    """
+    interaction_id: str = Field(..., description="The ID of the interaction in slug format")
     completion_options: dict = Field(..., description="The completion options used, in vendor format")
     stop_reason: Optional[str] = Field(None, description="The reason the completion was stopped")
     input_tokens: Optional[int] = Field(0, description="The number of tokens in the input")
