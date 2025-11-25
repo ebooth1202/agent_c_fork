@@ -23,7 +23,8 @@ class ToolCollection:
     user: UserOrUserID
     tool_filter_fn: Optional[ToolNameFilterFn]
 
-    def __init__(self, tool_source_list: Optional[List[str]] = None, tool_name_list: Optional[List[str]] = None,
+    def __init__(self, tool_source_list: Optional[List[str]] = None,
+                 tool_name_list: Optional[List[str]] = None,
                  user: Optional[UserOrUserID] = 'global',
                  tool_providers: Optional[ToolProviderDict] = None,
                  tool_filter_fn: Optional[ToolNameFilterFn] = None, *args, **kwargs):

@@ -50,22 +50,39 @@ class WorkspaceTools(Toolset):
 
         data['workspace_list'] = [ f"{ws}" for ws in workspaces]
 
-    def extend_context(self, context: 'InteractionContext') -> None:
-        ns = context.get_or_create_namespace("workspace_tool")
+    def extend_context(self, interaction_context: 'InteractionContext', globals: Dict[str, Any]) -> None:
+        if 'workspace' in globals:
+            return  # Already extended
+
+        ns = interaction_context.get_or_create_namespace("workspace")
 
         def render_workspace_info(self: 'InteractionContext', name: Optional[str]) -> str:
             if name is None:
-                name = context.chat_session.active_workspace
+                name = self.chat_session.active_workspace
 
-            workspace = context.chat_user.workspaces.get(name)
+            workspace = self.chat_user.workspaces.get(name)
             if workspace is not None:
                 return f"{workspace:md}"
 
             return ""
 
-        async def render_workspace_file(self: 'InteractionContext', path: Optional[str]) -> str:
+        def tree(self: 'InteractionContext',
+                 path: Optional[str],
+                 folder_depth: int = 5,
+                 file_depth: int = 3) -> str:
+            ws_path = WorkspacePath(path, self)
+            if ws_path.error_message is None:
+                raise ValueError(f'@@ERROR: No workspace found: {ws_path.error_message} @@')
+
+            try:
+                tree_content = ws_path.workspace.tree_internal(ws_path.path, folder_depth, file_depth)
+                return f"```yaml\n{tree_content}\n```\n\n"
+            except Exception as e:
+                return f'@@Error generating tree: {str(e)} @@'
+
+        async def file_contents(self: 'InteractionContext', path: Optional[str]) -> str:
             unc_path = UNCishPath(path)
-            workspace = context.chat_user.workspaces.get(unc_path.source)
+            workspace = self.chat_user.workspaces.get(unc_path.source)
             if workspace is None:
                 return f'@@ERROR: No workspace found with the name: {unc_path.source} @@'
 
@@ -76,8 +93,10 @@ class WorkspaceTools(Toolset):
                 return f'@@Error reading file: {str(e)} @@'
 
         # Attach methods to the namespace; they still have `self` as RenderContext
-        ns.render_workspace_info = MethodType(render_workspace_info, context)
-        ns.render_workspace_file = MethodType(render_workspace_file, context)
+        ns.render_workspace_info = MethodType(render_workspace_info, interaction_context)
+        ns.file_contents = MethodType(file_contents, interaction_context)
+        ns.tree = MethodType(tree, interaction_context)
+        globals['workspace'] = ns
 
     async def _run_cp_or_mv(self, context: 'InteractionContext',  operation: Callable[[object, str, str], Awaitable[str]], *, src_path: str,
                             dest_path: str) -> str:

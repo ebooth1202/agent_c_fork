@@ -497,19 +497,19 @@ class DynamicsCrmTools(Toolset):
         file_url: str, record_count: int, token_count: int, file_path: str
     ):
         """Send markdown notification about saved file."""
-        markdown_message = f""":::IMPORTANT
-📁 **File Saved Successfully**
+        markdown_message = f"""> [!IMPORTANT]
+> 📁 **File Saved Successfully**
 
-**File:** `{file_name}`  
-**Location:** [{display_path}]({file_url})  
-**Contents:** {record_count} records saved  
-**Token Size:** {token_count:,} tokens
+> **File:** `{file_name}`  
+> **Location:** [{display_path}]({file_url})  
+> **Contents:** {record_count} records saved  
+> **Token Size:** {token_count:,} tokens
 
-⚠️ **Browser Security Notice:**  
-Due to browser security restrictions, you may need to manually navigate to the file location to open it.
+> ⚠️ **Browser Security Notice:**  
+> Due to browser security restrictions, you may need to manually navigate to the file location to open it.
 
-**Path to copy:** `{display_path}`
-:::"""
+> **Path to copy:** `{display_path}`
+"""
         
         await context.render_media_markdown(markdown_message, self.__class__.__name__)
 
@@ -572,11 +572,10 @@ Due to browser security restrictions, you may need to manually navigate to the f
         # Handle default limit with user notification
         if limit > 0:
             message = (
-                ":::NOTE\n"
-                f"Limit parameter was provided, only returning {limit} records.\n"
-                "Please ask for a specific number of records you want if you need fewer. "
-                "Asking for 0 records returns all records."
-                ":::"
+                "> [!NOTE]\n"
+                f"> Limit parameter was provided, only returning {limit} records.\n"
+                "> Please ask for a specific number of records you want if you need fewer. "
+                "> Asking for 0 records returns all records."
             )
             await context.render_media_markdown(message, self.__class__.__name__)
 

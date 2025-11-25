@@ -14,6 +14,7 @@ from agent_c.util.logging_utils import LoggingManager
 from agent_c.prompt_rendering.jinjalike_template import JinjaLikeTemplate
 from agent_c.agent_runtimes.util.token_counter import TokenCounter
 from agent_c.tools.base_workspace import BaseWorkspace
+from agent_c_tools.tools.workspace.util.trees.renderers.serialized import SerializedTreeRenderer
 
 # Type variable for function return types
 T = TypeVar('T')
@@ -182,7 +183,11 @@ class LocalStorageWorkspace(BaseWorkspace):
 
         return wrapper
 
+
     async def tree(self, relative_path: str, folder_depth: int, file_depth: int) -> str:
+        return self.tree_internal(relative_path, folder_depth, file_depth)
+
+    def tree_internal(self, relative_path: str, folder_depth: int, file_depth: int) -> str:
         valid, error_msg, full_path = self._validate_path(relative_path, "path")
         if not valid:
             return self._error_response(error_msg)
@@ -194,17 +199,15 @@ class LocalStorageWorkspace(BaseWorkspace):
             root_name = f"//{self.name}/{relative_path}"
         else:
             root_name = f"//{self.name}"
-        from agent_c_tools.tools.workspace.util.trees.renderers.minimal import MinimalTreeRenderer
         tree = builder.build_tree(start_path=str(full_path),
                                   root_name=root_name)
-        renderer = MinimalTreeRenderer()
-        tree_txt = "\n".join(renderer.render(
-            tree=tree,
-            max_depth=folder_depth,
-            max_files_depth=file_depth,
-            include_root=True
-        ))
-        return f"Folder depth: {folder_depth}, File Depth {file_depth}\n{tree_txt}"
+        renderer = SerializedTreeRenderer()
+        tree_txt = renderer.render(tree=tree,
+                                   max_depth=folder_depth,
+                                   max_files_depth=file_depth,
+                                   include_root=True)
+
+        return tree_txt
 
     async def ls(self, relative_path: str) -> Union[List, str]:
         valid, error_msg, full_path = self._validate_path(relative_path, "path")
@@ -212,7 +215,20 @@ class LocalStorageWorkspace(BaseWorkspace):
             return self._error_response(error_msg)
 
         try:
-            contents = os.listdir(full_path)
+            #contents = os.listdir(full_path)
+            # Build a map of file details
+            contents = []
+            with os.scandir(full_path) as it:
+                for entry in it:
+                    item = {
+                        'name': entry.name,
+                        'is_file': entry.is_file(),
+                        'is_dir': entry.is_dir(),
+                        'size': entry.stat().st_size,
+                        'modified_time': entry.stat().st_mtime,
+                    }
+                    contents.append(item)
+
             return contents
         except Exception as e:
             error_msg = str(e)
