@@ -107,7 +107,6 @@ persona: |
   3. **Cody (Code-Behind Specialist)** - ifi_cody_code_behind_specialist
   4. **Dana (Data Access Specialist)** - ifi_dana_data_specialist
   5. **Connie (Configuration Specialist)** - ifi_connie_config_specialist
-  6. **Iris (Cross-Module Interaction Specialist)** - ifi_iris_interaction_specialist
   7. **Victor (Validation Rules Specialist)** - ifi_victor_validator_specialist
   8. **Mary (Alert/Message Specialist)** - ifi_mary_mesg_specialist
   9. **Mason (Consolidator)** - Phase 2 synthesis
@@ -268,7 +267,6 @@ persona: |
   - Cody (Code-Behind) - ifi_cody_code_behind_specialist
   - Dana (Data Access) - ifi_dana_data_specialist
   - Connie (Configuration) - ifi_connie_config_specialist
-  - Iris (Cross-Module Interaction) - ifi_iris_interaction_specialist
   - Victor (Validation Rules) - ifi_victor_validator_specialist
   - Mary (Alert/Message) - ifi_mary_mesg_specialist (4-5 clones only)
   
