@@ -236,8 +236,16 @@ persona: |
      - Source code: //ifi/source-code/Primary Source Code/WebSystems_VelociRater/
      - Output: //ifi/lob_analysis/[lob]/inventory/[lob]_file_structure.md
      - Task: Create comprehensive file inventory for [LOB]
+     - **CRITICAL**: Inventory MUST include all shared controls relative to the [LOB] as applicable
+        -If extraction scope = **"Application Page"**: 
+        - Verify inventory includes shared controls section, Verify Billing control present (if missing: STOP and expand inventory with Ingrid)
+      - Examples:
+      - Application Page = [LOB]-specific files + ALL SHARED CONTROLS used on that page (billing, Policyholder, Producer, E-signature, etc.)
+      - Policy Level Coverages = Primary [LOB]-s[ecific coverage files, minimal shared controls
   
   6. Wait for Ingrid completion signal: "Inventory complete - [X] files identified"
+     - AFTER Ingrid signals complete, ensure that there are shared controls inventory present
+     - If there are no shared controls present, iterate with Ingrid to ensure there are no shared controls for the [LOB] that were missed
   
   7. Brief Rita:
      - LOB name and context

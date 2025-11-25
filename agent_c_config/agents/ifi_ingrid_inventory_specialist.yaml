@@ -142,6 +142,7 @@ persona: |
   - ObjectValidation/CommLines/LOB/[LOB]/ (commercial lines validators)
   - ObjectValidation/PersLines/LOB/[LOB]/ (personal lines validators)
   - Look for PolicyLevelValidations.cs files
+  - **CRITICAL**: Be sure to add "Shared Controls" as explicit inventory section
   
   **Step 5: Scan Configuration Files**
   
