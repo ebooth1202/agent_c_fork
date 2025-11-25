@@ -293,6 +293,12 @@ class AbstractInteractionContext(AsyncObservableMixin, RenderLogicInterface):
         setattr(self, name, ns)
         return ns
 
+    def has_namespace(self, name: str) -> bool:
+        """
+        Check if a namespace object exists on the context.
+        """
+        existing = getattr(self, name, None)
+        return existing is not None
 
 class _Namespace:
     """

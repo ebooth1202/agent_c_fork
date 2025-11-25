@@ -7,6 +7,7 @@ from .help import HelpCommand
 from .history import ForkCommand, RewindCommand
 from .prompt import PreviewPromptCommand, ShowRenderVariablesCommand
 from .set_env import SetEnvCommand
+from .toggles import ToggleCommand, ToggleOffCommand, ToggleOnCommand
 from .tools import EquipToolCommand, RemoveToolCommand, CallToolCommand, ToolInfoCommand
 from .workspace import AddLocalWorkspaceCommand
 
@@ -23,6 +24,9 @@ class ChatCommandHandler:
             SetEnvCommand(),
             ForkCommand(),
             RewindCommand(),
+            ToggleCommand(),
+            ToggleOffCommand(),
+            ToggleOnCommand(),
             AddLocalWorkspaceCommand(),
             ReloadAgentsCommand(),
             ReloadBlocksCommand(),

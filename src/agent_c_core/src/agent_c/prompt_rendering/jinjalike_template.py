@@ -47,7 +47,6 @@ class JinjaLikeTemplate:
         self.template = template
         self._expressions: Optional[List[TemplateExpression]] = None
         self._control_flow_parser = ControlFlowParser()
-        self._control_flow_parser = ControlFlowParser()
 
     def __format__(self, format_spec):
         return self.template

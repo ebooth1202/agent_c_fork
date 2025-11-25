@@ -61,7 +61,7 @@ class BaseWorkspace:
         Returns:
             str: A formatted string summary of the workspace.
         """
-        return f"- workspace_name: `{self.name}`, rw_status: ({self.write_status}), workspace_type: \"{self.type_name}\", description: {self.description}"
+        return f"- **{self.name}** ({self.type_name}, {self.write_status}): {self.description}"
 
     def __format__(self, format_spec):
         if format_spec == "md":
@@ -70,11 +70,10 @@ class BaseWorkspace:
         return f"{self.name}: {self.description}"
 
     def _to_md(self) -> str:
-        md = f"`{self.name}` ({self.entry.type})\n"
+        md = f"**{self.name}** ({self.entry.type}, {self.write_status})\n\n"
         if self.description:
-            md += f"{self.description}\n"
+            md += f"{self.description}\n\n"
         md += f"Mapped to: {self.entry.path_or_bucket}\n"
-        md += f"Read/Write Status: {self.write_status}\n"
         return md
 
     async def path_exists(self, file_path: str) -> bool:
