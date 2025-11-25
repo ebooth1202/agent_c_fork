@@ -64,23 +64,6 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
     _has_proxy: Optional[HasProxy] = None
     _has_tool_proxy: Optional[HasProxy] = None
 
-    _global_helper_list: List[str] = ["clone_prime_block",
-                                      "collapsible",
-                                      "collapsible_block",
-                                      "expandable_block",
-                                      'if_block',
-                                      'if_block_else',
-                                      'if_clone_block',
-                                      'if_prime_block',
-                                      'get_toggle_state',
-                                      'unless_block',
-                                      'toggle',
-                                      "machine_if_else_block",
-                                      "machine_state_block",
-                                      'machine_states_is',
-                                      "machine_when_block",
-                                      "unless_machine_when_block"]
-
     def dict(self ) -> Dict[str, Any]:
         data = {'chat_user': self.chat_user.model_dump(mode='json'),
                 'chat_session': self.chat_session.info_dict(),
@@ -124,6 +107,7 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
         self.tool_cache = ToolCache()
         self.runtime_role = runtime_role
         self.notifier = notifier
+        self.starting_data: Dict[str, Any] = {}
         self.logger = LoggingManager(self.__class__.__name__).get_logger()
         if env_provider is None:
             if hasattr(chat_user, 'get_env'):
@@ -133,6 +117,8 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
         self.chat_session_manager = chat_session_manager
         self.parent_runtime_callback = runtime_callback
         self.runtime_factory = self.chat_user.runtime_factory
+        self.tool_collection.refresh_tools()
+        self.apply_render_helpers(self.starting_data)
 
     @property
     def current_agent(self) -> 'CurrentAgentConfiguration':
@@ -146,16 +132,14 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
         await self.notifier.set_chat_session_name(session_name, session_id or self.chat_session.session_id)
 
     def populate_render_variables(self, context: 'InteractionContext', data: Dict[str, Any]):
-        for helper in self.__class__._global_helper_list:
-            data[helper] = getattr(self, helper)
-
         self.chat_session.populate_render_variables(self, data)
         for source in self.tool_collection.tool_source_instance_list:
             source.populate_render_variables(context, data)
 
-    def apply_tool_helpers(self):
+    def apply_render_helpers(self, data: Optional[Dict[str, Any]] = None):
+        self.chat_session.extend_context(self, data)
         for source in self.tool_collection.tool_source_instance_list:
-            source.extend_context(self)
+            source.extend_context(self, data)
 
     async def run_interaction(self, inputs: InteractionInputs, runtime_factory: Optional[Union[RuntimeFactoryUserAdapter, RuntimeFactory]] = None) -> None:
         """
@@ -213,7 +197,7 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
 
     async def show_render_variables(self):
         self.tool_collection.refresh_tools()
-        self.apply_tool_helpers()
+        self.apply_render_helpers()
         self.interaction_id = f"{self.chat_session.session_id}:{MnemonicSlugs.generate_slug(2)}"
         self.agent_runtime = self.runtime_factory.runtime_for_agent(self.current_agent)
         data = {'context': self.dict(), "timestamp": platform_timestamp()}
@@ -232,17 +216,21 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
         if render_stats is None:
             render_stats = RenderStats()
 
+        self.tool_collection.refresh_tools()
+
         if data is None:
-            data: Dict[str, any] = {}
+            data = copy(self.starting_data)
+            data.update(self.chat_user.metadata)
+            data.update(self.current_agent.metadata)
+            data.update(self.chat_session.metadata)
+
+        self.apply_render_helpers(data)
 
         self.agent_runtime = self.chat_user.runtime_factory.runtime_for_agent(self.current_agent)
         prompt = await self.render_system_prompt(data, render_stats=render_stats)
 
-        pop_list = [ key for key, value in data.items() if key.startswith('blocks/')]
+        pop_list = [ key for key, value in data.items() if key.startswith('blocks/') or callable(value)]
         for key in pop_list:
-            data.pop(key, None)
-
-        for key in self.__class__._global_helper_list:
             data.pop(key, None)
 
         data.pop('rendered_agent_instructions', None)
@@ -266,12 +254,15 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
                                    render_stats: Optional[RenderStats] = None) -> str:
 
         self.tool_collection.refresh_tools()
-        self.apply_tool_helpers()
 
         if data is None:
-            data: Dict[str, any] = copy(self.chat_user.metadata)
-            data.update(copy(self.current_agent.metadata))
-            data.update(copy(self.chat_session.metadata))
+            data = copy(self.starting_data)
+
+            data.update(self.chat_user.metadata)
+            data.update(self.current_agent.metadata)
+            data.update(self.chat_session.metadata)
+
+        self.apply_render_helpers(data)
 
         return await self.prompt_builder.render_system_prompt(context=self,
                                                               data=data,
@@ -411,83 +402,19 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
                               severity=severity,
                               role=role)
 
-    def machine_state_block(self, machine_name: str, prefix: Optional[str], suffix: Optional[str]) -> str:
+    @property
+    def is_clone_session(self) -> bool:
         """
-        Returns an instruction block to be rendered  based on the current state of a state machine.
+        Returns True if the interaction context is a clone of another context.
         """
-        machine = self.machines.get_machine(machine_name)
-        if machine is None:
-            return f"@@`INVALID_MACHINE {machine_name} @@"
+        return self.chat_session.is_clone_session
 
-        state_name = machine.state
-        block_path = f"blocks/{prefix or ''}{state_name}{suffix or ''}"
-        return block_path
-
-    def machine_when_block(self, machine_name: str, state_name: str, block_path: str) -> str:
+    @property
+    def is_subsession(self) -> bool:
         """
-        Conditionally include a block. if the machine is in the given state.
-
-        Returns a new template placeholder like '{{ blocks/... }}'
-        so your render loop will pick it up on the next pass.
+        Returns True if the interaction context is a subsession of another context.
         """
-        machine = self.machines.get_machine(machine_name)
-        if machine is None:
-            return f"@@`INVALID_MACHINE {machine_name} @@"
-
-        return self.if_block(machine.state == state_name, block_path)
-
-    def unless_machine_when_block(self, machine_name: str, state_name: str, block_path: str) -> str:
-        """
-        Conditionally include a block. if the machine is NOT in the given state.
-
-        Returns a new template placeholder like '{{ blocks/... }}'
-        so your render loop will pick it up on the next pass.
-        """
-        machine = self.machines.get_machine(machine_name)
-        if machine is None:
-            return f"@@`INVALID_MACHINE {machine_name} @@"
-
-        return self.unless_block(machine.state == state_name, block_path)
-
-    def machine_if_else_block(self, machine_name: str, state_name: str, if_block_path: str, else_block_path: str) -> str:
-        """
-        Conditionally include one of two blocks based on the state of a machine.
-
-        Returns a new template placeholder like '{{ blocks/... }}'
-        so your render loop will pick it up on the next pass.
-        """
-        machine = self.machines.get_machine(machine_name)
-        if machine is None:
-            return f"@@`INVALID_MACHINE {machine_name} @@"
-
-        return self.if_block_else(machine.state == state_name, if_block_path, else_block_path)
-
-    def if_clone_block(self, block_path: str) -> str:
-        """
-        Conditionally include a block. if this is a clone sesion
-
-        Returns a new template placeholder like '{{ blocks/... }}'
-        so your render loop will pick it up on the next pass.
-        """
-        return self.if_block(self.chat_session.is_clone_session, block_path)
-
-    def if_prime_block(self, block_path: str) -> str:
-        """
-        Conditionally include a block. if this is a clone sesion
-
-        Returns a new template placeholder like '{{ blocks/... }}'
-        so your render loop will pick it up on the next pass.
-        """
-        return self.unless_block(self.chat_session.is_clone_session, block_path)
-
-    def clone_prime_block(self, prefix: str) -> str:
-        """
-        Returns a block path based on whether this is a clone or prime session.
-        """
-        if self.chat_session.is_clone_session:
-            return f"{prefix}_clone"
-        else:
-            return f"{prefix}_prime"
+        return self.chat_session.is_subsession
 
     def clone(self, as_child: bool = False, chat_user: Optional[ AbstractChatUser]=None,
                     chat_session: Optional[AbstractChatSession] = None, client_wants_cancel: Optional[threading.Event] = None,
@@ -526,278 +453,3 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
         if not block_name.startswith("blocks/"):
             block_name = f"blocks/{block_name.removeprefix('/')}"
         return block_name
-
-    def toggle(self, name: str, default: Union[Literal['open', 'closed'], bool] = 'closed') -> bool:
-        """
-        Helper function for managing toggle state machines.
-
-        Creates a toggle state machine on first use and returns its current state.
-        Subsequent calls return the current state of the existing machine.
-
-        Usage in templates:
-            {% if toggle('debug_info', default='closed') %}
-                <debug information here>
-            {% endif %}
-
-            {% if toggle('feature_x') %}
-                <feature content>
-            {% endif %}
-
-        Args:
-            name: Name of the toggle (will create toggle_{name}_machine)
-            default: Initial state if machine doesn't exist ('open' or 'closed')
-
-        Returns:
-            Current state of the toggle machine ('open' or 'closed')
-        """
-
-        return self.get_toggle_state(name, default) == 'open'
-
-    def machine_states_is(self, name: str, state_name: str) -> bool:
-        """
-        Jinja helper function to check if a machine is in a specific state.
-        """
-
-        return self.get_machine_state(name) == state_name
-
-    def toggle_open(self, name: str, close_after: int = 0) -> None:
-        """
-        Helper to explicitly open a toggle.
-
-        Usage:
-            {{ toggle_open('debug_info') }}
-        """
-
-        self.set_toggle_open(name, close_after)
-
-    def toggle_close(self, name: str) -> None:
-        """
-        Helper to explicitly close a toggle.
-
-        Usage:
-            {{ toggle_close('debug_info') }}
-        """
-
-        self.set_toggle_closed(name)
-
-    def toggle_switch(self, name: str) -> str:
-        """
-        Helper to toggle the state and return the new state.
-
-        Usage:
-            {{ toggle_switch('debug_info') }}
-
-        Returns:
-            New state after toggling ('open' or 'closed')
-        """
-
-        return self.chat_session.toggle(name)
-
-    def include_for_state(self, machine_name: str, state_blocks: Dict[str, str], fallback: Optional[str] = None) -> str:
-        """
-        Include a block based on the current state of a machine.
-
-        This helper looks up the current state of the specified machine and includes
-        the corresponding block from the state_blocks mapping.
-
-        Usage in templates:
-            {{ include_for_state('user_auth_machine', {
-                'logged_in': 'prompts/authenticated_user',
-                'guest': 'prompts/guest_user',
-                'admin': 'prompts/admin_user',
-                'default': 'prompts/fallback_user'
-            }) }}
-
-            {{ include_for_state('debug_level_machine', {
-                'verbose': 'debug/verbose_context',
-                'normal': 'debug/standard_context',
-                'minimal': 'debug/minimal_context'
-            }, fallback='debug/no_debug') }}
-
-        Args:
-            self: Jinja context (automatically passed)
-            machine_name: Name of the state machine to check
-            state_blocks: Dictionary mapping state names to block names
-            fallback: Optional fallback block if state not found in mapping
-
-        Returns:
-            block expression for the current state, or empty string if no match
-        """
-
-        # Get the current state of the machine
-        if not self.machines.has_machine(machine_name):
-            # Machine doesn't exist
-            if fallback:
-                return f"{{ {self._normalize_block_name(fallback)} }}"
-            elif 'default' in state_blocks:
-                default = state_blocks['default']
-                return f"{{ {self._normalize_block_name(default)} }}"
-
-            return ""
-
-        machine_instance = self.machines.get_machine(machine_name)
-        current_state = machine_instance.current_state
-
-        # Look up block for current state
-        block_name = None
-
-        # First try exact state match
-        if current_state in state_blocks:
-            block_name = state_blocks[current_state]
-        # Then try fallback parameter
-        elif fallback:
-            block_name = fallback
-        # Finally try 'default' key in mapping
-        elif 'default' in state_blocks:
-            block_name = state_blocks['default']
-
-        # Render the block if we found one
-        if block_name:
-            return f"{{ {self._normalize_block_name(block_name)} }}"
-
-        return ""
-
-    def include_for_toggle(self, toggle_name: str, open_block: str, closed_block: Optional[str] = None) -> str:
-        """
-        Convenience helper for including blocks based on toggle state.
-
-        Usage in templates:
-            {{ include_for_toggle('blocks/debug_info', 'blocks/debug/verbose_context') }}
-
-            {{ include_for_toggle('feature_x',
-                                 open_block='features/feature_x_enabled',
-                                 closed_block='features/feature_x_disabled') }}
-
-        Args:
-            toggle_name: Name of the toggle (without toggle_ prefix or _machine suffix)
-            open_block: Block to include when toggle is 'open'
-            closed_block: Optional block to include when toggle is 'closed'
-
-        Returns:
-            Rendered template content based on toggle state
-        """
-        machine_name = f"toggle_{toggle_name}_machine"
-
-        # Build state mapping
-        state_templates = {'open': open_block}
-        if closed_block:
-            state_templates['closed'] = closed_block
-
-        return self.include_for_state(machine_name, state_templates)
-
-    def switch_on_state(self, machine_name: str, **state_templates) -> str:
-        """
-        Alternative syntax for state-based template inclusion using keyword arguments.
-
-        Usage in templates:
-            {{ switch_on_state('user_role_machine',
-                              admin='prompts/admin_context',
-                              user='prompts/user_context',
-                              guest='prompts/guest_context',
-                              default='prompts/fallback') }}
-
-        Args:
-            self: Jinja context (automatically passed)
-            machine_name: Name of the state machine to check
-            **state_templates: Keyword arguments mapping state names to template names
-
-        Returns:
-            Rendered template content for the current state
-        """
-        return self.include_for_state(machine_name, state_templates)
-
-    def collapsible(self,
-                    toggle_name: str,
-                    content: str,
-                    message: str = "Additional information available",
-                    start_state: str = "closed") -> str:
-        """
-        Create collapsible content that shows/hides based on a toggle with user instructions.
-
-        When toggle is open: Shows full content + instruction to hide
-        When toggle is closed: Shows brief message + instruction to show
-
-        Usage in templates:
-            {{ collapsible('debug_info',
-                          '<detailed debug context here>',
-                          'Debug information available') }}
-
-            {{ collapsible('verbose_mode',
-                          'debug/verbose_context',
-                          'Verbose logging details available') }}
-
-        Args:
-            self: Jinja context (automatically passed)
-            toggle_name: Name of the toggle to control visibility
-            content: Full content to show when toggle is open
-            message: Brief message to show when toggle is closed
-            start_state: Initial state of the toggle ('open' or 'closed')
-
-        Returns:
-            Either full content with hide instruction, or brief message with show instruction
-        """
-
-        current_state = self.get_toggle_state(toggle_name, start_state)
-
-        if current_state == 'open':
-            # Show content + hide instruction
-            return f"{content}\n\n*Use `toggle({toggle_name})` to hide this info and save context space.\n\n---\n"
-        else:
-            # Show brief message + show instruction
-            return f"{message} - *Use `toggle({toggle_name})` to display.\n\n---\n"
-
-    def collapsible_block(self,
-                            toggle_name: str,
-                            block_key: str,
-                            collapsed_message: str = "Additional info available",
-                            start_state: Union[bool, Literal["open", "closed"]] = "open") -> str:
-        """
-        Create collapsible template section that shows/hides based on a toggle.
-
-        When toggle is open: Renders template + instruction to hide
-        When toggle is closed: Shows brief message + instruction to show
-
-        Usage in templates:
-            {{ collapsible_block('debug_info',
-                                 'blocks/debug/verbose_context',
-                                 'Debug information available') }}
-
-        Args:
-            self: Jinja context (automatically passed)
-            toggle_name: Name of the toggle to control visibility
-            block_key: Block to render when toggle is open
-            collapsed_message: Brief message to show when toggle is closed
-            start_state: Initial state of the toggle ('open' or 'closed')
-
-        Returns:
-            Either rendered template with hide instruction, or brief message with show instruction
-        """
-
-        current_state = self.get_toggle_state(toggle_name, start_state)
-
-        if current_state == 'open':
-            return f"{{{{ {block_key} }}}}\n\n*Use `toggle({toggle_name})` to hide this info and save context space.\n\n---\n"
-        else:
-            # Show brief message + show instruction
-            return f"{collapsed_message} - *Use `toggle({toggle_name})` to display.\n\n---\n"
-
-    def expandable_block(self,
-                         toggle_name: str,
-                         block_key: str,
-                         collapsed_message: str = "Additional info available") -> str:
-        """
-        Create an expandable  template section based on a toggle.
-
-        Usage in templates:
-            {{ expandable_block('advanced_options',
-                                'settings/advanced_options',
-                                'Advanced options available') }}
-        Args:
-            toggle_name: Name of the toggle to control visibility
-            block_key: Block to render when toggle is open
-            collapsed_message: Brief message to show when toggle is closed
-        Returns:
-            Either rendered template with hide instruction, or brief message with show instruction
-        """
-
-        return self.collapsible_block(toggle_name, block_key, collapsed_message, start_state='closed')
