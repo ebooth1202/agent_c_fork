@@ -12,6 +12,7 @@ from agent_c.agent_runtimes.models.agent_config import CurrentAgentConfiguration
 from .chat_session_index import ChatSessionIndexEntry
 from .chat_session_mixins.sub_sessions import ChatSubsessionMixin
 from ...agent_runtimes.agent_memory_provider import AgentMemoryProvider
+from ...interfaces.render_logic import RenderLogicInterface
 from ...state_machines.models.toggle_machine import ToggleMachine
 from ...state_machines.registry import StateMachineRegistry
 
@@ -21,7 +22,9 @@ if TYPE_CHECKING:
     from agent_c.tools.base_workspace import BaseWorkspace
     from agent_c.agent_runtimes.models.interaction_context import InteractionContext
 
-class ChatSession(UpdatableModel, ChatSubsessionMixin, AgentMemoryProvider):
+
+
+class ChatSession(UpdatableModel, ChatSubsessionMixin, AgentMemoryProvider, RenderLogicInterface):
     """
     Represents a session object with a unique identifier, metadata,
     and other attributes.
@@ -53,6 +56,34 @@ class ChatSession(UpdatableModel, ChatSubsessionMixin, AgentMemoryProvider):
     machine_orchestrator: Optional[StateMachineOrchestrator] = Field(None, description="Orchestrator managing state machines for the session", exclude=True)
     machine_instances: Dict[str, Any] = Field(default_factory=dict, description="Instances of state machines in the session", exclude=True)
 
+    _global_helper_list: List[str] = ["clone_prime_block",
+                                      "collapsible",
+                                      "collapsible_block",
+                                      "expandable_block",
+                                      'if_block',
+                                      'if_block_else',
+                                      'if_clone_block',
+                                      'if_prime_block',
+                                      'get_toggle_state',
+                                      'unless_block',
+                                      'toggle',
+                                      "machine_if_else_block",
+                                      "machine_state_block",
+                                      'machine_states_is',
+                                      "machine_when_block",
+                                      "unless_machine_when_block",
+                                      "get_machine_state",
+                                      "when_block",
+                                      "when",
+                                      "set_toggle_open",
+                                      "set_toggle_closed",
+                                      "toggle_open",
+                                      "toggle_closed",
+                                      "toggle_switch",
+                                      "if_not",
+                                      "include_for_state",
+                                      "include_for_toggle"]
+
     def info_dict(self):
         return {
             "session_id": self.session_id,
@@ -83,6 +114,21 @@ class ChatSession(UpdatableModel, ChatSubsessionMixin, AgentMemoryProvider):
     def populate_render_variables(self, context: 'InteractionContext', data: Dict[str, Any]):
         data['chat_session_info'] = f"{self:line}"
         data['active_workspace'] = self.active_workspace.name if self.active_workspace else "None"
+
+    def extend_context(self, interaction_context: 'InteractionContext', globals: Dict[str, Any]) -> None:
+        if 'session' in globals:
+            return  # Already extended
+
+        ns = interaction_context.get_or_create_namespace("sess")
+        for method in self._global_helper_list:
+            if hasattr(self, method):
+                func = getattr(self, method)
+                ns_method_name = method
+                setattr(ns, ns_method_name, func)
+                globals[ns_method_name] = func
+
+        globals['sess'] = ns
+
 
     @property
     def name_instruction(self) -> str:
@@ -262,8 +308,6 @@ class ChatSession(UpdatableModel, ChatSubsessionMixin, AgentMemoryProvider):
         Callback for when a state machine is added to the orchestrator by an external source.
         This ensures that we store it in our model collection
         """
-
-
         if instance_name is None:
             if isinstance(template, str):
                 instance_name = template
@@ -304,7 +348,7 @@ class ChatSession(UpdatableModel, ChatSubsessionMixin, AgentMemoryProvider):
         # Check if machine already exists
         if self.machines.has_machine(machine_name):
             machine_instance = self.machines.get_machine(machine_name)
-            return machine_instance.current_state
+            return machine_instance.state
 
         if not default:
             return "No such machine, and no default state provided to create."
@@ -339,99 +383,4 @@ class ChatSession(UpdatableModel, ChatSubsessionMixin, AgentMemoryProvider):
             raise ValueError(f"Machine '{machine_name}' does not exist.")
 
         machine_instance = self.machines.get_machine(machine_name)
-        return machine_instance.current_state
-
-    def toggle_open(self, name: str, open_for: int = 0) -> None:
-        """
-        Force a toggle to the 'open' state.
-
-        Args:
-            name: Name of the toggle
-            open_for: Optional duration in seconds to keep the toggle open for in completions
-        """
-        machine_name = f"toggle_{name}_machine"
-
-        # Ensure machine exists (create with closed state if not)
-        if not self.machines.has_machine(machine_name):
-            self.get_toggle_state(name, 'closed')
-
-        machine_instance = self.machines.get_machine(machine_name)
-        machine_instance.force_open()
-
-        def close_after_countdown(_):
-            nonlocal open_for
-            open_for -= 1
-            if open_for <= 0:
-                machine_instance.force_close()
-                self.remove_listener('completion_started', close_after_countdown)
-
-        if open_for > 0:
-            # Register a listener to close the toggle after the specified duration
-            self.on('completion_started', close_after_countdown)
-
-    def toggle_closed(self, name: str) -> None:
-        """
-        Force a toggle to the 'closed' state.
-
-        Args:
-            name: Name of the toggle
-        """
-        machine_name = f"toggle_{name}_machine"
-
-        # Ensure machine exists (create with open state if not)
-        if not self.machines.has_machine(machine_name):
-            self.get_toggle_state(name, 'open')
-
-        machine_instance = self.machines.get_machine(machine_name)
-        machine_instance.force_close()
-
-    def toggle(self, name: str) -> str:
-        """
-        Toggle a machine's state and return the new state.
-
-        Args:
-            name: Name of the toggle
-
-        Returns:
-            New state after toggling ('open' or 'closed')
-        """
-        machine_name = f"toggle_{name}_machine"
-
-        # Ensure machine exists (create with closed state if not, then toggle to open)
-        if not self.machines.has_machine(machine_name):
-            self.get_toggle_state(name, 'closed')
-
-        machine_instance = self.machines.get_machine(machine_name)
-        machine_instance.toggle()
-        return machine_instance.current_state
-
-    def list_toggles(self) -> List[str]:
-        """
-        List all toggle machine names (without the toggle_ prefix and _machine suffix).
-
-        Returns:
-            List of toggle names
-        """
-        toggles = []
-        for machine_name in self.machines.list_machines():
-            if machine_name.startswith('toggle_') and machine_name.endswith('_machine'):
-                # Extract the toggle name from toggle_{name}_machine
-                toggle_name = machine_name[7:-8]  # Remove 'toggle_' and '_machine'
-                toggles.append(toggle_name)
-
-        return toggles
-
-    def get_all_toggle_states(self) -> Dict[str, str]:
-        """
-        Get the current state of all toggle machines.
-
-        Returns:
-            Dictionary mapping toggle names to their current states
-        """
-        states = {}
-        for toggle_name in self.list_toggles():
-            machine_name = f"toggle_{toggle_name}_machine"
-            machine_instance = self.machines.get_machine(machine_name)
-            if machine_instance:
-                states[toggle_name] = machine_instance.current_state
-        return states
+        return machine_instance.state
