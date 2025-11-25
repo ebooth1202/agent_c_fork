@@ -1,19 +1,13 @@
-from functools import singledispatchmethod
-from typing import Callable, Awaitable, Union, Any, MutableMapping
-
-from agent_c.agent_runtimes.event_stream_adapter import EventStreamAdapter
+from agent_c.agent_runtimes.stream_adapters.base import EventStreamAdapter
 from agent_c.agent_runtimes.models.runtime_events import BaseEvent, ToolCallEvent, CompletionEvent, InteractionEvent
-from agent_c.agent_runtimes.models.runtime_events.binary import BinaryEvent
-from agent_c.serializers.json import JSONStringSerializer
-from agent_c.util.logging_utils import LoggingManager
-from agent_c.util.observable import AsyncObservableMixin
-from agent_c.util.registries.event import EventRegistry
 
 
 class OldClientStreamAdapter(EventStreamAdapter):
 
     async def forward_event(self, event: BaseEvent):
-        await self.downstream_callback(self._translate_event(event))
+        translated = self._translate_event(event).model_dump()
+        translated["type"] =  translated.pop("event_type", event.type)
+        await self.downstream_callback(translated)
 
     def _translate_event(self, event: BaseEvent) -> BaseEvent:
         if event.type == "tool_call_started":

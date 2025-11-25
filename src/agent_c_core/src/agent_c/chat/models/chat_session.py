@@ -12,7 +12,7 @@ from agent_c.agent_runtimes.models.agent_config import CurrentAgentConfiguration
 from .chat_session_index import ChatSessionIndexEntry
 from .chat_session_mixins.sub_sessions import ChatSubsessionMixin
 from ...agent_runtimes.agent_memory_provider import AgentMemoryProvider
-from ...agent_runtimes.event_stream_adapter import EventStreamAdapter
+from agent_c.agent_runtimes.stream_adapters.base import EventStreamAdapter
 from ...agent_runtimes.models.runtime_events.chat import CompletionStartedEvent
 from ...interfaces.render_logic import RenderLogicInterface
 from ...state_machines.models.toggle_machine import ToggleMachine
@@ -20,7 +20,6 @@ from ...state_machines.registry import StateMachineRegistry
 
 if TYPE_CHECKING:
     from agent_c.chat.models.user import ChatUser
-    from agent_c.chat.session_manager import ChatSessionManager
     from agent_c.tools.base_workspace import BaseWorkspace
     from agent_c.agent_runtimes.models.interaction_context import InteractionContext
 

@@ -1,5 +1,5 @@
 from typing import Optional
-from pydantic import field_serializer, field_validator
+from pydantic import field_serializer, field_validator, Field
 
 from agent_c.serializers.base64 import Base64StringSerializer
 from .base import BaseEvent
@@ -11,7 +11,12 @@ class BinaryEvent(BaseEvent):
     Attributes:
         content (bytes): The binary data associated with the event.
     """
-    content: bytes
+    content: bytes = Field(..., description="The binary content of the event")
+
+    @property
+    def binary(self) -> bool:
+        return True
+
 
     @field_serializer('content')
     def serialize_content_b64(self, data: bytes) -> Optional[str]:

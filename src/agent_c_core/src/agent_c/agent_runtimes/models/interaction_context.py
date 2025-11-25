@@ -1,13 +1,14 @@
 import threading
 from copy import copy
+
+from agent_c.agent_runtimes.stream_adapters.base import EventStreamAdapter
 from agent_c.serializers.yaml import YAMLStringSerializer
 from agent_c.tools import ToolCache
 from agent_c.util.logging_utils import LoggingManager
-from agent_c.util.registries.event import EventRegistry
 from agent_c.util.slugs import  MnemonicSlugs
 from pydantic import Field, model_validator
-from typing import Optional, Dict, Any, Callable, Awaitable, TYPE_CHECKING, Union, List, Literal, MutableMapping
-from agent_c.agent_runtimes.models.runtime_events import BaseEvent, RenderMediaEvent, SystemMessageEvent
+from typing import Optional, Dict, Any, Callable, Awaitable, TYPE_CHECKING, Union, Literal, MutableMapping
+from agent_c.agent_runtimes.models.runtime_events import BaseEvent, RenderMediaEvent
 from agent_c.agent_runtimes.runtimes.runtime_factory import RuntimeFactoryUserAdapter, RuntimeFactory
 from agent_c.interfaces.agent_runtime import AbstractAgentRuntime
 from agent_c.interfaces.chat_session import AbstractChatSession
@@ -92,6 +93,9 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
                          env_provider=env_provider,
                          chat_session_manager=chat_session_manager,
                          *args, **kwargs)
+
+        self.event_stream = EventStreamAdapter(runtime_callback)
+
         self.chat_session: 'ChatSession' = chat_session
         self.chat_user: 'ChatUser' = chat_user
         self.runtime_callback = runtime_callback,
@@ -178,10 +182,13 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
                 parent_session_id = self.parent_context.chat_session.session_id
             else:
                 parent_session_id = self.chat_session.user_session_id
+
             self._event_opts = { 'session_id': self.chat_session.session_id,
                                  'role': self.runtime_role,
                                  'user_session_id': self.chat_session.user_session_id,
-                                 'parent_session_id': parent_session_id
+                                 'parent_session_id': parent_session_id,
+                                 'context': self,
+                                 'interaction_id': self.interaction_id
                                 }
 
         return self._event_opts
@@ -359,7 +366,7 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
         await self.send_event(render_media_event)
 
 
-    async def send_event(self, event: Union[BaseEvent, str], **kwargs) -> None:
+    async def send_event(self, event: Union[BaseEvent, str, MutableMapping[str, Any]], **kwargs):
         """
         Sends a generic event through the runtime callback.
 
@@ -372,12 +379,10 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
                     if field in kwargs:
                         kwargs.pop(field)
 
-                if 'type' in kwargs:
-                    kwargs.pop('type')
+                await self.send_event(event, **self.event_opts, **kwargs)
+                return
 
-                event = EventRegistry.create_event(event, **self.event_opts, **kwargs)
-
-            await self.parent_runtime_callback(event)
+            await self.event_stream.send_event(event, **kwargs)
         except Exception as e:
             self.logger.exception(f"Error sending event {event}: {e}")
 

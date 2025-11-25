@@ -10,7 +10,7 @@ class WebsocketSupportMixin:
     @property
     def websocket(self) -> Optional[WebSocket]:
         """Get current websocket connection."""
-        return self._websocket
+        return self.transport_adapter.websocket
 
     async def _set_websocket(self, websocket: Optional[WebSocket]) -> None:
         """
@@ -19,34 +19,14 @@ class WebsocketSupportMixin:
         Args:
             websocket: New websocket connection, or None to clear
         """
-        async with self._websocket_lock:
-            # Close old websocket if it exists and is still open
-            if self._websocket is not None:
-                try:
-                    if self._websocket.client_state == WebSocketState.CONNECTED:
-                        await self._websocket.close()
-                        self.logger.debug(f"Closed old websocket for session {self.ui_session_id}")
-                except Exception as e:
-                    self.logger.debug(f"Error closing old websocket for session {self.ui_session_id}: {e}")
-
-            # Set new websocket
-            self._websocket = websocket
-            self.is_connected = websocket is not None
-
-            if websocket is not None:
-                self.logger.info(f"WebSocket connected for session {self.ui_session_id}")
-            else:
-                self.logger.info(f"WebSocket disconnected for session {self.ui_session_id}")
+        self.transport_adapter.set_websocket(websocket)
 
     async def _clear_websocket(self) -> None:
         """
         Clear websocket reference without trying to close it.
         Use this when the websocket is already closed by the client.
         """
-        async with self._websocket_lock:
-            self._websocket = None
-            self.is_connected = False
-            self.logger.debug(f"Cleared websocket reference for session {self.ui_session_id}")
+        self.transport_adapter.clear_websocket()
 
     async def reconnect(self, websocket: WebSocket) -> None:
         """
@@ -68,7 +48,7 @@ class WebsocketSupportMixin:
         await websocket.accept()
 
         # Replace the old websocket (this handles cleanup)
-        await self._set_websocket(websocket)
+        await self.transport_adapter.set_websocket(websocket)
 
         # Reset new bridge flag to false since this is a reconnection
         self._is_new_bridge = False

@@ -45,13 +45,13 @@ class PushToTalkStartEvent(BaseEvent):
     """
     Event for the client to notify that it's starting to accept push-to-talk audio input.
     """
-    type: str = Field( "ptt_start", description="The type of the event. Defaults to the snake case class name without event")
+    event_type: str = Field( "ptt_start", description="The type of the event. Defaults to the snake case class name without event")
 
 class PushToTalkEndEvent(BaseEvent):
     """
     Event for the client to notify that it's stopping accepting push-to-talk audio input.
     """
-    type: str = Field( "ptt_end", description="The type of the event. Defaults to the snake case class name without event")
+    event_type: str = Field( "ptt_end", description="The type of the event. Defaults to the snake case class name without event")
 
 class SetVoiceInputMode(BaseEvent):
     """
