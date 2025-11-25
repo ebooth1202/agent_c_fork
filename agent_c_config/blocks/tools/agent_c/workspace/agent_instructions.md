@@ -1,7 +1,7 @@
 # Workspace Tools 
 
-{% expandable_block("available_workspace_list", "tools/agent_c/workspace/workspace_list", "'**Available Workspace List**') %}
+{% expandable_block("tools/agent_c/workspace/available_workspace_list") %}
 
-{% expandable_block("workspace_operations_guide", "tools/agent_c/workspace/operations_guide", "'**Workspace Operations Guide**') %}
+{% expandable_block("tools/agent_c/workspace/workspace_operations_guide") %}
 
-{% collapsable_block("workspace_efficiency_rules", "tools/agent_c/workspace/workspace_efficiency_rules","'**Workspace Efficiency Rules**'") %}
+{% collapsible_block("tools/agent_c/workspace/workspace_efficiency_rules") %}
