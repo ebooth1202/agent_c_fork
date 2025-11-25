@@ -18,7 +18,7 @@ from agent_c.interfaces.agent_runtime import AbstractAgentRuntime
 from agent_c.interfaces.chat_session import AbstractChatSession
 from agent_c.interfaces.chat_session_manager import AbstractChatSessionManager
 from agent_c.interfaces.chat_user import AbstractChatUser
-from agent_c.interfaces.interaction_context import AbstractInteractionContext
+from agent_c.interfaces.interaction_context import AbstractInteractionContext, _Namespace
 from agent_c.interfaces.tool_cache import AbstractToolCache
 from agent_c.interfaces.tools import ToolProviderDict
 from agent_c.interfaces.user_notifier import AbstractUserNotifier
@@ -134,12 +134,18 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
     def populate_render_variables(self, context: 'InteractionContext', data: Dict[str, Any]):
         self.chat_session.populate_render_variables(self, data)
         for source in self.tool_collection.tool_source_instance_list:
-            source.populate_render_variables(context, data)
+            try:
+                source.populate_render_variables(context, data)
+            except Exception as e:
+                self.logger.exception(f"Error populating render variables from tool source {source.name}: {e}", exc_info=e)
 
     def apply_render_helpers(self, data: Optional[Dict[str, Any]] = None):
         self.chat_session.extend_context(self, data)
         for source in self.tool_collection.tool_source_instance_list:
-            source.extend_context(self, data)
+            try:
+                source.extend_context(self, data)
+            except Exception as e:
+                self.logger.exception(f"Error extending context from tool source {source.name}: {e}", exc_info=e)
 
     async def run_interaction(self, inputs: InteractionInputs, runtime_factory: Optional[Union[RuntimeFactoryUserAdapter, RuntimeFactory]] = None) -> None:
         """
@@ -229,7 +235,7 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
         self.agent_runtime = self.chat_user.runtime_factory.runtime_for_agent(self.current_agent)
         prompt = await self.render_system_prompt(data, render_stats=render_stats)
 
-        pop_list = [ key for key, value in data.items() if key.startswith('blocks/') or callable(value)]
+        pop_list = [ key for key, value in data.items() if key.startswith('blocks/') or callable(value) or isinstance(value, _Namespace)]
         for key in pop_list:
             data.pop(key, None)
 
@@ -241,7 +247,10 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
             content = YAMLStringSerializer.serialize(data)
         except Exception as e:
             content = f"Error generating render variables: {e.__class__}:  {e}"
-        stat_content = YAMLStringSerializer.serialize(render_stats.dict())
+            self.logger.exception("Error serializing render variables for preview.", exc_info=e)
+
+        stats = render_stats.dict()
+        stat_content = YAMLStringSerializer.serialize(stats)
         footer = f"\n<details>\n<summary>Click to expand - Render information</summary>\n\n## Render Variables\n```yaml\n{content}\n```\n\n## Render Stats\n```yaml\n{stat_content}\n```\n\n</details>\n"
         markdown_text = f"{prompt}\n\n---\n\n{footer}"
         await self.render_media_markdown(markdown_text=markdown_text)

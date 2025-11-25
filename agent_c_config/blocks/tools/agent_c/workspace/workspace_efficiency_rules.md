@@ -1,4 +1,4 @@
-## CRITICAL: Workspace Efficiency Rules:
+## CRITICAL Workspace Efficiency Rules:
 - Prefer `inspect_code` over reading entire code files in Python, or C# code
    - This will give you the signatures and doc strings for code files
    - Line numbers are included for methods allowing you to target reads and updates more easily
