@@ -152,17 +152,15 @@ class Toolset(ToolSource):
             content_bytes = None  # Clear content_bytes to avoid duplication
 
 
-        render_media_event = RenderMediaEvent(content_type=content_type,
-                                              name=name,
-                                              url=url,
-                                              content=content,
-                                              content_bytes=content_bytes,
-                                              sent_by_class=sent_by_class or self.name,
-                                              sent_by_function=sent_by_function,
-                                              foreign_content=foreign_content,
-                                              **context.event_opts)
-
-        await context.send_event(render_media_event)
+        await context.send_event("render_media",
+                                 content_type=content_type,
+                                 name=name,
+                                 url=url,
+                                 content=content,
+                                 content_bytes=content_bytes,
+                                 sent_by_class=sent_by_class or self.name,
+                                 sent_by_function=sent_by_function,
+                                 foreign_content=foreign_content)
 
     @staticmethod
     async def send_event(event: BaseEvent, context: AbstractInteractionContext) -> None:
