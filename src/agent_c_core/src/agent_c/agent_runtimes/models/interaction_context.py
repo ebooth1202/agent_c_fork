@@ -2,6 +2,7 @@ import threading
 from copy import copy
 
 from agent_c.agent_runtimes.stream_adapters.base import EventStreamAdapter
+from agent_c.agent_runtimes.stream_adapters.interaction import InteractionStreamAdapter
 from agent_c.serializers.yaml import YAMLStringSerializer
 from agent_c.tools import ToolCache
 from agent_c.util.logging_utils import LoggingManager
@@ -94,7 +95,7 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
                          chat_session_manager=chat_session_manager,
                          *args, **kwargs)
 
-        self.event_stream = event_stream
+        self.event_stream = InteractionStreamAdapter(self, event_stream)
 
         self.chat_session: 'ChatSession' = chat_session
         self.chat_user: 'ChatUser' = chat_user
@@ -176,7 +177,7 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
 
     @property
     def event_opts(self) -> Dict[str, Any]:
-        if self._event_opts is  None:
+        if self._event_opts is None or self._event_opts['interaction_id'] != self.interaction_id:
             if self.parent_context:
                 parent_session_id = self.parent_context.chat_session.session_id
             else:
@@ -189,7 +190,6 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
                                  'context': self,
                                  'interaction_id': self.interaction_id
                                 }
-
         return self._event_opts
 
     @property
