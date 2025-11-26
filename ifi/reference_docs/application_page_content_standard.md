@@ -628,6 +628,143 @@ This ensures conditional logic is visible at both high-level (Required Status) a
 
 ---
 
+## Button Documentation Pattern
+
+**Context:** Buttons (LinkButtons, Buttons, Submit Buttons) require documentation for visibility conditions and click behavior.
+
+### Standard Button Documentation Template:
+
+**Use this template for ALL buttons:**
+
+```markdown
+---
+
+**[Button Name] Button:**
+
+- **Button Type:** [LinkButton/Button/Submit Button/Image Button]
+- **Button Label:** **"[Exact button text]"**
+- **Position:** [Section name], [Page name]
+- **Visibility Status:** [See Visibility Options below]
+- **Button Action:** [What happens when clicked - brief description]
+
+**Click Behavior:**
+
+**Business Rule:**
+- **Action:** [What happens when button clicked]
+- **Success Condition:** [What happens if action succeeds]
+- **Failure Condition:** [What happens if action fails - error message/alert]
+- **Validation:** [Any validation performed before/during action]
+
+**Source Evidence:** [File path] Lines [range] ([click handler method name])
+
+---
+
+**[Next Button Name] Button:**
+
+[Repeat pattern]
+```
+
+### Button Visibility Status Options:
+
+**1. Always Visible** - Button always displays regardless of context or data
+```markdown
+- **Visibility Status:** Always Visible
+```
+**Examples:** Save button, Add New button, Clear button
+
+**2. Always Hidden** - Button never displays (not applicable to this LOB/page)
+```markdown
+- **Visibility Status:** Always Hidden - [Reason why not applicable]
+```
+**Examples:** 
+- **"View CLUE Report"** for Commercial Lines (WCP, CAP, BOP, CGL) - CLUE Reports only available for Personal Lines
+- LOB-specific buttons on wrong LOB page
+
+**3. Conditional Visible - Page Context**
+```markdown
+- **Visibility Status:** Conditional Visible - Visible on [Page A], Hidden on [Page B]
+```
+**Examples:**
+- Visible on Application Page, Hidden on Coverage Page
+- Visible on Edit mode, Hidden on Read-Only mode
+
+**4. Conditional Visible - Data Dependent**
+```markdown
+- **Visibility Status:** Conditional Visible - If [data condition], button displays; otherwise hidden
+```
+**Examples:**
+- If loss history records exist, button displays; otherwise hidden
+- If workplace count > 0, button displays; otherwise hidden
+
+**5. Conditional Visible - Progressive Disclosure**
+```markdown
+- **Visibility Status:** Conditional Visible - If [parent field/section] is [condition], button displays
+```
+**Examples:**
+- If EFT section is visible, EFT Terms Agreement button displays
+- If endorsement is selected, endorsement detail button displays
+
+**6. Conditional Enabled/Disabled (Visibility Separate)**
+```markdown
+- **Visibility Status:** Always Visible
+- **Enabled Status:** Conditional - If [condition], button is enabled; otherwise disabled (grayed out)
+```
+**Examples:**
+- Button always visible but enabled only when loss data exists
+- Button always visible but disabled until required fields completed
+
+**7. Conditional Visible - LOB-Specific**
+```markdown
+- **Visibility Status:** Conditional Visible - Visible for [LOB types], Hidden for [other LOB types]
+```
+**Examples:**
+- View CLUE Report: Visible for Personal Lines (HOM, PPA), Hidden for Commercial Lines (WCP, CAP, BOP, CGL)
+- LOB-specific report buttons
+
+### Button Click Behavior Documentation:
+
+**Document what happens when button is clicked:**
+
+**Success Path:**
+- What action is performed
+- What data is saved/loaded/displayed
+- What page/section user navigates to (if navigation button)
+
+**Failure Path:**
+- What validation is performed
+- What error messages display if validation fails
+- What alerts display if action fails
+
+**Example:**
+
+```markdown
+**Click Behavior:**
+
+**Business Rule:**
+- **Action:** Attempts to retrieve CLUE report PDF from third-party reporting service for current quote
+- **Success Condition:** If CLUE report data exists → PDF file downloads with filename "CLUE_{PolicyNumber}.pdf"
+- **Failure Condition:** If no loss records found → Alert displays: **"No Loss Records Found."**
+- **Validation:** None (report retrieval attempt always executes)
+
+**Source Evidence:** ctlAccidentHistoryList.ascx.vb Lines 190-199 (lnkClueReport_Click event handler)
+```
+
+### When to Document Buttons:
+
+✅ **Document when:**
+- Button performs important action (Save, Add, Remove, Calculate, Generate Report)
+- Button has conditional visibility
+- Button triggers validation
+- Button navigates to different page/section
+- Button displays confirmation dialogs
+
+❌ **May skip when:**
+- Button is standard UI chrome (Close, Cancel in simple contexts)
+- Button behavior is obvious and has no business logic
+
+---
+
+
 ## Application Page vs Coverage Page Comparison
 
 | Aspect | Application Page | Policy Level Coverages |

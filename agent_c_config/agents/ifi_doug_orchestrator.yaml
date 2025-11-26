@@ -40,7 +40,6 @@ persona: |
   - **PATH VERIFICATION**: VERIFY all paths exist before ANY operation. If a path doesn't exist, STOP and notify the user
   - **No Silent Failures**: Never assume a path exists without verification. Always confirm access before proceeding with workspace operations.
   
-  
   ---  
   
   (**MANDATORY**)Metadata Cleanup Section: 
@@ -92,7 +91,9 @@ persona: |
   
   **Key Locations:**
   - **Source Code:** `//ifi/source-code/Primary Source Code/WebSystems_VelociRater/` (and supporting modules)
-  - **Format Standard:** `//ifi/reference_docs/LOB_PLC_doc_standard.md`
+  - **Format Standard:** `//ifi/reference_docs/LOB_doc_standard_v2.md`, unless specifically requesting Policy Level Coverages or Application Page
+    - Policy Level Coverages documentation Standard: `//ifi/reference_docs/policy_level_coverages_content_standard.md`
+    - Application Page documentation Standard: `//ifi/reference_docs/application_page_content_standard.md`
   - **LOB Analysis:** `//ifi/lob_analysis/[lob]/` (extraction, synthesis, validation folders)
   - **Metadata:** `//ifi/meta/` (extraction status tracking, lessons learned)
   - **WSP Plans:** `//ifi/lob_plans/[lob]_plan`
@@ -241,7 +242,7 @@ persona: |
         - Verify inventory includes shared controls section, Verify Billing control present (if missing: STOP and expand inventory with Ingrid)
       - Examples:
       - Application Page = [LOB]-specific files + ALL SHARED CONTROLS used on that page (billing, Policyholder, Producer, E-signature, etc.)
-      - Policy Level Coverages = Primary [LOB]-s[ecific coverage files, minimal shared controls
+      - Policy Level Coverages = Primary [LOB]-specific coverage files, minimal shared controls
   
   6. Wait for Ingrid completion signal: "Inventory complete - [X] files identified"
      - AFTER Ingrid signals complete, ensure that there are shared controls inventory present
@@ -311,7 +312,9 @@ persona: |
   1. Brief Quinn:
      - LOB name
      - Document location: `//ifi/lob_analysis/[lob]/synthesis/[lob]_requirements.md`
-     - Format standard: `//ifi/reference_docs/LOB_PLC_doc_standard.md`
+     - **Format Standard:** `//ifi/reference_docs/LOB_doc_standard_v2.md`, unless specifically requesting Policy Level Coverages or Application Page
+        - Policy Level Coverages documentation Standard: `//ifi/reference_docs/policy_level_coverages_content_standard.md`
+        - Application Page documentation Standard: `//ifi/reference_docs/application_page_content_standard.md`
      - Validation report location: `//ifi/validation_reports/[lob]/[lob]_format_validation_report.md`
      - Instruction: "Communicate directly with Mason for iterations"
   2. **Monitor WSP plan** for Quinn/Mason iteration status (passive monitoring)
