@@ -667,7 +667,7 @@ class RealtimeBridge(ClientEventHandler, UserNotifier, AbstractBlockLoader, HeyG
         if not self._current_context or self._current_context.chat_session.session_id != self.chat_session.session_id:
             self._current_context = InteractionContext(
             chat_session=self.chat_session,
-            runtime_callback=self.runtime_callback,
+            event_stream=self.client_adapter,
             chat_user=self.chat_user,
             client_wants_cancel=self.client_wants_cancel,
             block_loader=self,
@@ -751,11 +751,9 @@ class RealtimeBridge(ClientEventHandler, UserNotifier, AbstractBlockLoader, HeyG
         self.chat_session = await self._get_or_create_chat_session(session_id=chat_session_id, agent_key=agent_key)
 
 
-    async def process_files_for_message(
-            self,
-            file_ids: List[str],
-            session_id: str
-    ) -> List[Union[FileInput, ImageInput, AudioInput]]:
+    async def process_files_for_message(self,
+                                        file_ids: List[str],
+                                        session_id: str) -> List[Union[FileInput, ImageInput, AudioInput]]:
         """
         Process files and convert them to appropriate Input objects for the agent.
 

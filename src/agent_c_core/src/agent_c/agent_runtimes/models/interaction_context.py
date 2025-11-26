@@ -79,7 +79,7 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
                  notifier: Optional[AbstractUserNotifier] = None,
                  env_provider: Optional[AbstractEnvProvider] = None,
                  chat_session_manager: Optional[AbstractChatSessionManager] = None,
-                 runtime_callback: Optional[Callable[[BaseEvent], Awaitable[None]]] = None,
+                 event_stream: EventStreamAdapter = None,
                  runtime_role: str = "assistant",
                  *args,
                  **kwargs):
@@ -94,11 +94,11 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
                          chat_session_manager=chat_session_manager,
                          *args, **kwargs)
 
-        self.event_stream = EventStreamAdapter(runtime_callback)
+        self.event_stream = event_stream
 
         self.chat_session: 'ChatSession' = chat_session
         self.chat_user: 'ChatUser' = chat_user
-        self.runtime_callback = runtime_callback,
+        self.runtime_callback = event_stream.forward_event,
         self.client_wants_cancel = client_wants_cancel
         self.parent_context = parent_context
         self.tool_providers = tool_providers
@@ -114,7 +114,6 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
 
         self.env_provider = env_provider
         self.chat_session_manager = chat_session_manager
-        self.parent_runtime_callback = runtime_callback
         self.runtime_factory = self.chat_user.runtime_factory
         self.tool_collection.refresh_tools()
         self.apply_render_helpers(self.starting_data)

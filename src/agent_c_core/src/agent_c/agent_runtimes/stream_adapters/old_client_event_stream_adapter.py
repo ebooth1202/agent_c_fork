@@ -1,13 +1,23 @@
 from agent_c.agent_runtimes.stream_adapters.base import EventStreamAdapter
 from agent_c.agent_runtimes.models.runtime_events import BaseEvent, ToolCallEvent, CompletionEvent, InteractionEvent
+from agent_c.agent_runtimes.stream_adapters.websocket_adapter import WebsocketStreamAdapter
 
 
 class OldClientStreamAdapter(EventStreamAdapter):
 
+    def __init__(self, client_socket: WebsocketStreamAdapter):
+        super().__init__(upstream=client_socket)
+        client_socket.upstream = self
+        self.client_socket = client_socket
+
     async def forward_event(self, event: BaseEvent):
-        translated = self._translate_event(event).model_dump()
-        translated["type"] =  translated.pop("event_type", event.type)
-        await self.downstream_callback(translated)
+        if event.binary:
+            translated = event
+        else:
+            translated = self._translate_event(event).model_dump(mode='json')
+            translated["type"] =  translated.pop("event_type", event.type)
+
+        await self.client_socket.send_event(translated)
 
     def _translate_event(self, event: BaseEvent) -> BaseEvent:
         if event.type == "tool_call_started":

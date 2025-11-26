@@ -14,8 +14,8 @@ from agent_c.util.registries.event import EventRegistry
 class WebsocketStreamAdapter(EventStreamAdapter):
     def __init__(self,
                  websocket: Optional[WebSocket] = None,
-                 upstream_callback:   Union[Callable[[BaseEvent], Awaitable[None]], 'EventStreamAdapter'] = None  ):
-        super().__init__(upstream_callback=upstream_callback)
+                 upstream:  Optional['EventStreamAdapter'] = None  ):
+        super().__init__(upstream=upstream)
         self.is_connected = websocket is not None
         self._send_lock = asyncio.Lock()
         self._websocket: Optional[WebSocket] = websocket
@@ -95,21 +95,17 @@ class WebsocketStreamAdapter(EventStreamAdapter):
             message = await self._websocket.receive()
             if message["type"] == "websocket.receive":
                 if "text" in message:
-                    return EventRegistry.create_event(json.loads(message["text"]))
+                    event = EventRegistry.create_event(json.loads(message["text"]))
+                    await self.received(event)
+                    return event
                 elif "bytes" in message:
-                    return BinaryEvent(content=message["bytes"])
+                    event =  BinaryEvent(content=message["bytes"])
+                    await self.received(event)
+                    return event
             elif message["type"] == "websocket.disconnect":
                 await self.clear_websocket()
                 return None
         except WebSocketDisconnect:
             await self.clear_websocket()
             return None
-
         return None
-
-    async def receive(self) -> AsyncIterable[Optional[BaseEvent]]:
-        while self.is_connected:
-            event = await self.receive_event()
-            yield event
-            if event is None:
-                break
