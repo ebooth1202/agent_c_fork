@@ -12,10 +12,8 @@ from agent_c.util.registries.event import EventRegistry
 
 
 class WebsocketStreamAdapter(EventStreamAdapter):
-    def __init__(self,
-                 websocket: Optional[WebSocket] = None,
-                 upstream:  Optional['EventStreamAdapter'] = None  ):
-        super().__init__(upstream=upstream)
+    def __init__(self, websocket: Optional[WebSocket] = None):
+        super().__init__()
         self.is_connected = websocket is not None
         self._send_lock = asyncio.Lock()
         self._websocket: Optional[WebSocket] = websocket
