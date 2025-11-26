@@ -645,7 +645,7 @@ This ensures conditional logic is visible at both high-level (Required Status) a
 - **Button Label:** **"[Exact button text]"**
 - **Position:** [Section name], [Page name]
 - **Visibility Status:** [See Visibility Options below]
-- **Button Action:** [What happens when clicked - brief description]
+- **Button Action:** [What happens when clicked - brief description of fact and not assumption, summary or any other inferences]
 
 **Click Behavior:**
 
