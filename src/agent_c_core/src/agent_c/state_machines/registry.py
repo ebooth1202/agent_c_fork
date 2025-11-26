@@ -1,4 +1,4 @@
-from typing import Dict, Type, Optional, TYPE_CHECKING, Union
+from typing import Dict, Type, Optional, TYPE_CHECKING, Union, Any
 
 if TYPE_CHECKING:
     from agent_c.state_machines.models.base import StateMachineTemplate
@@ -9,6 +9,7 @@ class StateMachineRegistry:
     """Registry for models with block_type field to enable polymorphic deserialization"""
     _registry: Dict[str, 'StateMachineTemplate'] = {}
     _instance_class: Optional[Type] = None
+    _class_registry: Dict[str, Type] = {}
 
     @classmethod
     def set_instance_class(cls, instance_class: Type) -> None:
@@ -22,20 +23,34 @@ class StateMachineRegistry:
             return
 
         cls._registry[template.name] = template
+        cls._class_registry[template.name] = template.__class__
 
     @classmethod
-    def create(cls, instance_name: str,  name: Union[str, 'StateMachineTemplate']) -> Optional['StateMachineInstance']:
+    def register_machine_class(cls, name: str, machine_class: Type) -> None:
+        """Register a machine class by name"""
+        cls._class_registry[name] = machine_class
+
+    @classmethod
+    def create(cls,
+               instance_name: str,
+               name: Union[str, 'StateMachineTemplate'],
+               owner: Optional[Any] = None) -> Optional['StateMachineInstance']:
         """Create a state machine instance for a template by name"""
         if cls._instance_class is None:
             raise ValueError("Instance class not set for StateMachineRegistry")
 
         if isinstance(name, StateMachineTemplate):
             template = name
-            return cls._instance_class(instance_name, template)
-
-        if name in cls._registry:
+            return cls._instance_class(instance_name, template, owner)
+        elif instance_name in cls._class_registry:
+            template = cls._class_registry[instance_name]()
+            return cls._instance_class(instance_name, template, owner)
+        elif name in cls._class_registry:
+            template = cls._class_registry[name]()
+            return cls._instance_class(instance_name, template, owner)
+        elif name in cls._registry:
             template = cls._registry[name]
-            return cls._instance_class(instance_name, template)
+            return cls._instance_class(instance_name, template, owner)
         else:
             return None
 

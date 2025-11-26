@@ -23,19 +23,19 @@ class EventRegistry:
         return list(cls._registry.keys())
 
     @classmethod
-    def create_event(cls, event_type: Union[str, MutableMapping[str, Any]], **data) -> Optional['BaseEvent']:
+    def create_event(cls, event_type: Union[str, MutableMapping[str, Any]], *args, **kwargs) -> Optional['BaseEvent']:
         if isinstance(event_type, MutableMapping):
-            event_type_str = event_type.get("type")
+            event_type_str = event_type.get("event_type", event_type.get("type"))
             if not event_type_str:
                 return None
 
             return cls.create_event(event_type_str, **event_type)
         elif event_type.startswith("{"):
             event_data = JSONStringSerializer.deserialize(event_type)
-            return cls.create_event(event_data["type"], **event_data)
+            return cls.create_event(event_data, *args, **kwargs)
 
         event_class = cls.get_class(event_type)
         if event_class:
-            return event_class(**data)
+            return event_class(*args, **kwargs)
 
         return None

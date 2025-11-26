@@ -56,7 +56,6 @@ class ChatSession(UpdatableModel, ChatSubsessionMixin, AgentMemoryProvider, Rend
     state_machine_templates: Dict[str, StateMachineTemplate] = Field(default_factory=dict, description="List of state machine templates associated with the session")
     machine_orchestrator: Optional[StateMachineOrchestrator] = Field(None, description="Orchestrator managing state machines for the session", exclude=True)
     machine_instances: Dict[str, Any] = Field(default_factory=dict, description="Instances of state machines in the session", exclude=True)
-    event_stream: EventStreamAdapter = Field(None, description="Event stream adapter for the session", exclude=True)
     _global_helper_list: List[str] = ["clone_prime_block",
                                       "collapsible",
                                       "collapsible_block",
@@ -84,6 +83,26 @@ class ChatSession(UpdatableModel, ChatSubsessionMixin, AgentMemoryProvider, Rend
                                       "if_not",
                                       "include_for_state",
                                       "include_for_toggle"]
+
+    @property
+    def current_context(self) -> 'InteractionContext':
+        """
+        Returns the current interaction context from the event stream.
+        """
+        return self._current_context
+
+    @current_context.setter
+    def current_context(self, context: 'InteractionContext') -> None:
+        self._current_context = context
+
+    @property
+    def event_stream(self) -> Optional[EventStreamAdapter]:
+        """
+        Returns the event stream adapter from the current context.
+        """
+        if self.current_context is not None:
+            return self.current_context.event_stream
+        return None
 
     def info_dict(self):
         return {
@@ -125,8 +144,7 @@ class ChatSession(UpdatableModel, ChatSubsessionMixin, AgentMemoryProvider, Rend
     def extend_context(self, interaction_context: 'InteractionContext', globals: Dict[str, Any]) -> None:
         if 'sess' in globals:
             return  # Already extended
-
-        self.event_stream = interaction_context.event_stream
+        self.current_context = interaction_context
 
         ns = interaction_context.get_or_create_namespace("sess")
         for method in self._global_helper_list:
@@ -151,22 +169,25 @@ class ChatSession(UpdatableModel, ChatSubsessionMixin, AgentMemoryProvider, Rend
 
     def model_post_init(self, __context: Any) -> None:
         super().model_post_init(__context)
+
+    def activate(self, context: 'InteractionContext') -> None:
+        self._current_context = context
+        if self.machine_orchestrator is not None:
+            return  # Already activated
         active_workspace_name = self.metadata.get('active_workspace')
         if self.agent_config is not None:
-            for template in self.agent_config.state_machine_templates.values():
-                if not isinstance(template, str):
-                    if template.name not in self.state_machine_templates:
-                        self.state_machine_templates[template.name] = template
-                else:
-                    # TODO: Registry lookup for state machine template by string name
-                    continue
+            for name, template in self.agent_config.state_machine_templates.items():
+                if name not in self.state_machine_templates:
+                    self.state_machine_templates[name] = template
+
             if active_workspace_name is None:
                 active_workspace_name = self.agent_config.metadata.get("default_workspace")
 
         if active_workspace_name is not None:
             self.active_workspace = active_workspace_name
 
-        self.machine_orchestrator = StateMachineOrchestrator(templates=self.state_machine_templates)
+        self.machine_orchestrator = StateMachineOrchestrator(templates=self.state_machine_templates,
+                                                             event_stream_owner=self)
 
     def update_agent_config(self, new_config: CurrentAgentConfiguration) -> None:
         """

@@ -533,6 +533,8 @@ class RealtimeBridge(ClientEventHandler, UserNotifier, AbstractBlockLoader, HeyG
             while self.transport_adapter.is_connected:
                 try:
                     event = await self.transport_adapter.receive_event()
+                    if event is None:
+                        continue
                     if event.type == "resume_chat_session" and event.session_id == self.chat_session.session_id:
                         self.logger.info("Client requested to resume the current session, ignoring.")
                         await self.send_chat_session()

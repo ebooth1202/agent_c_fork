@@ -70,7 +70,6 @@ class AbstractInteractionContext(AsyncObservableMixin, RenderLogicInterface):
         super().__init__()
         self.chat_session = chat_session
         self.chat_user = chat_user
-        self.inputs = inputs
         self.agent_runtime = agent_runtime
         self.tool_providers = tool_providers
         self.client_wants_cancel = client_wants_cancel
@@ -82,6 +81,7 @@ class AbstractInteractionContext(AsyncObservableMixin, RenderLogicInterface):
         self.tool_cache = tool_cache
         self.chat_session_manager = chat_session_manager
         self._helpers: Dict[str, HelperFn] = helpers if helpers is not None else {}
+        self.inputs: Optional['InteractionInputs'] = inputs
 
     @property
     def event_opts(self) -> Dict[str, Any]:

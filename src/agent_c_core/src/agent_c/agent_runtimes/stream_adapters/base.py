@@ -14,19 +14,24 @@ class EventStreamAdapter(AsyncObservableMixin):
         self.downstream: Optional['EventStreamAdapter'] = downstream
 
     async def received(self, event: BaseEvent):
-        await self.atrigger("event_received", event)
+        await self.atrigger("event:received", event)
+        await self.atrigger( f"event:{event.event_type}:received", event)
 
-    async def send_event(self, event_type: Union[BaseEvent, str, MutableMapping[str, Any], bytes], **kwargs):
+    async def send_event(self, event_type: Union[BaseEvent, str, MutableMapping[str, Any], bytes], *args, **kwargs):
         try:
             if isinstance(event_type, str) or isinstance(event_type, MutableMapping):
-                event = EventRegistry.create_event(event_type, **kwargs)
+                event = EventRegistry.create_event(event_type, *args, **kwargs)
             elif isinstance(event_type, bytes):
                 event_str = event_type.decode("utf-8")
                 event = BinaryEvent(content=event_str)
             else:
                 event = event_type
 
-            await self.atrigger("event_sent", event)
+            if event is None:
+                raise ValueError(f"Could not create event from type: {event_type}")
+
+            await self.atrigger("event:sent", event)
+            await self.atrigger(f"event:{event.event_type}:sent", event)
 
             await self.forward_event(event)
         except Exception as e:

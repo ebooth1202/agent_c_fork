@@ -37,22 +37,22 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
     """
     Represents the context of an interaction with an agent.
     """
-    interaction_id: str                 # The ID of the interaction, used to identify the interaction in the system. Will be generated if not provided
-    chat_session: 'ChatSession'         # The chat session that this interaction is part of. This is used to group interactions together.
-    chat_user: 'ChatUser'         # The user associated with the interaction.
-    inputs: InteractionInputs           # The inputs for the interaction.
-    agent_runtime: AbstractAgentRuntime # The agent runtime to use for the interaction
-    tool_providers: Optional[ToolProviderDict]               # tool providers available for the interaction.
-    client_wants_cancel: threading.Event                     # An event that is set when the client wants to cancel the interaction. this is used to signal the agent to stop processing.
-    parent_runtime_callback: Callable[[BaseEvent], Awaitable[None]] # The callback to use for sending events back to the client.
-    parent_context: Optional['InteractionContext']           # The parent context of this interaction. This is used to link interactions together in a hierarchy.")
-    runtime_role: str = "assistant"                          # The role the runtime should used for events in the interaction.
-
-    block_loader: AbstractBlockLoader = Field(..., description="The block loader to use for loading instruction blocks.")
-    notifier: AbstractUserNotifier = Field(..., description="The notifier to use for sending messages to the user.")
-    env_provider: AbstractEnvProvider = Field(..., description="The environment provider to use for loading environment variables.")
-    tool_cache: AbstractToolCache = Field(..., description="The cache for tools to use for storing data.")
-    chat_session_manager: AbstractChatSessionManager = Field(..., description="The chat session manager to use for managing chat sessions.")
+    # interaction_id: str                 # The ID of the interaction, used to identify the interaction in the system. Will be generated if not provided
+    # chat_session: 'ChatSession'         # The chat session that this interaction is part of. This is used to group interactions together.
+    # chat_user: 'ChatUser'         # The user associated with the interaction.
+    # inputs: InteractionInputs           # The inputs for the interaction.
+    # agent_runtime: AbstractAgentRuntime # The agent runtime to use for the interaction
+    # tool_providers: Optional[ToolProviderDict]               # tool providers available for the interaction.
+    # client_wants_cancel: threading.Event                     # An event that is set when the client wants to cancel the interaction. this is used to signal the agent to stop processing.
+    # parent_runtime_callback: Callable[[BaseEvent], Awaitable[None]] # The callback to use for sending events back to the client.
+    # parent_context: Optional['InteractionContext']           # The parent context of this interaction. This is used to link interactions together in a hierarchy.")
+    # runtime_role: str = "assistant"                          # The role the runtime should used for events in the interaction.
+    #
+    # block_loader: AbstractBlockLoader = Field(..., description="The block loader to use for loading instruction blocks.")
+    # notifier: AbstractUserNotifier = Field(..., description="The notifier to use for sending messages to the user.")
+    # env_provider: AbstractEnvProvider = Field(..., description="The environment provider to use for loading environment variables.")
+    # tool_cache: AbstractToolCache = Field(..., description="The cache for tools to use for storing data.")
+    # chat_session_manager: AbstractChatSessionManager = Field(..., description="The chat session manager to use for managing chat sessions.")
 
     _tool_collection: Optional[ToolCollection] = None
     _prompt_builder: Optional[PromptBuilder] = None
@@ -81,40 +81,30 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
                  env_provider: Optional[AbstractEnvProvider] = None,
                  chat_session_manager: Optional[AbstractChatSessionManager] = None,
                  event_stream: EventStreamAdapter = None,
-                 runtime_role: str = "assistant",
                  *args,
                  **kwargs):
+        if env_provider is None:
+            if hasattr(chat_user, 'get_env'):
+                env_provider = chat_user
+
+        self.event_stream = InteractionStreamAdapter(self, event_stream)
+        chat_session.activate(self)
+
         super().__init__(chat_user=chat_user,
                          chat_session=chat_session,
                          client_wants_cancel=client_wants_cancel,
                          parent_context=parent_context,
                          tool_providers=tool_providers,
                          block_loader=block_loader,
+                         tool_cache = ToolCache(),
                          notifier=notifier,
                          env_provider=env_provider,
                          chat_session_manager=chat_session_manager,
                          *args, **kwargs)
-
-        self.event_stream = InteractionStreamAdapter(self, event_stream)
-
-        self.chat_session: 'ChatSession' = chat_session
-        self.chat_user: 'ChatUser' = chat_user
-        self.runtime_callback = event_stream.forward_event,
-        self.client_wants_cancel = client_wants_cancel
-        self.parent_context = parent_context
-        self.tool_providers = tool_providers
-        self.block_loader = block_loader
-        self.tool_cache = ToolCache()
-        self.runtime_role = runtime_role
-        self.notifier = notifier
         self.starting_data: Dict[str, Any] = {}
         self.logger = LoggingManager(self.__class__.__name__).get_logger()
-        if env_provider is None:
-            if hasattr(chat_user, 'get_env'):
-                env_provider = chat_user
 
-        self.env_provider = env_provider
-        self.chat_session_manager = chat_session_manager
+
         self.runtime_factory = self.chat_user.runtime_factory
         self.tool_collection.refresh_tools()
         self.apply_render_helpers(self.starting_data)
@@ -304,17 +294,6 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
 
         return self._tool_collection
 
-    @model_validator(mode='before')
-    @classmethod
-    def validate_interaction_id(cls, values):
-        """
-        Ensure the interaction_id is set to a unique value based on the chat session ID.
-        """
-        if 'interaction_id' not in values or not values['interaction_id']:
-            values['interaction_id'] = f"{values['chat_session'].session_id}:{MnemonicSlugs.generate_slug(2)}"
-
-        return values
-
     async def render_media_markdown(self, markdown_text: str, sent_by_class: Optional[str] = None, sent_by_function: Optional[str] = None,
                                     file_name: Optional[str] = None, foreign_content: bool = False) -> None:
         """
@@ -331,7 +310,6 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
         Will encode content_bytes to base64 if provided.
 
         Args:
-            context (InteractionContext): The interaction context.
             content_type (str): The content type of the media.
             name (Optional[str]): The name of the media.
             url (Optional[str]): The URL of the media.
@@ -352,20 +330,18 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
             content_bytes = None  # Clear content_bytes to avoid duplication
 
 
-        render_media_event = RenderMediaEvent(content_type=content_type,
-                                              name=name,
-                                              url=url,
-                                              content=content,
-                                              content_bytes=content_bytes,
-                                              sent_by_class=sent_by_class or self.__class__.__name__,
-                                              sent_by_function=sent_by_function,
-                                              foreign_content=foreign_content,
-                                              **self.event_opts)
-
-        await self.send_event(render_media_event)
+        await self.send_event('render_media',
+                              content_type=content_type,
+                              name=name,
+                              url=url,
+                              content=content,
+                              content_bytes=content_bytes,
+                              sent_by_class=sent_by_class or "",
+                              sent_by_function=sent_by_function,
+                              foreign_content=foreign_content)
 
 
-    async def send_event(self, event: Union[BaseEvent, str, MutableMapping[str, Any]], **kwargs):
+    async def send_event(self, event: Union[BaseEvent, str, MutableMapping[str, Any]], *args, **kwargs):
         """
         Sends a generic event through the runtime callback.
 
@@ -373,15 +349,7 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
             event (Union[BaseEvent, str]): The event to be sent.
         """
         try:
-            if isinstance(event, str):
-                for field in self.event_opts.keys():
-                    if field in kwargs:
-                        kwargs.pop(field)
-
-                await self.send_event(event, **self.event_opts, **kwargs)
-                return
-
-            await self.event_stream.send_event(event, **kwargs)
+            await self.event_stream.send_event(event, *args, **kwargs)
         except Exception as e:
             self.logger.exception(f"Error sending event {event}: {e}")
 
@@ -432,7 +400,7 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
                     tool_providers: Optional[ToolProviderDict] = None, block_loader: Optional[AbstractBlockLoader] = None,
                     notifier: Optional[AbstractUserNotifier] = None, env_provider: Optional[AbstractEnvProvider] = None,
                     chat_session_manager: Optional[AbstractChatSessionManager]= None,
-                    runtime_callback: Optional[Callable[[BaseEvent], Awaitable[None]]] = None) -> 'InteractionContext':
+                    event_stream: EventStreamAdapter = None) -> 'InteractionContext':
         """
         Creates a clone of the current interaction context.
         """
@@ -452,7 +420,7 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
             notifier = notifier or self.notifier,
             env_provider = env_provider or chat_user,
             chat_session_manager = chat_session_manager or self.chat_session_manager,
-            runtime_callback = runtime_callback or self.send_event
+            event_stream = event_stream or self.event_stream
         )
 
     def get_toggle_state(self, name: str, default: Union[Literal['open', 'closed'], bool] = 'closed') -> str:
@@ -463,3 +431,28 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
         if not block_name.startswith("blocks/"):
             block_name = f"blocks/{block_name.removeprefix('/')}"
         return block_name
+
+    def on(self, event: str, callback) -> None:
+        if self.event_stream:
+            self.event_stream.on(event, callback)
+
+    def off(self, event: str, callback) -> None:
+        """Unregister a callback for `event`."""
+        if self.event_stream:
+            self.event_stream.off(event, callback)
+
+    def trigger(self, event: str, *args, **kwargs) -> None:
+        """
+        Fire `event`. Sync callbacks run immediately; async ones are scheduled
+        if there's a running loop, or else a warning is logged.
+        """
+        if self.event_stream:
+            self.event_stream.trigger(event, *args, **kwargs)
+
+    async def atrigger(self, event: str, *args, **kwargs) -> None:
+        """
+        Awaitable trigger: runs sync handlers immediately, then awaits all async
+        handlers to completion.
+        """
+        if self.event_stream:
+            await self.event_stream.atrigger(event, *args, **kwargs)

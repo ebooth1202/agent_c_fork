@@ -48,7 +48,6 @@ class InteractionStreamAdapter(EventStreamAdapter):
                 return
             elif hasattr(event, 'interaction_id') and event.interaction_id is None:
                 event.interaction_id = self.context.interaction_id
-
             await self.downstream.send_event(event, **kwargs)
         except Exception as e:
             self.logger.exception(f"Error sending event {event}: {e}")
