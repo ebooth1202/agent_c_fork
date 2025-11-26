@@ -1,53 +1,20 @@
-from functools import singledispatchmethod
-from typing import Callable, Awaitable, Union, Any, MutableMapping, Optional, AsyncIterable
+from typing import Union, Any, MutableMapping, Optional
 
 from agent_c.agent_runtimes.models.runtime_events import BaseEvent
 from agent_c.agent_runtimes.models.runtime_events.binary import BinaryEvent
-from agent_c.serializers.json import JSONStringSerializer
 from agent_c.util.logging_utils import LoggingManager
 from agent_c.util.observable import AsyncObservableMixin
 from agent_c.util.registries.event import EventRegistry
 
 
 class EventStreamAdapter(AsyncObservableMixin):
-    def __init__(self,
-                 downstream: Optional['EventStreamAdapter'] = None,
-                 upstream:   Optional['EventStreamAdapter'] = None):
+    def __init__(self, downstream: Optional['EventStreamAdapter'] = None):
         super().__init__()
         self.logger = LoggingManager(self.__class__.__name__).get_logger()
-
-        if downstream is not None:
-            self.downstream_callback = downstream.send_event
-            self.downstream = downstream
-            downstream.upstream = self
-        else:
-            self.downstream_callback = None
-            self.downstream = None
-
-        self.upstream: 'EventStreamAdapter' = upstream
-        if upstream is not None:
-            upstream.downstream = self
-            upstream.downstream_callback = self.send_event
-
-    async def receive_event(self) -> Optional[BaseEvent]:
-        if self.upstream:
-            event =  await self.upstream.receive_event()
-            await self.received(event)
-            return event
-
-        raise ValueError("Upstream is not set for EventStreamAdapter.")
+        self.downstream: Optional['EventStreamAdapter'] = downstream
 
     async def received(self, event: BaseEvent):
-        await self.atrigger(f"event:{event.type}", event)
-        if self.upstream:
-            await self.upstream.received(event)
-
-    async def receive(self) -> AsyncIterable[Optional[BaseEvent]]:
-        while True:
-            event = await self.receive_event()
-            yield event
-            if event is None:
-                break
+        await self.atrigger("event_received", event)
 
     async def send_event(self, event_type: Union[BaseEvent, str, MutableMapping[str, Any], bytes], **kwargs):
         try:
@@ -59,18 +26,15 @@ class EventStreamAdapter(AsyncObservableMixin):
             else:
                 event = event_type
 
-            await self.atrigger(f"event:{event.type}", event)
+            await self.atrigger("event_sent", event)
 
             await self.forward_event(event)
         except Exception as e:
             self.logger.exception(f"Error handling event {event_type}: {e}", exc_info=e)
 
-    async def forward_event(self, event: Union[BaseEvent, str, MutableMapping[str, Any], bytes]):
+    async def forward_event(self, event: Union[BaseEvent, str, MutableMapping[str, Any], bytes], **kwargs):
         if self.downstream:
-            await self.downstream.send_event(event)
+            await self.downstream.send_event(event, **kwargs)
             return
-
-        if self.downstream_callback:
-            await self.downstream_callback(event)
 
         raise ValueError("Downstream callback is not set for EventStreamAdapter.")
