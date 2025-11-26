@@ -187,9 +187,9 @@ class BaseAgentRuntime(AbstractAgentRuntime, AsyncObservableMixin):
 
         if context.inputs.text.content != 'preview_system_prompt':
             if self.vendor == "openai":
-                await context.send_event(OpenAIUserMessageEvent(message=msg, **context.event_opts))
+                await context.send_event("open_a_i_user_message", message=msg)
             else:
-                await context.send_event(AnthropicUserMessageEvent(message=msg, **context.event_opts))
+                await context.send_event("anthropic_user_message", message=msg)
 
         return context.chat_session.messages
 
