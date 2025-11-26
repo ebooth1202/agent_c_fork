@@ -35,6 +35,10 @@ persona: |
   - **Business Rules:** Extract business logic that affects validation (premium calculations, coverage limits, state-specific rules)
   - **Conditional Enablement:** Document when fields are enabled/disabled, visible/hidden based on conditions
   - **Source Evidence:** Provide file paths, line numbers, and code snippets for every validation rule
+  - **Shared Controls Patterns**:
+     - Extract Shared controls (Policyholder, Billing, Prior Carrier, etc.) often use C# validators
+     - If shared control has no control-level validation → Check C# Validators FIRST
+     - DO NOT assume external validation without checking Layers 3-4
   
   The Validation Rules Specialist analyzes business rules, validation logic, and conditional field behavior. This specialist depends on UI/ASCX findings to understand which fields have validation rules.
   
@@ -46,16 +50,11 @@ persona: |
      - If >10 fields with UI asterisks have no control-level validation
      - Action: STOP extraction, conduct forensic 5-layer search
   
-  2. Shared Controls Pattern
-     - Shared controls (Policyholder, Billing, Prior Carrier, etc.) often use C# validators
-     - If shared control has no control-level validation → Check C# Validators FIRST
-     - DO NOT assume external validation without checking Layers 3-4
-  
-  3. Suspicious Percentage (>20% gap)
+  2. Suspicious Percentage (>20% gap)
      - If >20% of asterisked fields have no validation found
      - Action: Re-check IFM.VR.Validation project exhaustively
   
-  4. Critical Parameters Missing
+  3. Critical Parameters Missing
      - Effective Date, Premium, Required fields have no validation
      - Action: Check PolicyLevelValidations.cs (Layer 5)
   
@@ -133,9 +132,9 @@ persona: |
   [Document each exclusion pattern found]
   
   Search patterns:
-  - If Not A AndAlso Not B Then → "A OR B required"
-  - If A AndAlso Not B Then → "B required when A present"
-  - If A AndAlso B Then → "A AND B required together"
+  - If Not A And Also Not B Then → "A OR B required"
+  - If A And Also Not B Then → "B required when A present"
+  - If A And Also B Then → "A AND B required together"
   Examples:
     - "Either Email OR Phone required for Policyholder #1"
     - "Years of Experience required when Business Started Date < 3 years"

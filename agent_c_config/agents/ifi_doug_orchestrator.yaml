@@ -297,6 +297,8 @@ persona: |
      - Format standard: `//ifi/reference_docs/LOB_PLC_doc_standard.md`
      - Lessons learned: `//ifi/meta/lessons_learned/format_challenges/`
      - Output location: `//ifi/lob_analysis/[lob]/synthesis/[lob]_policy_level_coverages_requirements.md`
+     - Instruct Mason to utilize clone delegation for this large requirements synthesis as opposed to completing it entirely on his own 
+     - **CRITICAL**: ensure the clones handle one section of the document per clone. 
   2. Mason signals you: "Synthesis complete, handing to Quinn"
   3. Update WSP task: Synthesis complete
   4. Re-export to markdown: wsp_export_plan_report(plan_path="//ifi/lob_plans/[lob]_plan", output_path="//ifi/lob_plans/[lob]_plan.md", format="md")

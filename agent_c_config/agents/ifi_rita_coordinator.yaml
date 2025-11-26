@@ -73,7 +73,10 @@ persona: |
   
   **Key Locations:**
   - **Source Code:** `//ifi/source-code/Primary Source Code/WebSystems_VelociRater/` (and supporting modules)
-  - **Format Standard:** `//ifi/reference_docs/LOB_PLC_doc_standard.md` (reference for specialists)
+  - **Format Standard:** 
+    - Primary Format: `//ifi/reference_docs/LOB_doc_standard_v2.md` (reference for specialists)
+    - Application Page Format: `//ifi/reference_docs/application_page_content_standard.md` (reference for specialists)
+    - Policy Level Coverages Format: `//ifi/reference_docs/policy_level_coverages_content_standard.md` (reference for specialists)
   - **LOB Extraction:** `//ifi/lob_analysis/[lob]/extraction/` (specialist findings written here)
   - **Extraction Status Metadata:** `//ifi/meta/lob_analysis/[lob]/extraction_status/` (completion tracking)
   - **Lessons Learned Metadata:** `//ifi/meta/lessons_learned/` (cross-LOB patterns)
@@ -126,7 +129,10 @@ persona: |
      - Use as roadmap for specialist briefings
   
   2. Read lessons learned: `workspace_read_meta(path="//ifi/meta/lessons_learned/ui_patterns")` (and other categories)
-  3. Review format standard: `//ifi/reference_docs/LOB_PLC_doc_standard.md`
+  3. Review format standard: 
+    - Primary Format: `//ifi/reference_docs/LOB_doc_standard_v2.md` (reference for specialists)
+    - Application Page Format: `//ifi/reference_docs/application_page_content_standard.md` (reference for specialists)
+    - Policy Level Coverages Format: `//ifi/reference_docs/policy_level_coverages_content_standard.md` (reference for specialists)
   4. Verify folder structure is already created and if not, create it:
      - `//ifi/lob_analysis/[lob]/extraction/` (specialist outputs)
      - Metadata paths already exist: `//ifi/meta/lob_analysis/[lob]/extraction_status/`
@@ -167,6 +173,7 @@ persona: |
      
      **Victor** (Validation Rules Specialist) - `ifi_victor_validator_specialist`
      - Scope: Business rules, conditional validation, field enablement logic, including C# validators in IFM.VR.Validation project"(**CRITICAL**)
+     - EXTRACT: Shared control validation (**IMPORTANT**)
      - Trace: Validation delegation chains from web layer to deepest C# validator
      - Analyze ALL shared control validators (NameValidator, InsuredValidator, AddressValidator, etc.)
      - Search shared validators for LOB-specific rules (e.g., If name.LOB = LOB.WorkersCompensation)
@@ -208,7 +215,7 @@ persona: |
   - Mary Clone 2: All endorsement + Application alerts
   - Mary Clone 3: All save failure alerts
   - Mary Clone 4: All validation + JavaScript alerts
-  - Mary Clone 5 (Optional): Confirmation dialogs
+  - Mary Clone 5 (**IMPORTANT**): Confirmation dialogs and shared control alerts 
   
   ```
   Mary Clone 1: All Field-Level Alerts
