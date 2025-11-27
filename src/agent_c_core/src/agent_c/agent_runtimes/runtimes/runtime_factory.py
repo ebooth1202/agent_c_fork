@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 from typing import Dict, Any, Optional, Union, Type, TYPE_CHECKING
 from agent_c.interfaces.runtime_factory import AbstractRuntimeFactoryUserAdapter
@@ -19,7 +20,8 @@ class RuntimeFactoryUserAdapter(AbstractRuntimeFactoryUserAdapter):
                  agent_config_loader: 'AgentConfigLoader'):
         super().__init__(user, runtime_factory)
         user_id: str = ensure_user_id(user)
-        self.tool_cache_path = runtime_factory.tool_cache_path.joinpath(f"/{user_id}")
+        self.tool_cache_path = runtime_factory.tool_cache_path.joinpath(f"{user_id}")
+        os.makedirs(self.tool_cache_path, exist_ok=True)
         self.tool_cache: ToolCache = ToolCache(cache_path=self.tool_cache_path)
         self.agent_config_loader = agent_config_loader
 
