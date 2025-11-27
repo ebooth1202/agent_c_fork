@@ -19,8 +19,10 @@ class EventStreamAdapter(AsyncObservableMixin):
 
     async def send_event(self, event_type: Union[BaseEvent, str, MutableMapping[str, Any], bytes], *args, **kwargs):
         try:
-            if isinstance(event_type, str) or isinstance(event_type, MutableMapping):
+            if isinstance(event_type, str):
                 event = EventRegistry.create_event(event_type, *args, **kwargs)
+            elif isinstance(event_type, MutableMapping):
+                event = EventRegistry.create_event(**event_type, **kwargs)
             elif isinstance(event_type, bytes):
                 event_str = event_type.decode("utf-8")
                 event = BinaryEvent(content=event_str)
