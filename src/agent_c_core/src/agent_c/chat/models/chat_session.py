@@ -17,6 +17,7 @@ from ...agent_runtimes.models.runtime_events.chat import CompletionStartedEvent
 from ...interfaces.render_logic import RenderLogicInterface
 from ...state_machines.models.toggle_machine import ToggleMachine
 from ...state_machines.registry import StateMachineRegistry
+from ...util.logging_utils import LoggingManager
 
 if TYPE_CHECKING:
     from agent_c.chat.models.user import ChatUser
@@ -46,6 +47,10 @@ class ChatSession(UpdatableModel, ChatSubsessionMixin, AgentMemoryProvider, Rend
     session_id: str = Field(default_factory=lambda: MnemonicSlugs.generate_slug(2))
     token_count: int = Field(0, description="The number of tokens used in the session")
     context_window_size: int = Field(0, description="The number of tokens in the context window")
+    last_input_token_count: int = Field(0, description="The number of tokens in the last input")
+    last_output_token_count: int = Field(0, description="The number of tokens in the last output")
+    total_input_token_count: int = Field(0, description="The total number of input tokens in the session")
+    total_output_token_count: int = Field(0, description="The total number of output tokens in the session")
     session_name: Optional[str] = Field(None, description="The name of the session, if any")
     deleted_at: Optional[datetime] = Field(None, description="Timestamp when the session was deleted")
     user_id: Optional[str] = Field("admin", description="The user ID associated with the session")
@@ -108,6 +113,12 @@ class ChatSession(UpdatableModel, ChatSubsessionMixin, AgentMemoryProvider, Rend
         return {
             "session_id": self.session_id,
             "session_name": self.session_name,
+            "tokens_in_context_window": self.context_window_size,
+            "last_input_token_count": self.last_input_token_count,
+            "last_output_token_count": self.last_output_token_count,
+            "total_input_token_count": self.total_input_token_count,
+            "total_output_token_count": self.total_output_token_count,
+            "total_token_count": self.token_count,
             "user_id": self.user_id,
             "message_count": len(self.messages),
             "created_at": self.created_at,
@@ -135,16 +146,38 @@ class ChatSession(UpdatableModel, ChatSubsessionMixin, AgentMemoryProvider, Rend
         data['chat_session_info'] = f"{self:line}"
         data['active_workspace'] = self.active_workspace.name if self.active_workspace else "None"
 
-    async def on_completion_started(self, event: 'CompletionStartedEvent'):
+    async def on_interaction_ended(self, source, event: 'CompletionStartedEvent'):
+        if event.session_id != self.session_id or self.is_subsession:
+            return
+
+        await self.current_context.send_system_message(f"Tokens in context: {self.context_window_size}, total tokens this session: {self.token_count} (Input: {self.total_input_token_count}, Output: {self.total_output_token_count})")
+
+
+    async def on_completion_ended(self, source, event: 'CompletionStartedEvent'):
+
+        if not self.is_subsession:
+            self.token_count += event.input_tokens + event.output_tokens
+            self.total_input_token_count += event.input_tokens
+            self.total_output_token_count += event.output_tokens
+
         if event.session_id != self.session_id:
             return
 
-        await self.atrigger("completion_started", event)
+        self.token_count += event.input_tokens + event.output_tokens
+        self.last_input_token_count = event.input_tokens
+        self.last_output_token_count = event.output_tokens
+        self.context_window_size = event.input_tokens + event.output_tokens
+
 
     def extend_context(self, interaction_context: 'InteractionContext', globals: Dict[str, Any]) -> None:
         if 'sess' in globals:
             return  # Already extended
         self.current_context = interaction_context
+        try:
+            self.current_context.on('event:completion_ended:sent', self.on_completion_ended)
+            self.current_context.on('event:interaction_ended:sent', self.on_interaction_ended)
+        except Exception as e:
+            LoggingManager(self.__class__.__name__).get_logger().exception(f"Error attaching event handlers to context: {e}", exc_info=e)
 
         ns = interaction_context.get_or_create_namespace("sess")
         for method in self._global_helper_list:

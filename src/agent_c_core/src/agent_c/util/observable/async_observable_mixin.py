@@ -20,7 +20,7 @@ class AsyncObservableMixin:
     def __init__(self, *args, **kwargs):
         self._batch_active = True
         self._dirty = False
-        self._async_callbacks: dict[str, set[ref]] = {}
+        self._async_callbacks: dict[str, list[ref]] = {}
         self._observable = Observable()
         super().__init__(*args, **kwargs)
         self._batch_active = False
@@ -34,16 +34,18 @@ class AsyncObservableMixin:
         """Initialize the observable instance."""
         self._batch_active = False
         self._dirty = False
-        self._async_callbacks: dict[str, set[ref]] = {}
+        self._async_callbacks: dict[str, list[ref]] = {}
         self._observable = Observable()
 
     def on(self, event: str, callback: CallbackType) -> None:
         """Register a sync or async callback for `event`."""
         if inspect.iscoroutinefunction(callback):
             # async handlers go to our own registry
-            self._async_callbacks.setdefault(event, set())
+            self._async_callbacks.setdefault(event, [])
             weak_cb = WeakMethod(callback) if inspect.ismethod(callback) else ref(callback)
-            self._async_callbacks[event].add(weak_cb)
+            # Check for duplicates before adding
+            if not any((cb() is callback) if (cb_obj := cb()) else False for cb in self._async_callbacks[event]):
+                self._async_callbacks[event].append(weak_cb)
         else:
             # sync handlers are delegated to Observable
             self._observable.on(event, callback)
@@ -72,7 +74,7 @@ class AsyncObservableMixin:
             return
 
         # clean up dead refs
-        live_refs = {cb for cb in self._async_callbacks.get(event, ()) if cb()}
+        live_refs = [cb for cb in self._async_callbacks.get(event, []) if cb()]
         self._async_callbacks[event] = live_refs
         async_cbs = [cb() for cb in live_refs if cb()]
 
@@ -104,7 +106,7 @@ class AsyncObservableMixin:
             return
 
         # clean up dead refs
-        live_refs = {cb for cb in self._async_callbacks.get(event, ()) if cb()}
+        live_refs = [cb for cb in self._async_callbacks.get(event, []) if cb()]
         self._async_callbacks[event] = live_refs
 
         tasks = [
