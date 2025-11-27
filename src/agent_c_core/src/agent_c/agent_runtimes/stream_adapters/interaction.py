@@ -1,7 +1,9 @@
 from typing import TYPE_CHECKING, Union, MutableMapping, Any, Dict
 
 from agent_c.agent_runtimes.models.runtime_events import BaseEvent
+from agent_c.agent_runtimes.models.runtime_events.binary import BinaryEvent
 from agent_c.agent_runtimes.stream_adapters.base import EventStreamAdapter
+from agent_c.util.registries.event import EventRegistry
 
 if TYPE_CHECKING:
     from agent_c.agent_runtimes.models.interaction_context import InteractionContext
@@ -31,23 +33,30 @@ class InteractionStreamAdapter(EventStreamAdapter):
         self._event_opts['interaction_id'] = self.context.interaction_id
         return self._event_opts
 
-    async def send_event(self, event: Union[BaseEvent, str, MutableMapping[str, Any]], **kwargs):
-        """
-        Sends a generic event through the runtime callback.
-
-        Args:
-            event (Union[BaseEvent, str]): The event to be sent.
-        """
+    async def send_event(self, event_type: Union[BaseEvent, str, MutableMapping[str, Any], bytes], *args, **kwargs):
         try:
-            if isinstance(event, str):
+            if isinstance(event_type, str):
                 for field in self.event_opts.keys():
                     if field in kwargs:
                         kwargs.pop(field)
+                event = EventRegistry.create_event(event_type, **self.event_opts,  **kwargs)
+            elif isinstance(event_type, MutableMapping):
+                if event_type['interaction_id'] is None:
+                    event_type['interaction_id'] = self.context.interaction_id
+                event = EventRegistry.create_event(**event_type)
+            elif isinstance(event_type, bytes):
+                event_str = event_type.decode("utf-8")
+                event = BinaryEvent(content=event_str)
+            else:
+                event = event_type
 
-                await self.downstream.send_event(event, **self.event_opts, **kwargs)
+            if event is None:
+                self.logger.error(f"Could not create event from type: {event_type}")
                 return
-            elif hasattr(event, 'interaction_id') and event.interaction_id is None:
-                event.interaction_id = self.context.interaction_id
-            await self.downstream.send_event(event, **kwargs)
+
+            await self.atrigger("event:sent", event)
+            await self.atrigger(f"event:{event.event_type}:sent", event)
+
+            await self.forward_event(event)
         except Exception as e:
-            self.logger.exception(f"Error sending event {event}: {e}")
+            self.logger.exception(f"Error handling event {event_type}: {e}", exc_info=e)

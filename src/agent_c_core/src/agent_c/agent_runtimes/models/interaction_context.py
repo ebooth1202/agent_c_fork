@@ -65,8 +65,8 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
         data = {'chat_user': self.chat_user.model_dump(mode='json'),
                 'chat_session': self.chat_session.info_dict(),
                 'agent_runtime': self.agent_runtime.vendor if self.agent_runtime else None,
-                'tool_sources': self.tool_collection.tool_source_instances.keys(),
-                'tools': self.tool_collection.tools.keys(),}
+                'tool_sources': list(self.tool_collection.tool_source_instances.keys()),
+                'tools': list(self.tool_collection.tools.keys()),}
         return data
 
 
