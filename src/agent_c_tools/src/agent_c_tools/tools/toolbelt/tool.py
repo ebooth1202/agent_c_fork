@@ -61,14 +61,14 @@ class ToolbeltTools(Toolset):
             if (not toolset_name or toolset_name.strip() == "") and (not tool_name or tool_name.strip() == ""):
                 return "ERROR: Either toolset_name or tool_name parameter is required"
 
-            if toolset_name and toolset_name not in context.tool_collection.tool_source_list:
+            if toolset_name and toolset_name not in context.tool_collection.tool_source_names:
                 return f"ERROR: Toolset {toolset_name} is not currently equipped."
 
-            if tool_name and tool_name not in context.tool_collection.tool_name_list:
+            if tool_name and tool_name not in context.tool_collection.tool_names:
                 return f"ERROR: Tool {tool_name} is not currently equipped."
 
             if tool_name:
-                removed = context.tool_collection.remove_tool(tool_name)
+                removed = context.tool_collection.deactivate_tool(tool_name)
                 if not removed:
                     return f"ERROR: Failed to remove tool: {tool_name}"
 
@@ -77,7 +77,7 @@ class ToolbeltTools(Toolset):
                 return f"{tool_name} removed"
 
             if toolset_name:
-                removed = await context.tool_collection.remove_tool_source(toolset_name)
+                removed = await context.tool_collection.deactivate_tool_source(toolset_name)
                 if not removed:
                     return f"ERROR: Failed to remove toolset: {toolset_name}"
 

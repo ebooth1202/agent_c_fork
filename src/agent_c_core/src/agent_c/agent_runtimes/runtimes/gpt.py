@@ -269,7 +269,7 @@ class GPTAgentRuntime(BaseAgentRuntime):
                 except BadRequestError as e:
                     self.logger.error(f"Invalid request occurred: {e}")
                     await self._raise_system_event(f"Invalid request error: {e}", **event_opts)
-                    await self._raise_completion_end(opts["completion_opts"], stop_reason="exception", **event_opts)
+                    await _raise_completion_end(opts["completion_opts"], stop_reason="exception", **event_opts)
                     await self._raise_interaction_end(id=interaction_id, **event_opts)
                     raise
 
@@ -283,7 +283,7 @@ class GPTAgentRuntime(BaseAgentRuntime):
                 except Exception as e:
                     self.logger.error(f"Error occurred during chat completion: {e}")
                     await self._raise_system_event(f"Exception in chat completion: {e}", **event_opts)
-                    await self._raise_completion_end(opts["completion_opts"], stop_reason="exception", **event_opts)
+                    await _raise_completion_end(opts["completion_opts"], stop_reason="exception", **event_opts)
                     await self._raise_interaction_end(id=interaction_id, **event_opts)
                     raise
 
@@ -362,7 +362,7 @@ class GPTAgentRuntime(BaseAgentRuntime):
             await self._raise_history_event(messages, **event_opts)
 
         # End completion event
-        await self._raise_completion_end(
+        await _raise_completion_end(
             completion_opts,
             stop_reason=state['stop_reason'],
             input_tokens=state['input_tokens'],

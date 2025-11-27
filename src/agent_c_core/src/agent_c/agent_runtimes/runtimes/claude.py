@@ -465,8 +465,11 @@ class ClaudeAgentRuntime(BaseAgentRuntime):
                 await self._raise_tool_call_start(context, non_think_tool_calls, self.vendor)
 
         # Completion end event
-        await self._raise_completion_end(context, completion_opts, stop_reason=state['stop_reason'],
-                                         input_tokens=state['input_tokens'], output_tokens=state['output_tokens'])
+        await self._raise_completion_end(context,
+                                         completion_opts,
+                                         stop_reason=state['stop_reason'],
+                                         input_tokens=state['input_tokens'],
+                                         output_tokens=state['output_tokens'])
 
 
         if len(state['model_outputs']) > 0:

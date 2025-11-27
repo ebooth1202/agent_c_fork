@@ -11,7 +11,7 @@ from agent_c.util import to_snake_case
 
 class StateConfig(BaseModel):
     name: str
-    on_enter: Optional[str] = None  # Method name or Jinja template
+    on_enter: Optional[str] = None
     on_exit: Optional[str] = None
     children: Optional[List['StateConfig']] = None
 
@@ -28,7 +28,7 @@ class TransitionConfig(BaseModel):
 
 class StateMachineTemplate(AsyncObservableModel):
     model_config = ConfigDict(arbitrary_types_allowed=True)
-    _register: bool = True
+
     name: str = Field(...,
                       description="Name of the state machine template, used for registration and lookup, "
                                   "Will be converted to snake case for normalization."
@@ -53,11 +53,17 @@ class StateMachineTemplate(AsyncObservableModel):
 
     machine: Optional[Union['HierarchicalMachine', 'Machine']] = Field(None,
                                                                        description="The actual state machine instance built from this template. "
-                                                                                  "This is set after the build method is called.",
+                                                                                   "This is set after the build method is called.",
                                                                        exclude=True)
     source: Optional[str] = Field(None,
                                   description="Optional source identifier for where this template was defined (e.g., file path)",
                                   exclude=True)
+
+    auto_transitions: bool = Field(False,
+                                   description="If True, allow automatic transitions for undefined triggers.")
+
+    queued: bool = Field(True,
+                         description="If True, enable queued transitions to handle concurrent events safely.")
 
     @field_validator('name', mode='after')
     @classmethod
@@ -100,17 +106,20 @@ class StateMachineTemplate(AsyncObservableModel):
         states = [s.model_dump(exclude_none=True) for s in self.states]
         transitions = [t.model_dump(exclude_none=True) for t in self.transitions]
         initial = self.saved_state if self.saved_state else self.initial
-        return MachineClass(model=model_instance,
-            states=states,
-            transitions=transitions,
-            initial=initial,
-            auto_transitions=False,
-            queued=True
-        )
-
+        inst =  MachineClass(model=model_instance,
+                             states=states,
+                             transitions=transitions,
+                             initial=initial,
+                             auto_transitions=self.auto_transitions,
+                             queued=self.queued,
+                             before_state_change='before_state_change',
+                             after_state_change='after_state_change',
+                             on_exception='on_exception',
+                             send_event=True)
+        return inst
 
     def __init_subclass__(cls, **kwargs):
         """Auto-register state machine templates when they're defined"""
         super().__init_subclass__(**kwargs)
-        if cls.register:
-            StateMachineRegistry.register_machine_template(cls(name='default'))
+        name = kwargs.get('name', cls.name)
+        StateMachineRegistry.register_machine_class(name, cls)

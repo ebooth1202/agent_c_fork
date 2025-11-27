@@ -1,4 +1,4 @@
-from typing import Any
+from typing import Any, Optional
 from pydantic import Field, field_validator, model_validator
 
 from agent_c.util import to_snake_case
@@ -19,13 +19,22 @@ class BaseEvent(BaseModel):
             If 'type' is not provided in the data, it will be automatically set to
             the snake_case version of the class name, without "event".
     """
-    type: str = Field(..., description="The type of the event. Defaults to the snake case class name without event" )
+    event_type: str = Field(..., description="The type of the event. Defaults to the snake case class name without event" )
+    context: Optional[Any] = Field(None, description="Optional context information associated with the event.", exclude=True)
+
+    @property
+    def binary(self) -> bool:
+        return False
+
+    @property
+    def type(self):
+        return self.event_type
 
     @model_validator(mode='before')
     @classmethod
     def set_type_if_missing(cls, data: Any):
-        if isinstance(data, dict) and 'type' not in data:
-            data = {**data, 'type': to_snake_case(cls.__name__.removesuffix('Event'))}
+        if isinstance(data, dict) and 'event_type' not in data:
+            data = {**data, 'event_type': to_snake_case(cls.__name__.removesuffix('Event'))}
         return data
 
     def __init_subclass__(cls, **kwargs):

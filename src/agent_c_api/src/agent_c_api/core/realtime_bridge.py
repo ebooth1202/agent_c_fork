@@ -3,9 +3,12 @@ import json
 import traceback
 from contextlib import suppress
 from functools import singledispatchmethod
-from typing import List, Optional, Any, Dict, Union, TYPE_CHECKING
+from typing import List, Optional, Any, Dict, Union, TYPE_CHECKING, MutableMapping
 from fastapi import WebSocket, WebSocketDisconnect
 from starlette.websockets import WebSocketState
+
+from agent_c.agent_runtimes.stream_adapters.old_client_event_stream_adapter import OldClientStreamAdapter
+from agent_c.agent_runtimes.stream_adapters.websocket_adapter import WebsocketStreamAdapter
 from agent_c.util.markdown_utils import as_markdown
 
 from agent_c.interfaces.user_notifier import AbstractUserNotifier
@@ -57,6 +60,8 @@ class RealtimeBridge(ClientEventHandler, UserNotifier, AbstractBlockLoader, HeyG
         self.ui_session_manager = ui_session.ui_session_manager
         self._current_context: Optional[InteractionContext] = None
         self._websocket: Optional[WebSocket] = None
+        self.transport_adapter: WebsocketStreamAdapter = WebsocketStreamAdapter()
+        self.client_adapter: OldClientStreamAdapter = OldClientStreamAdapter(self.transport_adapter)
         self._websocket_lock = asyncio.Lock()
         self.is_running = False
         self.is_connected = False
@@ -432,7 +437,7 @@ class RealtimeBridge(ClientEventHandler, UserNotifier, AbstractBlockLoader, HeyG
         """Notify client that user turn is starting"""
         await self.send_event(UserTurnEndEvent())
 
-    async def send_event(self, event: BaseEvent):
+    async def send_event(self, event: Union[BaseEvent, str, MutableMapping[str, Any], bytes], **kwargs):
         """
         Send event to connected client.
         
@@ -443,37 +448,7 @@ class RealtimeBridge(ClientEventHandler, UserNotifier, AbstractBlockLoader, HeyG
         Args:
             event: Event to send to client
         """
-        if self.websocket is None or self.websocket.client_state != WebSocketState.CONNECTED:
-            return
-
-        if event.type is None:
-            self.logger.warning("Attempted to send event with no type, skipping.")
-            return
-
-        model_dump = event.model_dump(mode="json")
-        if 'session_id' in model_dump:
-            if self.chat_session.session_id not in [model_dump['session_id'], model_dump.get('user_session_id', "nousersession")]:
-                return
-
-        try:
-            async with self._send_lock:
-                event_str = json.dumps(model_dump)
-                await self.websocket.send_text(event_str)
-
-            #if event.type not in ["ping", "pong"]:
-            #    self.logger.info(f"Sent event {event.type} to {self.chat_session.session_id}")
-        except RuntimeError as e:
-            # Race condition: websocket closed between check and send
-            # This is expected during disconnection, don't spam logs or stop interaction
-            if "websocket.send" in str(e) or "websocket.close" in str(e):
-                self.logger.debug(f"WebSocket closed during send for session {self.ui_session_id}: {e}")
-            else:
-                # Unexpected RuntimeError, log at warning level
-                self.logger.warning(f"RuntimeError sending event to session {self.ui_session_id}: {e}")
-        except Exception as e:
-            # Other exceptions (JSON errors, network issues, etc.)
-            # Log but don't stop the interaction
-            self.logger.warning(f"Failed to send event to session {self.ui_session_id}: {e}")
+        return await self.client_adapter.send_event(event, **kwargs)
 
     async def send_error(self, message: str, source: Optional[str] = None):
         """Send error message to client"""
@@ -541,61 +516,49 @@ class RealtimeBridge(ClientEventHandler, UserNotifier, AbstractBlockLoader, HeyG
             websocket: WebSocket connection to service
         """
         # If we're not already servicing this websocket, set it up
-        if self._websocket is not websocket:
+        if self.transport_adapter.websocket is not websocket:
             await websocket.accept()
-            await self._set_websocket(websocket)
+            await asyncio.sleep(0)  # Yield to ensure accept is processed
+            await self.transport_adapter.set_websocket(websocket)
+            await asyncio.sleep(0)
             await self.send_client_initial_data()
             await self.send_user_turn_start()
             self.logger.info(f"RealtimeBridge started servicing websocket for UI session {self.ui_session_id}")
         else:
             self.logger.info(f"RealtimeBridge resuming event loop for UI session {self.ui_session_id}")
         
-        self.is_running = True
+        #self.transport_adapter.is_running = True
 
         try:
-            while self.is_running:
+            while self.transport_adapter.is_connected:
                 try:
-                    message = await websocket.receive()
-                    if message["type"] == "websocket.receive":
-                        if "text" in message:
-                            event = self.parse_event(json.loads(message["text"]))
-                            if event.type not in ["ping", "pong"]:
-                                self.logger.debug(f"Received event {event.type} from session {self.ui_session_id}")
+                    event = await self.transport_adapter.receive_event()
+                    if event is None:
+                        return
+                    if event.type == "resume_chat_session" and event.session_id == self.chat_session.session_id:
+                        self.logger.info("Client requested to resume the current session, ignoring.")
+                        await self.send_chat_session()
+                        continue
 
-                            if event.type == "resume_chat_session" and event.session_id == self.chat_session.session_id:
-                                self.logger.info("Client requested to resume the current session, ignoring.")
-                                await self.send_chat_session()
-                                continue
+                    if self._active_interact_task and not self._active_interact_task.done() and event.type not in ["ping", "pong", "client_wants_cancel"]:
+                        self.logger.warning(f"Chat Session {self.chat_session.session_id} has an active interaction, shutting down interaction due to  new event {event.type}")
+                        self.client_wants_cancel.set()
+                        self._active_interact_task.cancel()
+                        with suppress(asyncio.CancelledError):
+                            await self._active_interact_task
 
-                            if self._active_interact_task and not self._active_interact_task.done() and event.type not in ["ping", "pong", "client_wants_cancel"]:
-                                self.logger.warning(f"Chat Session {self.chat_session.session_id} has an active interaction, shutting down interaction due to  new event {event.type}")
-                                self.client_wants_cancel.set()
-                                self._active_interact_task.cancel()
-                                with suppress(asyncio.CancelledError):
-                                    await self._active_interact_task
-
-                            await self.handle_client_event(event)
-                        elif "bytes" in message:
-                            await self.voice_io_manager.add_audio(message["bytes"])
-                    elif message["type"] == "websocket.disconnect":
-                        await self._clear_websocket()
-                        self.logger.info(f"UI session {self.ui_session_id} disconnected normally")
-                        break
-
-                except WebSocketDisconnect:
-                    await self._clear_websocket()
-                    self.logger.info(f"UI session {self.ui_session_id} disconnected normally")
-                    break
-                except json.JSONDecodeError:
-                    await self.send_error("Invalid JSON received")
+                    await self.handle_client_event(event)
                 except Exception as e:
-                    self.logger.exception(f"Error handling event for session {self.ui_session_id}: {e}")
-                    await self.send_error(f"Error processing event: {str(e)}")
+                    error_type = type(e).__name__
+                    error_traceback = traceback.format_exc()
+                    self.logger.error(f"Error in RealtimeBridge.run event loop: {error_type}: {str(e)}\n{error_traceback}")
+                    continue
+
         finally:
             self.logger.info(f"RealtimeBridge stopped servicing websocket for session {self.ui_session_id}")
             # Ensure websocket is cleared if we exit the loop
-            if self.is_connected:
-                await self._clear_websocket()
+            if self.transport_adapter.is_connected:
+                await self.transport_adapter.clear_websocket()
 
     async def raise_render_media_markdown(self, text: str, sent_by_class: str = "RealtimeBridge", sent_by_function: Optional[str] = None, role: str = "assistant"):
         event = RenderMediaEvent(content=text, session_id=self.chat_session.session_id,
@@ -706,7 +669,7 @@ class RealtimeBridge(ClientEventHandler, UserNotifier, AbstractBlockLoader, HeyG
         if not self._current_context or self._current_context.chat_session.session_id != self.chat_session.session_id:
             self._current_context = InteractionContext(
             chat_session=self.chat_session,
-            runtime_callback=self.runtime_callback,
+            event_stream=self.client_adapter,
             chat_user=self.chat_user,
             client_wants_cancel=self.client_wants_cancel,
             block_loader=self,
@@ -780,7 +743,8 @@ class RealtimeBridge(ClientEventHandler, UserNotifier, AbstractBlockLoader, HeyG
 
         workspace = chat_session.active_workspace
         if workspace is not None:
-            await self.send_system_message(f"Active workspace set to {workspace.name}", severity="info")
+            if self.transport_adapter.is_connected:
+                await self.send_system_message(f"Active workspace set to {workspace.name}", severity="info")
             await workspace.load_blocks()
 
         return chat_session
@@ -789,11 +753,9 @@ class RealtimeBridge(ClientEventHandler, UserNotifier, AbstractBlockLoader, HeyG
         self.chat_session = await self._get_or_create_chat_session(session_id=chat_session_id, agent_key=agent_key)
 
 
-    async def process_files_for_message(
-            self,
-            file_ids: List[str],
-            session_id: str
-    ) -> List[Union[FileInput, ImageInput, AudioInput]]:
+    async def process_files_for_message(self,
+                                        file_ids: List[str],
+                                        session_id: str) -> List[Union[FileInput, ImageInput, AudioInput]]:
         """
         Process files and convert them to appropriate Input objects for the agent.
 

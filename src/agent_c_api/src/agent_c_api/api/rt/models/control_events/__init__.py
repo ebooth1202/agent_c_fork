@@ -69,5 +69,5 @@ class UISessionIDChangedEvent(BaseEvent):
     Attributes:
         ui_session_id (str): The new UI session ID.
     """
-    type: str = Field( 'ui_session_id_changed`', description="The type of the event. Defaults to the snake case class name without event")
+    event_type: str = Field( 'ui_session_id_changed`', description="The type of the event. Defaults to the snake case class name without event")
     ui_session_id: str

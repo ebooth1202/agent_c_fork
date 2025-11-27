@@ -16,6 +16,11 @@ class ToolSourceRegistry:
         return to_snake_case(name, remove_suffixes=["tools", "toolset", "source", "tool"])
 
     @classmethod
+    def has(cls, name_or_classname: str) -> bool:
+        normalized_name = cls._normalize_name(name_or_classname)
+        return normalized_name in cls._classname_registry or name_or_classname.lower() in cls._name_registry
+
+    @classmethod
     def get(cls, name_or_names: Union[Type, str, List[str]]) -> Optional[Union[Type[AbstractToolSource], List[Type[AbstractToolSource]]]]:
         if isinstance(name_or_names, str):
             names = {cls._normalize_name(name_or_names)}

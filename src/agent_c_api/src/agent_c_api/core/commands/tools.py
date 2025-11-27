@@ -34,12 +34,12 @@ class EquipToolCommand(Command):
             if tool_source:
                 if tool_source.name not in context.chat_session.agent_config.tool_source_names:
                     context.chat_session.agent_config.tool_source_names.append(tool_source.name)
-                    context.current_context.tool_collection.tool_source_list.append(tool_source.name)
+                    context.current_context.tool_collection.tool_source_names.append(tool_source.name)
                 continue
             else:
                 if arg not in context.chat_session.agent_config.tool_names:
                     context.chat_session.agent_config.tool_names.append(arg)
-                    context.current_context.tool_collection.tool_name_list.append(arg)
+                    context.current_context.tool_collection.tool_names.append(arg)
 
 
         context.current_context.tool_collection.refresh_tools()
@@ -69,12 +69,12 @@ class RemoveToolCommand(Command):
             if tool_source:
                 if tool_source.name  in context.chat_session.agent_config.tool_source_names:
                     context.chat_session.agent_config.tool_source_names.remove(tool_source.name)
-                    context.current_context.tool_collection.tool_source_list.remove(tool_source.name)
+                    context.current_context.tool_collection.tool_source_names.remove(tool_source.name)
                 continue
             else:
                 if arg in context.chat_session.agent_config.tool_names:
                     context.chat_session.agent_config.tool_names.remove(arg)
-                    context.current_context.tool_collection.tool_name_list.remove(arg)
+                    context.current_context.tool_collection.tool_names.remove(arg)
 
         context.current_context.tool_collection.refresh_tools()
         await context.send_system_message(f"Toolsets and tools removed.", severity="info")

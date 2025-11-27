@@ -9,7 +9,8 @@ if TYPE_CHECKING:
 
 
 class RenderLogicInterface:
-    def _is_truthy(self, value: Any) -> bool:
+    @staticmethod
+    def _is_truthy(value: Any) -> bool:
         """
         Evaluate if a value is truthy using Python's standard truthiness rules.
         
@@ -182,11 +183,11 @@ class RenderLogicInterface:
             open_for -= 1
             if open_for <= 0:
                 machine_instance.force_close()
-                self.off('completion_started', close_after_countdown)
+                self.event_stream.off('event:completion_started', close_after_countdown)
 
         if open_for > 0:
             # Register a listener to close the toggle after the specified duration
-            self.on('completion_started', close_after_countdown)
+            self.event_stream('event:completion_started', close_after_countdown)
 
     def set_toggle_closed(self, name: str) -> None:
         """
