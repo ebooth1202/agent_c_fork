@@ -9,7 +9,6 @@ import requests
 
 from agent_c.tools import agentc_tool
 from agent_c.agent_runtimes.models.dependency_spec import DependencySpec
-from agent_c_tools.helpers.workspace_helpers import WorkspaceHelper
 from ..base import YouTubeBase, YouTubeError
 
 if TYPE_CHECKING:
@@ -105,24 +104,28 @@ class YoutubeCommentsTools(YouTubeBase):
 
             # Save full results to file
             final_file_name = file_name if file_name else f"{video_id}_comments_{order}"
-            
-            # Get workspace tools dependency
-            workspace_tools_src = self.get_dependency('WorkspaceTools', context)
-            if workspace_tools_src is None:
-                error_msg = "WorkspaceTools dependency not available"
+
+            # Save full results to file using helper
+            from ..workspace_helper import save_to_workspace
+            file_to_save = file_path or final_file_name
+            data_str = json.dumps(comments, indent=2)
+
+            try:
+                saved_path = await save_to_workspace(
+                    tool_instance=self,
+                    context=context,
+                    data=data_str,
+                    file_path=file_to_save,
+                    workspace_name=workspace_name,
+                    extension='.json',
+                    notification_emoji='💬',
+                    notification_message=f'YouTube comments saved: **{len(comments)} comments**',
+                    error_class=YouTubeCommentsError
+                )
+            except YouTubeCommentsError as e:
+                error_msg = str(e)
                 context.notifier.send_tool_error(self.name, error_msg)
                 return error_msg
-            
-            workspace_tools = WorkspaceHelper(workspace_tools_src)
-
-            saved_path = await workspace_tools.write_and_notify(
-                workspace_name=workspace_name,
-                file_path=file_path or final_file_name,
-                data=comments,
-                extension='json',
-                context=context,
-                notification_message=f"YouTube comments saved ({len(comments)} comments)"
-            )
 
             self.logger.info(f'Fetched {len(comments)} comments for video: {video_id}')
 
@@ -298,25 +301,28 @@ class YoutubeCommentsTools(YouTubeBase):
 
             analysis = await self._analyze_comments(comments, include_replies)
 
-            # Save analysis to file
+            # Save analysis to file using helper
             final_file_name = file_name if file_name else f"{video_id}_analysis_{order}"
-            
-            workspace_tools_src = self.get_dependency('WorkspaceTools', context)
-            if workspace_tools_src is None:
-                error_msg = "WorkspaceTools dependency not available"
+            file_to_save = file_path or final_file_name
+            data_str = json.dumps(analysis, indent=2)
+
+            from ..workspace_helper import save_to_workspace
+            try:
+                saved_path = await save_to_workspace(
+                    tool_instance=self,
+                    context=context,
+                    data=data_str,
+                    file_path=file_to_save,
+                    workspace_name=workspace_name,
+                    extension='.json',
+                    notification_emoji='📊',
+                    notification_message=f'Comment analysis saved: **{len(comments)} comments analyzed**',
+                    error_class=YouTubeCommentsError
+                )
+            except YouTubeCommentsError as e:
+                error_msg = str(e)
                 context.notifier.send_tool_error(self.name, error_msg)
                 return error_msg
-            
-            workspace_tools = WorkspaceHelper(workspace_tools_src)
-
-            saved_path = await workspace_tools.write_and_notify(
-                workspace_name=workspace_name,
-                file_path=file_path or final_file_name,
-                data=analysis,
-                extension='json',
-                context=context,
-                notification_message=f"Comment analysis saved ({len(comments)} comments analyzed)"
-            )
 
             self.logger.debug(f'Analyzed {len(comments)} comments for video: {video_id}')
 

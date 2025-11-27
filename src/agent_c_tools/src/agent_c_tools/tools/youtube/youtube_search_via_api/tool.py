@@ -9,7 +9,6 @@ import requests
 
 from agent_c.tools import agentc_tool
 from agent_c.agent_runtimes.models.dependency_spec import DependencySpec
-from agent_c_tools.helpers.workspace_helpers import WorkspaceHelper
 from ..base import YouTubeBase, YouTubeError
 
 if TYPE_CHECKING:
@@ -121,24 +120,26 @@ class YoutubeSearchViaApiTools(YouTubeBase):
                 )
                 context.tool_cache.set(cache_key, json.dumps(videos), expire=self.cache_expire)
 
-            # Get workspace tools dependency
-            workspace_tools_src = self.get_dependency('WorkspaceTools', context)
-            if workspace_tools_src is None:
-                error_msg = "WorkspaceTools dependency not available"
+            # Save search results to file using helper
+            from ..workspace_helper import save_to_workspace
+            data_str = json.dumps(videos, indent=2)
+
+            try:
+                saved_path = await save_to_workspace(
+                    tool_instance=self,
+                    context=context,
+                    data=data_str,
+                    file_path=file_path,
+                    workspace_name=workspace_name,
+                    extension='.json',
+                    notification_emoji='🔍',
+                    notification_message=f'YouTube search results saved: **{len(videos)} videos**',
+                    error_class=YouTubeSearchError
+                )
+            except YouTubeSearchError as e:
+                error_msg = str(e)
                 context.notifier.send_tool_error(self.name, error_msg)
                 return error_msg
-            
-            workspace_tools = WorkspaceHelper(workspace_tools_src)
-
-            # Save results to file
-            saved_path = await workspace_tools.write_and_notify(
-                workspace_name=workspace_name,
-                file_path=file_path,
-                data=videos,
-                extension='json',
-                context=context,
-                notification_message=f"YouTube search results saved ({len(videos)} videos)"
-            )
 
             # Create a user-friendly message
             ui_message = f"<h3>Found {len(videos)} videos for query '{query}'</h3>"
