@@ -150,7 +150,7 @@ class ChatSession(UpdatableModel, ChatSubsessionMixin, AgentMemoryProvider, Rend
         if event.session_id != self.session_id or self.is_subsession:
             return
 
-        await self.current_context.send_system_message(f"Tokens in context: {self.context_window_size}, total tokens this session: {self.token_count} (Input: {self.total_input_token_count}, Output: {self.total_output_token_count})")
+        await self.current_context.send_system_message(f"Tokens in context: {self.context_window_size}, this session: {self.token_count} (Input: {self.total_input_token_count}, Output: {self.total_output_token_count})")
 
 
     async def on_completion_ended(self, source, event: 'CompletionStartedEvent'):
@@ -163,7 +163,6 @@ class ChatSession(UpdatableModel, ChatSubsessionMixin, AgentMemoryProvider, Rend
         if event.session_id != self.session_id:
             return
 
-        self.token_count += event.input_tokens + event.output_tokens
         self.last_input_token_count = event.input_tokens
         self.last_output_token_count = event.output_tokens
         self.context_window_size = event.input_tokens + event.output_tokens
