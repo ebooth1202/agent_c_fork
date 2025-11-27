@@ -78,10 +78,21 @@ _timing = {
     "app_creation_end": 0
 }
 
+try:
+    config_path = locate_config_path()
+except Exception as e:
+    print("=============================================================")
+    print("❌ ERROR: Could not locate configuration path.")
+    print("Please ensure you have an 'agent_c_config' directory in your")
+    print("current working directory or a parent folder of it")
+    print("=============================================================")
+    exit(-1)
+
 # Configure logging
 logging_manager = LoggingManager("agent_c_api")
 logger = logging_manager.get_logger()
 logger.info("Agent C API starting up...")
+logger.info(f"Located configuration path at: {config_path}")
 LoggingManager.configure_root_logger()
 LoggingManager.configure_external_loggers()
 LoggingManager.configure_external_loggers({
