@@ -97,7 +97,35 @@ class ControlFlowParser:
         
         return result
     
-    def process(self, template: str, env: Dict[str, Any]) -> str:
+    def extract_raw_blocks(self, template: str) -> Tuple[str, Dict[str, str]]:
+        """
+        Extract {% raw %}...{% endraw %} blocks before any template processing.
+        These blocks should be shown to the model literally without rendering.
+        
+        Args:
+            template: The template string potentially containing raw blocks
+        
+        Returns:
+            Tuple of (processed_template, raw_blocks_dict)
+            where raw_blocks_dict maps placeholders to original content
+        """
+        raw_blocks = {}
+        counter = 0
+        
+        # Pattern to match {% raw %}...{% endraw %} blocks
+        pattern = r'\{%\s*raw\s*%\}(.*?)\{%\s*endraw\s*%\}'
+        
+        def replace_with_placeholder(match):
+            nonlocal counter
+            placeholder = f'__RAW_BLOCK_{counter}__'
+            raw_blocks[placeholder] = match.group(1)
+            counter += 1
+            return placeholder
+        
+        processed = re.sub(pattern, replace_with_placeholder, template, flags=re.DOTALL)
+        return processed, raw_blocks
+    
+    def process(self, template: str, env: Dict[str, Any]) -> Tuple[str, Dict[str, str]]:
         """
         Process control flow structures in the template.
         
@@ -106,8 +134,10 @@ class ControlFlowParser:
             env: The evaluation environment (variables)
         
         Returns:
-            Template with control flow expanded
+            Tuple of (template with control flow expanded, raw_blocks_dict)
         """
+        # Extract raw blocks FIRST, before any other processing
+        template, raw_blocks = self.extract_raw_blocks(template)
         # Process in order: for loops first (innermost), then conditionals
         # This allows nested structures to work correctly
         
@@ -132,7 +162,7 @@ class ControlFlowParser:
             
             iteration += 1
         
-        return template
+        return template, raw_blocks
     
     def _process_one_for_loop(self, template: str, env: Dict[str, Any]) -> str:
         """Find and process the innermost for loop."""

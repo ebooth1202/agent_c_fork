@@ -306,7 +306,7 @@ class JinjaLikeTemplate:
             as_markdown: Optional[Callable] = None,
             replace_missing_with: Optional[str] = None,
             render_stats: Optional[RenderStats] = None
-    ) -> Tuple[Set[str], str]:
+    ) -> Tuple[Set[str], str, Dict[str, str]]:
         """
         Render the template by evaluating all expressions.
 
@@ -316,11 +316,12 @@ class JinjaLikeTemplate:
             replace_missing_with: Optional string to replace missing variables
             render_stats: Optional RenderStats object to track rendering stats
         Returns:
-            The fully rendered template string
+            Tuple of (expressions_set, rendered_template, raw_blocks_dict)
         """
         # First, process control flow structures (if/for)
         # This expands {% if %} and {% for %} blocks before expression evaluation
-        result = self._control_flow_parser.process(self.template, env)
+        # Also extracts {% raw %} blocks to protect them from rendering
+        result, raw_blocks = self._control_flow_parser.process(self.template, env)
         
         # Now parse expressions in the expanded template
         # We need to re-parse since the template has changed
@@ -336,4 +337,4 @@ class JinjaLikeTemplate:
 
             result = result[:expr.start] + replacement + result[expr.end:]
 
-        return set([expr.content for expr in sorted_exprs]), result
+        return set([expr.content for expr in sorted_exprs]), result, raw_blocks
