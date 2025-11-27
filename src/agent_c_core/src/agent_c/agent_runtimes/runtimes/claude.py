@@ -184,7 +184,7 @@ class ClaudeAgentRuntime(BaseAgentRuntime):
                 # Check for cancellation before starting new completion
                 if context.client_wants_cancel.is_set():
                     self.logger.info(f"Client requested cancellation before completion start for interaction {context.interaction_id}")
-                    await _raise_completion_end(context, completion_opts, stop_reason="client_cancel" )
+                    await self._raise_completion_end(context, completion_opts, stop_reason="client_cancel" )
                     await self._raise_interaction_end(context)
                     return context.chat_session.messages
                     
@@ -228,12 +228,12 @@ class ClaudeAgentRuntime(BaseAgentRuntime):
                     else:
                         self.logger.exception(f"Uncoverable error during Claude chat: {e}", exc_info=True)
                         await self._raise_system_event(context, f"Exception calling `client.messages.stream`.\n\n{e}\n")
-                        await _raise_completion_end(context, completion_opts, stop_reason="exception")
+                        await self._raise_completion_end(context, completion_opts, stop_reason="exception")
                         return []
 
         self.logger.warning("ABNORMAL TERMINATION OF CLAUDE CHAT")
         await self._raise_system_event(context, f"ABNORMAL TERMINATION OF CLAUDE CHAT")
-        await _raise_completion_end(context, completion_opts, stop_reason="ABEND")
+        await self._raise_completion_end(context, completion_opts, stop_reason="ABEND")
         return context.chat_session.messages
 
 
@@ -465,8 +465,11 @@ class ClaudeAgentRuntime(BaseAgentRuntime):
                 await self._raise_tool_call_start(context, non_think_tool_calls, self.vendor)
 
         # Completion end event
-        await _raise_completion_end(context, completion_opts, stop_reason=state['stop_reason'],
-                                         input_tokens=state['input_tokens'], output_tokens=state['output_tokens'])
+        await self._raise_completion_end(context,
+                                         completion_opts,
+                                         stop_reason=state['stop_reason'],
+                                         input_tokens=state['input_tokens'],
+                                         output_tokens=state['output_tokens'])
 
 
         if len(state['model_outputs']) > 0:

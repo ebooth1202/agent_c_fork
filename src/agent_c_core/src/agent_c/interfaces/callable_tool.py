@@ -41,6 +41,13 @@ class AbstractCallableTool:
         pass
 
     @property
+    def source_name(self) -> Optional[str]:
+        if self.source_instance and hasattr(self.source_instance, 'name'):
+            return self.source_instance.name
+
+        return None
+
+    @property
     def name(self) -> str:
         return self.definition.name
 

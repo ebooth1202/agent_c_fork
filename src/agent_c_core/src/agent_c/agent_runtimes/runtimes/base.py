@@ -96,7 +96,8 @@ class BaseAgentRuntime(AbstractAgentRuntime, AsyncObservableMixin):
             self.logger.exception(f"Failed to log internal error as event: {e}")
             self.logger.error(f"Original error - {error_type}: {error_message}")
 
-    async def _raise_system_event(self, context: 'InteractionContext', content: str, severity: str = "error"):
+    @staticmethod
+    async def _raise_system_event(context: 'InteractionContext', content: str, severity: str = "error"):
         """
         Raise a system event to the event stream.
         """
@@ -117,7 +118,25 @@ class BaseAgentRuntime(AbstractAgentRuntime, AsyncObservableMixin):
         completion_options.pop("messages", None)
         await context.send_event('completion_started', completion_options=completion_options)
 
-    async def _raise_tool_call_start(self, context: 'InteractionContext', tool_calls: List[dict[str, Any]], vendor: str = None):
+    @staticmethod
+    async def _raise_completion_end(context: 'InteractionContext',
+                                    comp_options: Dict[str, Any],
+                                    stop_reason: str,
+                                    input_tokens: int = 0,
+                                    output_tokens: int = 0):
+        completion_options: Dict[str, Any] = copy.deepcopy(comp_options)
+        completion_options.pop("messages", None)
+
+        await context.send_event('completion_ended',
+                                 completion_options=completion_options,
+                                 stop_reason=stop_reason,
+                                 input_tokens=input_tokens,
+                                 output_tokens=output_tokens)
+
+
+    @staticmethod
+    async def _raise_tool_call_start(context: 'InteractionContext',
+                                     tool_calls: List[dict[str, Any]], vendor: str = None):
         await context.send_event('tool_call_started', tool_calls=tool_calls,vendor=vendor)
 
     @staticmethod
@@ -128,28 +147,39 @@ class BaseAgentRuntime(AbstractAgentRuntime, AsyncObservableMixin):
     async def _raise_user_message_event(context: 'InteractionContext', event):
         await context.send_event(event)
 
-    async def _raise_tool_call_delta(self, context: 'InteractionContext', tool_calls):
+    @staticmethod
+    async def _raise_tool_call_delta(context: 'InteractionContext', tool_calls):
         await context.send_event('tool_select_delta', tool_calls=tool_calls)
 
-    async def _raise_tool_call_end(self, context: 'InteractionContext', tool_calls, tool_results, vendor):
-        await context.send_event('tool_call_ended', tool_calls=tool_calls, tool_results=tool_results, vendor=vendor)
+    @staticmethod
+    async def _raise_tool_call_end(context: 'InteractionContext', tool_calls, tool_results, vendor):
+        await context.send_event('tool_call_ended',
+                                 tool_calls=tool_calls,
+                                 tool_results=tool_results,
+                                 vendor=vendor)
 
-    async def _raise_interaction_start(self, context: 'InteractionContext'):
+    @staticmethod
+    async def _raise_interaction_start(context: 'InteractionContext'):
         await context.send_event('interaction_started')
 
-    async def _raise_interaction_end(self, context: 'InteractionContext'):
+    @staticmethod
+    async def _raise_interaction_end(context: 'InteractionContext'):
         await context.send_event("interaction_ended" )
 
-    async def _raise_text_delta(self, context: 'InteractionContext', content: str):
+    @staticmethod
+    async def _raise_text_delta(context: 'InteractionContext', content: str):
         await context.send_event('text_delta', content=content)
 
-    async def _raise_thought_delta(self, context: 'InteractionContext', content: str):
+    @staticmethod
+    async def _raise_thought_delta(context: 'InteractionContext', content: str):
         await context.send_event('thought_delta', content=content)
 
-    async def _raise_history_event(self, context: 'InteractionContext', messages: List[dict[str, Any]], **data):
+    @staticmethod
+    async def _raise_history_event(context: 'InteractionContext', messages: List[dict[str, Any]], **data):
         await context.send_event("history", messages=messages)
 
-    async def _exponential_backoff(self, delay: int) -> None:
+    @staticmethod
+    async def _exponential_backoff(delay: int, max_delay: int = 500) -> None:
         """
         Delays the execution for backoff strategy.
 
@@ -158,7 +188,7 @@ class BaseAgentRuntime(AbstractAgentRuntime, AsyncObservableMixin):
         delay : int
             The delay in seconds.
         """
-        await asyncio.sleep(min(2 * delay, self.max_delay))
+        await asyncio.sleep(min(2 * delay, max_delay))
 
     async def _generate_multi_modal_user_message(self, inputs) -> Optional[List[dict[str, Any]]]:
         """

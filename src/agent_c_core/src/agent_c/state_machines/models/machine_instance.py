@@ -104,19 +104,19 @@ class StateMachineInstance(AsyncObservableMixin):
         for state in self.machine.states.values():
             def before_enter(self, event):
                 self.trigger(f"will_be:{state.name}", self)
-                self.event_stream.trigger(f"{self.name}:will_be:{state.name}", self)
+                self.event_stream.trigger(f"machine:{self.name}:will_be:{state.name}", self)
 
             def after_enter(self, event):
                 self.trigger(f"is:{state.name}", self)
-                self.event_stream.trigger(f"{self.name}:is:{state.name}", self)
+                self.event_stream.trigger(f"machine:{self.name}:is:{state.name}", self)
 
             def before_exit(self, event):
                 self.trigger(f"leaving:{state.name}", self)
-                self.event_stream.trigger(f"{self.name}:leaving:{state.name}", self)
+                self.event_stream.trigger(f"machine:{self.name}:leaving:{state.name}", self)
 
             def after_exit(self, event):
                 self.trigger(f"was:{state.name}", self)
-                self.event_stream.trigger(f"{self.name}:was:{state.name}", self)
+                self.event_stream.trigger(f"machine:{self.name}:was:{state.name}", self)
 
             setattr(self, f"after_enter_{state.name}", MethodType(after_enter, self))
             setattr(self, f"before_enter_{state.name}", MethodType(before_enter, self))
@@ -125,12 +125,12 @@ class StateMachineInstance(AsyncObservableMixin):
 
         for trigger in self.machine.get_triggers():
             def before_transition(self, event):
-                self.trigger(f"will_transition_to:{trigger}", self)
-                self.event_stream.trigger(f"machine:{self.name}:will_transition_to:{trigger}", self)
+                self.trigger(f"will_transition_via:{trigger}", self)
+                self.event_stream.trigger(f"machine:{self.name}:will_transition_via:{trigger}", self)
 
             def after_transition(self, event):
-                self.trigger(f"transitioned_to:{trigger}", self)
-                self.event_stream.trigger(f"machine:{self.name}:transitioned_to:{trigger}", self)
+                self.trigger(f"transitioned_via:{trigger}", self)
+                self.event_stream.trigger(f"machine:{self.name}:transitioned_via:{trigger}", self)
 
             setattr(self, f"after_{trigger}", MethodType(after_transition, self))
             setattr(self, f"before_{trigger}", MethodType(before_transition, self))

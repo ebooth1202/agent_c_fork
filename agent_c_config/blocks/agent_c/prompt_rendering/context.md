@@ -154,9 +154,9 @@ Agent metadata:
 ### Tool Sources
 
 ```markdown
-Active Tool Sources: ^{^{ len(context.tool_collection.tool_source_instance_list) ^}^}
+Active Tool Sources: ^{^{ len(context.tool_collection.tool_source_instances) ^}^}
 
-^{^% for tool_source in context.tool_collection.tool_source_instance_list ^%^}
+^{^% for tool_source in context.tool_collection.tool_source_instances.values() ^%^}
   ^{^% if tool_source.valid ^%^}
     * ^{^{ tool_source.name ^}^} (^{^{ tool_source.provider ^}^})
   ^{^% endif ^%^}
@@ -176,11 +176,11 @@ Available Tools: ^{^{ len(context.tool_collection.tool_list) ^}^}
 ### Checking Tool Availability
 
 ```markdown
-^{^% if any(s.name == "workspace" for s in context.tool_collection.tool_source_instance_list) ^%^}
+^{^% if any(s.name == "workspace" for s in context.tool_collection.tool_source_instances.values()) ^%^}
   Workspace tools are active
 ^{^% endif ^%^}
 
-^{^% if any(s.name == "github" for s in context.tool_collection.tool_source_instance_list) ^%^}
+^{^% if any(s.name == "github" for s in context.tool_collection.tool_source_instances.values()) ^%^}
   GitHub integration available
 ^{^% endif ^%^}
 ```
@@ -415,7 +415,7 @@ Active Workspace: **^{^{ context.chat_session.active_workspace.name ^}^}**
 ### Pattern: Tool-Dependent Instructions
 
 ```markdown
-^{^% if any(s.name == "github" for s in context.tool_collection.tool_source_instance_list) ^%^}
+^{^% if context.tool_collection.github.active ^%^}
   ## GitHub Integration
   
   You have access to GitHub tools for repository management.

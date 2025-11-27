@@ -59,6 +59,8 @@ class OldClientStreamAdapter(EventStreamAdapter):
                 user_session_id=event.user_session_id,
                 interaction_id=event.interaction_id,
                 completion_options=event.completion_options,
+                input_tokens=event.input_tokens,
+                output_tokens=event.output_tokens,
                 running=False
             )
         elif event.type == 'interaction_started':

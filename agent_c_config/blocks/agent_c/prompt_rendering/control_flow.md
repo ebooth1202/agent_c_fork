@@ -299,7 +299,7 @@ Output: `Workspaces: alpha, beta, gamma`
 ### Iterating Over Tool Sources
 
 ```markdown
-^{^% for tool_source in context.tool_collection.tool_source_instance_list ^%^}
+^{^% for tool_source in context.tool_collection.tool_source_instances.values() ^%^}
   ^{^% if tool_source.valid ^%^}
     ## ^{^{ tool_source.name ^}^}
     

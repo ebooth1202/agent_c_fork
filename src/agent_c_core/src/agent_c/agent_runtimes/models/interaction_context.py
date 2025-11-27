@@ -65,8 +65,8 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
         data = {'chat_user': self.chat_user.model_dump(mode='json'),
                 'chat_session': self.chat_session.info_dict(),
                 'agent_runtime': self.agent_runtime.vendor if self.agent_runtime else None,
-                'tool_sources': [src.name for src in self.tool_collection.tool_source_instance_list],
-                'tools': [tool.name for tool in self.tool_collection.tool_list]}
+                'tool_sources': self.tool_collection.tool_source_instances.keys(),
+                'tools': self.tool_collection.tools.keys(),}
         return data
 
 
@@ -101,6 +101,7 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
                          env_provider=env_provider,
                          chat_session_manager=chat_session_manager,
                          *args, **kwargs)
+
         self.starting_data: Dict[str, Any] = {}
         self.logger = LoggingManager(self.__class__.__name__).get_logger()
 
@@ -122,7 +123,7 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
 
     def populate_render_variables(self, context: 'InteractionContext', data: Dict[str, Any]):
         self.chat_session.populate_render_variables(self, data)
-        for source in self.tool_collection.tool_source_instance_list:
+        for source in self.tool_collection.tool_source_instances.values():
             try:
                 source.populate_render_variables(context, data)
             except Exception as e:
@@ -130,13 +131,15 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
 
     def apply_render_helpers(self, data: Optional[Dict[str, Any]] = None):
         self.chat_session.extend_context(self, data)
-        for source in self.tool_collection.tool_source_instance_list:
+        for source in self.tool_collection.tool_source_instances.values():
             try:
                 source.extend_context(self, data)
             except Exception as e:
                 self.logger.exception(f"Error extending context from tool source {source.name}: {e}", exc_info=e)
 
-    async def run_interaction(self, inputs: InteractionInputs, runtime_factory: Optional[Union[RuntimeFactoryUserAdapter, RuntimeFactory]] = None) -> None:
+    async def run_interaction(self,
+                              inputs: InteractionInputs,
+                              runtime_factory: Optional[Union[RuntimeFactoryUserAdapter, RuntimeFactory]] = None) -> None:
         """
         Runs the interaction by invoking the agent runtime's run_interaction method.
         """
@@ -149,8 +152,8 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
 
         await self.agent_runtime.chat(self)
 
-        self.chat_session.agent_config.tool_source_names = [instance.name for instance in self.tool_collection.tool_source_instance_list]
-        self.chat_session.agent_config.tool_names = [tool.name for tool in self.tool_collection.tool_list]
+        self.chat_session.agent_config.tool_source_names = list(self.tool_collection.tool_source_names)
+        self.chat_session.agent_config.tool_names = list(self.tool_collection.tool_names)
         self.chat_session.touch()
 
     @property
@@ -294,17 +297,29 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
 
         return self._tool_collection
 
-    async def render_media_markdown(self, markdown_text: str, sent_by_class: Optional[str] = None, sent_by_function: Optional[str] = None,
-                                    file_name: Optional[str] = None, foreign_content: bool = False) -> None:
+    async def render_media_markdown(self,
+                                    markdown_text: str,
+                                    sent_by_class: Optional[str] = None,
+                                    sent_by_function: Optional[str] = None,
+                                    foreign_content: bool = False) -> None:
         """
         Raises a render media even to render markdown text.
         """
-        await self.render_media(sent_by_class=sent_by_class, sent_by_function=sent_by_function, content_type="text/markdown", content=markdown_text, foreign_content=foreign_content, file_name=file_name)
+        await self.render_media(sent_by_class=sent_by_class,
+                                sent_by_function=sent_by_function,
+                                content_type="text/markdown",
+                                content=markdown_text,
+                                foreign_content=foreign_content)
 
-    async def render_media(self,  content_type: str, name: Optional[str] = None,
-                                  url: Optional[str] = None, content: Optional[str] = None, content_bytes: Optional[bytes] = None,
-                                  sent_by_class: Optional[str] = None, sent_by_function: Optional[str] = None, file_name: Optional[str] = None,
-                                  foreign_content: bool = False) -> None:
+    async def render_media(self,
+                           content_type: str,
+                           name: Optional[str] = None,
+                           url: Optional[str] = None,
+                           content: Optional[str] = None,
+                           content_bytes: Optional[bytes] = None,
+                           sent_by_class: Optional[str] = None,
+                           sent_by_function: Optional[str] = None,
+                           foreign_content: bool = False) -> None:
         """
         Raises a render media event. Either content, content_bytes, or url must be provided.
         Will encode content_bytes to base64 if provided.
@@ -426,11 +441,6 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
     def get_toggle_state(self, name: str, default: Union[Literal['open', 'closed'], bool] = 'closed') -> str:
         return self.chat_session.get_toggle_state(name, default=default)
 
-    @staticmethod
-    def _normalize_block_name(block_name: str) -> str:
-        if not block_name.startswith("blocks/"):
-            block_name = f"blocks/{block_name.removeprefix('/')}"
-        return block_name
 
     def on(self, event: str, callback) -> None:
         if self.event_stream:

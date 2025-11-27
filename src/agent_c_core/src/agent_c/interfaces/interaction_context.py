@@ -41,7 +41,7 @@ class AbstractInteractionContext(AsyncObservableMixin, RenderLogicInterface):
             tool_providers: Optional[ToolProviderDict] = None,
             client_wants_cancel: Optional[threading.Event] = None,
             parent_context: Optional['AbstractInteractionContext'] = None,
-            runtime_role: Optional[str] = None,
+            runtime_role: Optional[str] = "assistant",
             block_loader: Optional['AbstractBlockLoader'] = None,
             notifier: Optional['AbstractUserNotifier'] = None,
             env_provider: Optional['AbstractEnvProvider'] = None,

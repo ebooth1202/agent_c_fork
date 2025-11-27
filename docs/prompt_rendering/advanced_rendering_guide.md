@@ -629,8 +629,8 @@ Then use it:
 ### Tool Collection
 
 ```
-{{ context.tool_collection.tool_source_instance_list }}
-{{ context.tool_collection.tool_list }}
+{{ context.tool_collection.tool_source_instances }}
+{{ context.tool_collection.tools}}
 ```
 
 **Example:**
@@ -638,7 +638,7 @@ Then use it:
 ```
 You have {{ len(context.tool_collection.tool_list) }} tools available.
 
-{{ "Workspace tools are active" if any(s.name == "workspace" for s in context.tool_collection.tool_source_instance_list) else "" }}
+{{ "Workspace tools are active" if context.tool_collection.workspace.active) else "" }}
 ```
 
 ### Helper Functions

@@ -156,7 +156,7 @@ Production warnings appear only in production workspace.
 ### Based on Tool Availability
 
 ```markdown
-^{^% if any(s.name == "github" for s in context.tool_collection.tool_source_instance_list) ^%^}
+^{^% context.tool_collection.github.active ^%^}
   ^{^{ blocks/tools/github/workflow_integration ^}^}
 ^{^% endif ^%^}
 ```

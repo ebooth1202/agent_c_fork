@@ -4,6 +4,7 @@ from typing import Dict, Optional, TYPE_CHECKING, List, Union, Any, Tuple, Mappi
 
 from agent_c.interfaces import ChatUserOrUserID, ensure_user_id, UserOrUserID
 from agent_c.interfaces.tool_provider import AbstractToolProvider
+from agent_c.state_machines.models.machine_instance import StateMachineInstance
 from agent_c.util import to_snake_case
 from agent_c.util.registries.tool_defs import ToolDefRegistry
 from agent_c.util.registries.tool_source import ToolSourceRegistry
@@ -608,6 +609,33 @@ class CallableToolRegistry:
     @classmethod
     def list_registered_users(cls) -> List[str]:
         return list(cls._registry.keys())
+
+    @classmethod
+    def from_state_machine(cls, instance: 'StateMachineInstance'):
+        from agent_c.tools.tool_definition import ToolDefinition
+        from agent_c.tools.callable_rool import CallableTool
+        triggers = set([trans.trigger for trans in instance.template.transitions])
+        tools = []
+        for trigger in triggers:
+            tool_name = f"{to_snake_case(instance.name)}_{to_snake_case(trigger)}"
+            tool_def = ToolDefinition(
+                name=tool_name,
+                func=getattr(instance.machine, trigger),
+                schemas={},
+                tool_source=None,
+                description=f"Trigger the '{trigger}' transition on state machine '{instance.name}'",
+                user_description=f"Trigger the '{trigger}' transition on state machine '{instance.name}'",
+                is_async=False,
+                requires_context=False,
+                requires_tool_call_id=False,
+                register=False
+            )
+            callable_tool = CallableTool(definition=tool_def, instance=None)
+            cls.register(callable_tool)
+            tools.append(callable_tool)
+
+        return tools
+
 
     @classmethod
     def _get_callable_info(cls, callable_obj: Any) -> Tuple[int, bool, set, bool, bool]:

@@ -1176,13 +1176,13 @@ openai_schemas = collection.tool_schemas("openai")
 claude_schemas = collection.tool_schemas("claude")
 
 # Dynamically add/remove
-collection.equip_tool_source("http_tools")
-collection.equip_tool("custom_calculator")
-collection.remove_tool("dangerous_operation")
-collection.remove_tool_source("experimental_tools")
+collection.activate_tool_source("http_tools")
+collection.activate_tool("custom_calculator")
+collection.deactivate_tool("dangerous_operation")
+collection.deactivate_tool_source("experimental_tools")
 
 # Check what's equipped
-equipped_names = collection.equipped()
+equipped_names = collection.active()
 missing_sources = collection.missing()
 ```
 
