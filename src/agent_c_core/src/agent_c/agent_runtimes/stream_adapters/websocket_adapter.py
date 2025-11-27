@@ -64,6 +64,10 @@ class WebsocketStreamAdapter(EventStreamAdapter):
         await self.forward_event(event)
 
     async def forward_event(self, event: Union[BaseEvent, bytes, str, dict]) -> None:
+        if self._websocket is None:
+            self.logger.warning(f"WebSocket is not connected. Cannot send event {getattr(event, 'type', 'unknown')}.")
+            return
+
         try:
             async with self._send_lock:
                 if isinstance(event, BinaryEvent):
