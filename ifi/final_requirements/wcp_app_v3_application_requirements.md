@@ -1,4 +1,4 @@
-# WCP Application Page - Complete Requirements Specification (v3)
+# WCP Application Page - Complete Requirements Specification
 
 **Analysis Scope Limitation**
 
@@ -2866,4 +2866,4 @@ This WCP Application Page requirements specification provides **COMPLETE** cover
 
 ---
 
-**End of WCP Application Page v3 Requirements Specification**
+**End of WCP Application Page Requirements Specification**
