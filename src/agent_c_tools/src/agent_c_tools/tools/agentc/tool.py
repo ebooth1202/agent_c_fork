@@ -51,15 +51,15 @@ class AgentCTools(Toolset):
         """
         Use this tool to think about something. It will not obtain new information or change the database, Use it when complex reasoning or some cache memory is needed.
         """
-        try:
-            agent_thoughts: Dict[str, List[str]] = context.chat_session.metadata.get("agent_thoughts", {})
-            list_of_thoughts = agent_thoughts.setdefault(context.interaction_id, [])
-            list_of_thoughts.append(thought)
-            agent_thoughts[context.interaction_id] = list_of_thoughts
-            context.chat_session.metadata["agent_thoughts"] = agent_thoughts
-            context.chat_session.metadata["last_thought"] = thought
-        except Exception as e:
-            self.logger.exception(f"Failed to record agent thought: {str(e)}", exc_info=True)
+        # try:
+        #     agent_thoughts: Dict[str, List[str]] = context.chat_session.metadata.get("agent_thoughts", {})
+        #     list_of_thoughts = agent_thoughts.setdefault(context.interaction_id, [])
+        #     list_of_thoughts.append(thought)
+        #     agent_thoughts[context.interaction_id] = list_of_thoughts
+        #     context.chat_session.metadata["agent_thoughts"] = agent_thoughts
+        #     context.chat_session.metadata["last_thought"] = thought
+        # except Exception as e:
+        #     self.logger.exception(f"Failed to record agent thought: {str(e)}", exc_info=True)
         return ''
 
     # ==================== General State Machine Tools ====================

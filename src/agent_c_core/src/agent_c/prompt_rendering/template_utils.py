@@ -52,7 +52,9 @@ def alert(alert_type: str, message: str) -> str:
     Example:
         {{ alert("warning", "This is a warning message.") }}
     """
-    return f"> [!{alert_type.upper()}]\n> {message}\n"
+    md_quoted = "\n> ".join(message.splitlines())
+
+    return f"> [!{alert_type.upper()}]\n> {md_quoted}\n"
 
 def normalize_block_key(block_key: str) -> str:
     """

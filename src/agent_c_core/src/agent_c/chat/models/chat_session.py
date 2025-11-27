@@ -149,8 +149,14 @@ class ChatSession(UpdatableModel, ChatSubsessionMixin, AgentMemoryProvider, Rend
     async def on_interaction_ended(self, source, event: 'CompletionStartedEvent'):
         if event.session_id != self.session_id or self.is_subsession:
             return
-
-        await self.current_context.send_system_message(f"Tokens in context: {self.context_window_size}, this session: {self.token_count} (Input: {self.total_input_token_count}, Output: {self.total_output_token_count})")
+        if self.context_window_size < 50000:
+            severity = "info"
+        elif self.context_window_size < 100000:
+            severity = "warning"
+        else:
+            severity = "error"
+        await self.current_context.send_system_message(f"Context tokens: **{self.context_window_size:,}** (*Input*: {self.last_input_token_count:,}, *Output*: {self.last_output_token_count:,}). Chat Session Total: **{self.token_count:,}**",
+                                                       severity=severity)
 
 
     async def on_completion_ended(self, source, event: 'CompletionStartedEvent'):

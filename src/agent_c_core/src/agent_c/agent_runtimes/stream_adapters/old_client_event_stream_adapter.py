@@ -1,5 +1,5 @@
 from agent_c.agent_runtimes.stream_adapters.base import EventStreamAdapter
-from agent_c.agent_runtimes.models.runtime_events import BaseEvent, ToolCallEvent, CompletionEvent, InteractionEvent
+from agent_c.agent_runtimes.models.runtime_events import BaseEvent, ToolCallEvent, CompletionEvent, InteractionEvent, RenderMediaEvent
 
 
 class OldClientStreamAdapter(EventStreamAdapter):
@@ -81,5 +81,14 @@ class OldClientStreamAdapter(EventStreamAdapter):
                 user_session_id=event.user_session_id,
                 id=event.interaction_id
             )
+        elif event.type == 'system_message_alert':
+            return RenderMediaEvent(session_id=event.session_id,
+                                    role=event.role,
+                                    parent_session_id=event.parent_session_id,
+                                    user_session_id=event.user_session_id,
+                                    interaction_id=event.interaction_id,
+                                    content=event.content,
+                                    content_type=event.content_type)
+
         else:
             return event

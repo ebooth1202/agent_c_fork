@@ -224,6 +224,8 @@ class InteractionContext(AbstractInteractionContext, RenderVariableProvider):
             data.update(self.current_agent.metadata)
             data.update(self.chat_session.metadata)
 
+        data.pop('agent_thoughts', None)
+        data.pop('last_thought', None)
         self.apply_render_helpers(data)
 
         self.agent_runtime = self.chat_user.runtime_factory.runtime_for_agent(self.current_agent)
