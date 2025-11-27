@@ -1,10 +1,10 @@
-from typing import Any
+from typing import Any, Mapping, MutableMapping
 
 from agent_c.agent_runtimes.models.releasable.releaseable_content import ReleasableContent
 from pydantic import Field, model_validator
 
 
-class ReleasableResult(ReleasableContent):
+class ReleasableToolResult(ReleasableContent):
     tool_name: str = Field(...)
 
     @property
@@ -17,9 +17,8 @@ class ReleasableResult(ReleasableContent):
 
     @model_validator(mode='before')
     @classmethod
-    def sync_is(cls, data: Any):
-        if isinstance(data, dict):
-            if 'tool_call_id' in data:
-                data['content_id'] = data.pop('tool_call_id')
+    def sync_ids(cls, data: MutableMapping[str, Any]):
+        if 'tool_call_id' in data:
+            data['content_id'] = data.pop('tool_call_id')
 
         return data
