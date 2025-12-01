@@ -102,6 +102,7 @@ class OperationResult:
     operation_id: Optional[str] = None
     data: Optional[Dict[str, Any]] = None
     error: Optional[str] = None
+    error_code: Optional[str] = None
 
     def to_dict(self) -> Dict[str, Any]:
         """Convert to dictionary format for JSON response."""
@@ -115,6 +116,8 @@ class OperationResult:
             result.update(self.data)
         if self.error:
             result['error'] = self.error
+        if self.error_code:
+            result['error_code'] = self.error_code
         return result
 
 
@@ -147,6 +150,42 @@ class WriteResult:
             result['agent_id'] = self.agent_id
         if self.error:
             result['error'] = self.error
+        return result
+
+
+@dataclass
+class FormattingResult:
+    """Result of a formatting operation."""
+    success: bool
+    message: str
+    error_code: Optional[str] = None
+    error_type: Optional[str] = None
+    user_friendly: Optional[str] = None
+    recommendation: Optional[str] = None
+    context_data: Optional[Dict[str, Any]] = None
+    formatted_range: Optional[str] = None
+    sheet_name: Optional[str] = None
+
+    def to_dict(self) -> Dict[str, Any]:
+        """Convert to dictionary format for JSON response."""
+        result = {
+            'success': self.success,
+            'message': self.message
+        }
+        if self.error_code:
+            result['error_code'] = self.error_code
+        if self.error_type:
+            result['error_type'] = self.error_type
+        if self.user_friendly:
+            result['user_friendly'] = self.user_friendly
+        if self.recommendation:
+            result['recommendation'] = self.recommendation
+        if self.context_data:
+            result['context'] = self.context_data
+        if self.formatted_range:
+            result['formatted_range'] = self.formatted_range
+        if self.sheet_name:
+            result['sheet_name'] = self.sheet_name
         return result
 
 
@@ -187,6 +226,42 @@ class ReadResult:
 
 
 @dataclass
+class FormattingResult:
+    """Result of a formatting operation."""
+    success: bool
+    message: str
+    error_code: Optional[str] = None
+    error_type: Optional[str] = None
+    user_friendly: Optional[str] = None
+    recommendation: Optional[str] = None
+    context_data: Optional[Dict[str, Any]] = None
+    formatted_range: Optional[str] = None
+    sheet_name: Optional[str] = None
+
+    def to_dict(self) -> Dict[str, Any]:
+        """Convert to dictionary format for JSON response."""
+        result = {
+            'success': self.success,
+            'message': self.message
+        }
+        if self.error_code:
+            result['error_code'] = self.error_code
+        if self.error_type:
+            result['error_type'] = self.error_type
+        if self.user_friendly:
+            result['user_friendly'] = self.user_friendly
+        if self.recommendation:
+            result['recommendation'] = self.recommendation
+        if self.context_data:
+            result['context'] = self.context_data
+        if self.formatted_range:
+            result['formatted_range'] = self.formatted_range
+        if self.sheet_name:
+            result['sheet_name'] = self.sheet_name
+        return result
+
+
+@dataclass
 class SaveResult:
     """Result of a save operation."""
     success: bool
@@ -214,6 +289,42 @@ class SaveResult:
 
 
 @dataclass
+class FormattingResult:
+    """Result of a formatting operation."""
+    success: bool
+    message: str
+    error_code: Optional[str] = None
+    error_type: Optional[str] = None
+    user_friendly: Optional[str] = None
+    recommendation: Optional[str] = None
+    context_data: Optional[Dict[str, Any]] = None
+    formatted_range: Optional[str] = None
+    sheet_name: Optional[str] = None
+
+    def to_dict(self) -> Dict[str, Any]:
+        """Convert to dictionary format for JSON response."""
+        result = {
+            'success': self.success,
+            'message': self.message
+        }
+        if self.error_code:
+            result['error_code'] = self.error_code
+        if self.error_type:
+            result['error_type'] = self.error_type
+        if self.user_friendly:
+            result['user_friendly'] = self.user_friendly
+        if self.recommendation:
+            result['recommendation'] = self.recommendation
+        if self.context_data:
+            result['context'] = self.context_data
+        if self.formatted_range:
+            result['formatted_range'] = self.formatted_range
+        if self.sheet_name:
+            result['sheet_name'] = self.sheet_name
+        return result
+
+
+@dataclass
 class LoadResult:
     """Result of a load operation."""
     success: bool
@@ -237,4 +348,40 @@ class LoadResult:
             result['operation_id'] = self.operation_id
         if self.error:
             result['error'] = self.error
+        return result
+
+
+@dataclass
+class FormattingResult:
+    """Result of a formatting operation."""
+    success: bool
+    message: str
+    error_code: Optional[str] = None
+    error_type: Optional[str] = None
+    user_friendly: Optional[str] = None
+    recommendation: Optional[str] = None
+    context_data: Optional[Dict[str, Any]] = None
+    formatted_range: Optional[str] = None
+    sheet_name: Optional[str] = None
+
+    def to_dict(self) -> Dict[str, Any]:
+        """Convert to dictionary format for JSON response."""
+        result = {
+            'success': self.success,
+            'message': self.message
+        }
+        if self.error_code:
+            result['error_code'] = self.error_code
+        if self.error_type:
+            result['error_type'] = self.error_type
+        if self.user_friendly:
+            result['user_friendly'] = self.user_friendly
+        if self.recommendation:
+            result['recommendation'] = self.recommendation
+        if self.context_data:
+            result['context'] = self.context_data
+        if self.formatted_range:
+            result['formatted_range'] = self.formatted_range
+        if self.sheet_name:
+            result['sheet_name'] = self.sheet_name
         return result

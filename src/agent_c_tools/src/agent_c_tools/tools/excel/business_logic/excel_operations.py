@@ -4,11 +4,13 @@ Handles core Excel read and write operations using openpyxl.
 """
 
 import asyncio
+import re
 import threading
 import time
 import uuid
 from typing import Any, List, Optional, Tuple
 import structlog
+from openpyxl.utils import column_index_from_string
 
 from openpyxl import Workbook
 from openpyxl.utils import get_column_letter, column_index_from_string
@@ -131,7 +133,13 @@ class ExcelOperations:
 
                 # Write chunk to sheet
                 for record in chunk_records:
-                    for col_idx, value in enumerate(record, 1):
+                    # Handle both dict and list record types
+                    if isinstance(record, dict):
+                        row_values = [record.get(h) for h in headers] if headers else list(record.values())
+                    else:
+                        row_values = record
+                    
+                    for col_idx, value in enumerate(row_values, 1):
                         sheet.cell(row=current_row, column=col_idx, value=value)
                     current_row += 1
                     total_written += 1
@@ -358,4 +366,143 @@ class ExcelOperations:
                 success=False,
                 message='Error getting next available row',
                 error=str(e)
+            )
+    
+    def _auto_convert_value(self, value: Any) -> Any:
+        """Auto-convert string values to appropriate types."""
+        if not isinstance(value, str):
+            return value
+        
+        # Formula
+        if value.startswith('='):
+            return value
+        
+        # Try int
+        try:
+            if '.' not in value:
+                return int(value)
+        except (ValueError, AttributeError):
+            pass
+        
+        # Try float
+        try:
+            return float(value)
+        except (ValueError, AttributeError):
+            pass
+        
+        # Return as string
+        return value
+    
+    def write_cell(self, workbook: Workbook, sheet_name: str, cell: str, value: Any) -> OperationResult:
+        """Write value to single cell."""
+        try:
+            if sheet_name not in workbook.sheetnames:
+                return OperationResult(
+                    success=False,
+                    message=f'Sheet "{sheet_name}" not found',
+                    error=f'EXCEL_DATA_001: Sheet not found',
+                    error_code='EXCEL_DATA_001'
+                )
+            
+            sheet = workbook[sheet_name]
+            converted_value = self._auto_convert_value(value)
+            sheet[cell] = converted_value
+            
+            return OperationResult(
+                success=True,
+                message=f'Wrote to {cell}',
+                data={'cell': cell, 'value': converted_value, 'type': type(converted_value).__name__}
+            )
+        except Exception as e:
+            return OperationResult(
+                success=False,
+                message='Write failed',
+                error=f'EXCEL_DATA_002: {str(e)}',
+                error_code='EXCEL_DATA_002'
+            )
+    
+    def write_cells(self, workbook: Workbook, sheet_name: str, cells: dict) -> OperationResult:
+        """Write multiple cells at once."""
+        try:
+            if sheet_name not in workbook.sheetnames:
+                return OperationResult(
+                    success=False,
+                    message=f'Sheet "{sheet_name}" not found',
+                    error=f'EXCEL_DATA_001: Sheet not found',
+                    error_code='EXCEL_DATA_001'
+                )
+            
+            sheet = workbook[sheet_name]
+            written = {}
+            
+            for cell_ref, value in cells.items():
+                converted_value = self._auto_convert_value(value)
+                sheet[cell_ref] = converted_value
+                written[cell_ref] = converted_value
+            
+            return OperationResult(
+                success=True,
+                message=f'Wrote {len(written)} cells',
+                data={'cells_written': len(written), 'cells': list(written.keys())}
+            )
+        except Exception as e:
+            return OperationResult(
+                success=False,
+                message='Write failed',
+                error=f'EXCEL_DATA_002: {str(e)}',
+                error_code='EXCEL_DATA_002'
+            )
+    
+    def write_range(self, workbook: Workbook, sheet_name: str, cell_range: str, values: List[List[Any]]) -> OperationResult:
+        """Write 2D array to range."""
+        try:
+            if sheet_name not in workbook.sheetnames:
+                return OperationResult(
+                    success=False,
+                    message=f'Sheet "{sheet_name}" not found',
+                    error=f'EXCEL_DATA_001: Sheet not found',
+                    error_code='EXCEL_DATA_001'
+                )
+            
+            sheet = workbook[sheet_name]
+            start_cell = cell_range.split(':')[0] if ':' in cell_range else cell_range
+            
+            # Parse start cell
+            import re
+            match = re.match(r'^([A-Z]+)(\d+)$', start_cell.upper())
+            if not match:
+                return OperationResult(
+                    success=False,
+                    message='Invalid cell',
+                    error=f'EXCEL_DATA_003: Invalid cell reference',
+                    error_code='EXCEL_DATA_003'
+                )
+            
+            start_col_letter, start_row_str = match.groups()
+            start_col = column_index_from_string(start_col_letter)
+            start_row = int(start_row_str)
+            
+            # Write values
+            cells_written = 0
+            for row_offset, row_values in enumerate(values):
+                for col_offset, value in enumerate(row_values):
+                    converted_value = self._auto_convert_value(value)
+                    sheet.cell(
+                        row=start_row + row_offset,
+                        column=start_col + col_offset,
+                        value=converted_value
+                    )
+                    cells_written += 1
+            
+            return OperationResult(
+                success=True,
+                message=f'Wrote {cells_written} cells',
+                data={'cells_written': cells_written, 'rows': len(values)}
+            )
+        except Exception as e:
+            return OperationResult(
+                success=False,
+                message='Write failed',
+                error=f'EXCEL_DATA_002: {str(e)}',
+                error_code='EXCEL_DATA_002'
             )

@@ -36,6 +36,7 @@ from .microsoft_stream.tool import MicrosoftStreamTools
 from .ace_proto import AceProtoTools
 from .json_explorer import JsonExplorerTools, JsonEditorTools
 from .office_to_markdown import OfficeToMarkdownTools
+from .excel import ExcelTools
 from .process import ProcessTools
 
 __all__ = [
@@ -115,6 +116,7 @@ __all__ = [
 
     # Office Tools
     'OfficeToMarkdownTools',
+    'ExcelTools',
 
     # Process Management
     'ProcessTools',

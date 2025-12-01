@@ -296,6 +296,84 @@ class WorkbookManager:
                 error=str(e)
             )
 
+    def copy_sheet(self, source_sheet_name: str, new_sheet_name: str, index: Optional[int] = None) -> OperationResult:
+        """
+        Copy an existing sheet to a new sheet with a different name.
+
+        Args:
+            source_sheet_name: Name of the sheet to copy
+            new_sheet_name: Name for the new copied sheet
+            index: Position where to insert the copied sheet (0-based)
+
+        Returns:
+            OperationResult with copy status
+        """
+        try:
+            if not self.current_workbook:
+                return OperationResult(
+                    success=False,
+                    message='No workbook is currently loaded',
+                    error='EXCEL_SHEET_001: No workbook available',
+                    error_code='EXCEL_SHEET_001'
+                )
+
+            # Check if source sheet exists
+            if source_sheet_name not in self.current_workbook.sheetnames:
+                return OperationResult(
+                    success=False,
+                    message=f'Source sheet "{source_sheet_name}" does not exist',
+                    error=f'EXCEL_SHEET_002: Sheet not found: {source_sheet_name}',
+                    error_code='EXCEL_SHEET_002',
+                    data={
+                        'available_sheets': self.current_workbook.sheetnames,
+                        'requested_sheet': source_sheet_name
+                    }
+                )
+
+            # Check if new sheet name already exists
+            if new_sheet_name in self.current_workbook.sheetnames:
+                return OperationResult(
+                    success=False,
+                    message=f'Sheet "{new_sheet_name}" already exists',
+                    error=f'EXCEL_SHEET_003: Sheet name conflict: {new_sheet_name}',
+                    error_code='EXCEL_SHEET_003'
+                )
+
+            # Get the source sheet
+            source_sheet = self.current_workbook[source_sheet_name]
+
+            # Copy the sheet using openpyxl's copy_worksheet
+            copied_sheet = self.current_workbook.copy_worksheet(source_sheet)
+            copied_sheet.title = new_sheet_name
+
+            # Move to specified index if provided
+            if index is not None:
+                # Get current index of the copied sheet
+                current_index = self.current_workbook.sheetnames.index(new_sheet_name)
+                # Calculate how many positions to move
+                if index != current_index:
+                    # openpyxl uses a different method for reordering
+                    self.current_workbook.move_sheet(copied_sheet, index - current_index)
+
+            return OperationResult(
+                success=True,
+                message=f'Sheet "{source_sheet_name}" copied to "{new_sheet_name}" successfully',
+                data={
+                    'source_sheet': source_sheet_name,
+                    'new_sheet': new_sheet_name,
+                    'sheet_index': self.current_workbook.sheetnames.index(new_sheet_name),
+                    'total_sheets': len(self.current_workbook.sheetnames)
+                }
+            )
+
+        except Exception as e:
+            return OperationResult(
+                success=False,
+                message=f'Failed to copy sheet "{source_sheet_name}"',
+                error=f'EXCEL_SHEET_004: {str(e)}',
+                error_code='EXCEL_SHEET_004'
+            )
+
     def has_workbook(self) -> bool:
         """Check if a workbook is currently loaded."""
         return self.current_workbook is not None

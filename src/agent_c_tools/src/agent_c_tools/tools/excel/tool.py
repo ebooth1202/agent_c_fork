@@ -16,10 +16,14 @@ from agent_c.agent_runtimes.models.dependency_spec import DependencySpec
 from agent_c_tools.tools.excel.business_logic.workbook_manager import WorkbookManager
 from agent_c_tools.tools.excel.business_logic.concurrency_manager import ConcurrencyManager
 from agent_c_tools.tools.excel.business_logic.excel_operations import ExcelOperations
+from agent_c_tools.tools.excel.business_logic.formatters.cell_formatter import CellFormatter
+from agent_c_tools.tools.excel.business_logic.formatters.layout_formatter import LayoutFormatter
+from agent_c_tools.tools.excel.business_logic.formatters.data_formatter import DataFormatter
+from agent_c_tools.tools.excel.business_logic.formatters.table_formatter import TableFormatter
+from agent_c_tools.tools.workspace.tool import WorkspaceTools
 
 if TYPE_CHECKING:
     from agent_c.agent_runtimes.models.interaction_context import InteractionContext
-    from agent_c_tools.tools.workspace.tool import WorkspaceTools
 
 
 class ExcelTools(Toolset):
@@ -44,6 +48,10 @@ class ExcelTools(Toolset):
         self.workbook_manager = WorkbookManager()
         self.concurrency_manager = ConcurrencyManager()
         self.excel_operations = ExcelOperations()
+        self.cell_formatter = CellFormatter()
+        self.layout_formatter = LayoutFormatter()
+        self.data_formatter = DataFormatter()
+        self.table_formatter = TableFormatter()
 
     def _get_workspace_tools(self, context: 'InteractionContext') -> Optional['WorkspaceTools']:
         """Get workspace tools instance lazily.
@@ -55,7 +63,7 @@ class ExcelTools(Toolset):
             WorkspaceTools instance or None if not available
         """
         if self.workspace_tool is None:
-            self.workspace_tool = self.get_dependency_as("WorkspaceTools", WorkspaceTools, context)
+            self.workspace_tool = self.get_dependency_as("workspace", WorkspaceTools, context)
         return self.workspace_tool
 
     def _validate_workbook_loaded(self) -> Optional[str]:
@@ -92,12 +100,12 @@ class ExcelTools(Toolset):
             return {'success': False, 'error': 'Workspace tools not available'}
             
         write_result = await ws_tools.internal_write_bytes(
-            path=unc_path, data=workbook_bytes, mode='write'
+            context=context, path=unc_path, data=workbook_bytes, mode='write'
         )
-        result_data = json.loads(write_result)
-        if 'error' in result_data:
-            return {'success': False, 'error': f"Failed to save workbook: {result_data['error']}"}
-        return {'success': True}
+        # workspace.write_bytes returns plain text, not JSON
+        if write_result.startswith('Error:'):
+            return {'success': False, 'error': write_result}
+        return {'success': True, 'message': write_result}
 
     @agentc_tool()
     async def create_workbook(self, context: 'InteractionContext') -> str:
@@ -155,14 +163,14 @@ class ExcelTools(Toolset):
                 }, default_flow_style=False, sort_keys=False, allow_unicode=True)
 
             # Validate and get OS path
-            error, _, _ = ws_tools.validate_and_get_workspace_path(path)
+            error, _, _ = ws_tools.validate_and_get_workspace_path(context, path)
             if error:
                 return yaml.dump({
                     'success': False, 
                     'error': error
                 }, default_flow_style=False, sort_keys=False, allow_unicode=True)
 
-            os_path = os_file_system_path(ws_tools, path)
+            os_path = os_file_system_path(context, path)
             if not os_path:
                 return yaml.dump({
                     'success': False, 
@@ -544,6 +552,106 @@ class ExcelTools(Toolset):
             }, default_flow_style=False, sort_keys=False, allow_unicode=True)
 
     @agentc_tool()
+    async def write_cell(
+        self,
+        context: 'InteractionContext',
+        cell: str,
+        value: Any,
+        sheet_name: str = 'Sheet'
+    ) -> str:
+        """
+        Write value to a specific cell.
+        
+        Args:
+            cell: Cell reference (e.g., 'A1', 'B5')
+            value: Value to write (auto-converts strings to numbers, supports formulas starting with '=')
+            sheet_name: Sheet name (default: 'Sheet')
+            
+        Returns:
+            YAML with operation result
+        """
+        error_response = self._validate_workbook_loaded()
+        if error_response:
+            return error_response
+
+        try:
+            workbook = self.workbook_manager.get_workbook()
+            result = self.excel_operations.write_cell(workbook, sheet_name, cell, value)
+            return yaml.dump(result.to_dict(), default_flow_style=False, sort_keys=False, allow_unicode=True)
+        except Exception as e:
+            return yaml.dump({
+                'success': False,
+                'error': f"EXCEL_DATA_002: {str(e)}",
+                'error_code': 'EXCEL_DATA_002'
+            }, default_flow_style=False, sort_keys=False, allow_unicode=True)
+
+    @agentc_tool()
+    async def write_cells(
+        self,
+        context: 'InteractionContext',
+        cells: Dict[str, Any],
+        sheet_name: str = 'Sheet'
+    ) -> str:
+        """
+        Write values to multiple cells at once.
+        
+        Args:
+            cells: Dictionary mapping cell references to values (e.g., {'A1': 'test', 'B1': 100, 'C5': '=SUM(C1:C4)'})
+            sheet_name: Sheet name (default: 'Sheet')
+            
+        Returns:
+            YAML with operation result
+        """
+        error_response = self._validate_workbook_loaded()
+        if error_response:
+            return error_response
+
+        try:
+            workbook = self.workbook_manager.get_workbook()
+            result = self.excel_operations.write_cells(workbook, sheet_name, cells)
+            return yaml.dump(result.to_dict(), default_flow_style=False, sort_keys=False, allow_unicode=True)
+        except Exception as e:
+            return yaml.dump({
+                'success': False,
+                'error': f"EXCEL_DATA_002: {str(e)}",
+                'error_code': 'EXCEL_DATA_002'
+            }, default_flow_style=False, sort_keys=False, allow_unicode=True)
+
+    @agentc_tool()
+    async def write_range(
+        self,
+        context: 'InteractionContext',
+        cell_range: str,
+        values: List[List[Any]],
+        sheet_name: str = 'Sheet'
+    ) -> str:
+        """
+        Write 2D array of values to a range.
+        
+        Args:
+            cell_range: Starting cell or range (e.g., 'A1' or 'A1:C3')
+            values: 2D array of values (e.g., [['a','b'],['c','d']])
+            sheet_name: Sheet name (default: 'Sheet')
+            
+        Returns:
+            YAML with operation result
+        """
+        error_response = self._validate_workbook_loaded()
+        if error_response:
+            return error_response
+
+        try:
+            workbook = self.workbook_manager.get_workbook()
+            result = self.excel_operations.write_range(workbook, sheet_name, cell_range, values)
+            return yaml.dump(result.to_dict(), default_flow_style=False, sort_keys=False, allow_unicode=True)
+        except Exception as e:
+            return yaml.dump({
+                'success': False,
+                'error': f"EXCEL_DATA_002: {str(e)}",
+                'error_code': 'EXCEL_DATA_002'
+            }, default_flow_style=False, sort_keys=False, allow_unicode=True)
+
+    @agentc_tool()
     async def read_sheet_data(
         self,
         context: 'InteractionContext',
@@ -749,4 +857,551 @@ class ExcelTools(Toolset):
             return yaml.dump({
                 'success': False, 
                 'error': f'Error getting operation status: {str(e)}'
+            }, default_flow_style=False, sort_keys=False, allow_unicode=True)
+
+    # ========================================================================
+    # SHEET OPERATIONS
+    # ========================================================================
+
+    @agentc_tool()
+    async def copy_sheet(
+        self,
+        context: 'InteractionContext',
+        source_sheet_name: str,
+        new_sheet_name: str,
+        index: Optional[int] = None
+    ) -> str:
+        """
+        Copy an existing sheet to a new sheet within the current workbook.
+        
+        Args:
+            source_sheet_name: Name of the sheet to copy
+            new_sheet_name: Name for the new copied sheet
+            index: Position to insert copied sheet, 0-based (default: end)
+            
+        Returns:
+            YAML with success status and sheet information
+        """
+        error_response = self._validate_workbook_loaded()
+        if error_response:
+            return error_response
+
+        try:
+            result = self.workbook_manager.copy_sheet(source_sheet_name, new_sheet_name, index)
+            
+            if result.success:
+                if source_sheet_name in self.concurrency_manager.sheet_row_counts:
+                    self.concurrency_manager.sheet_row_counts[new_sheet_name] = \
+                        self.concurrency_manager.sheet_row_counts[source_sheet_name]
+                else:
+                    self.concurrency_manager.sheet_row_counts[new_sheet_name] = 0
+
+            return yaml.dump(result.to_dict(), default_flow_style=False, sort_keys=False, allow_unicode=True)
+            
+        except Exception as e:
+            return yaml.dump({
+                'success': False,
+                'error': f"EXCEL_SHEET_005: {str(e)}",
+                'error_code': 'EXCEL_SHEET_005'
+            }, default_flow_style=False, sort_keys=False, allow_unicode=True)
+
+    # ========================================================================
+    # FORMATTING METHODS
+    # ========================================================================
+
+    @agentc_tool()
+    async def format_cells(
+        self,
+        context: 'InteractionContext',
+        cell_range: str,
+        sheet_name: str = 'Sheet',
+        font_bold: bool = False,
+        font_italic: bool = False,
+        font_size: Optional[int] = None,
+        font_color: Optional[str] = None,
+        font_name: Optional[str] = None,
+        bg_color: Optional[str] = None,
+        horizontal_align: Optional[str] = None,
+        vertical_align: Optional[str] = None,
+        wrap_text: bool = False,
+        border_style: Optional[str] = None,
+        border_color: Optional[str] = None
+    ) -> str:
+        """
+        Apply formatting to cell range (colors, fonts, alignment, borders).
+        
+        Args:
+            cell_range: Range like 'A1:B10' or 'A1'
+            sheet_name: Sheet name (default: 'Sheet')
+            font_bold: Make text bold
+            font_italic: Make text italic
+            font_size: Font size in points
+            font_color: Font color hex (e.g., 'FF0000')
+            font_name: Font family (e.g., 'Arial')
+            bg_color: Background hex (e.g., 'ADD8E6')
+            horizontal_align: 'left', 'center', 'right', 'justify'
+            vertical_align: 'top', 'center', 'bottom'
+            wrap_text: Enable text wrapping
+            border_style: 'thin', 'medium', 'thick', 'double'
+            border_color: Border hex (default: black)
+            
+        Returns:
+            YAML with formatting result
+        """
+        error_response = self._validate_workbook_loaded()
+        if error_response:
+            return error_response
+
+        try:
+            workbook = self.workbook_manager.get_workbook()
+            result = self.cell_formatter.format_cells(
+                workbook, sheet_name, cell_range, font_bold, font_italic,
+                font_size, font_color, font_name, bg_color,
+                horizontal_align, vertical_align, wrap_text,
+                border_style, border_color
+            )
+            return yaml.dump(result.to_dict(), default_flow_style=False, sort_keys=False, allow_unicode=True)
+        except Exception as e:
+            return yaml.dump({
+                'success': False,
+                'error': f"EXCEL_FMT_009: {str(e)}",
+                'error_code': 'EXCEL_FMT_009'
+            }, default_flow_style=False, sort_keys=False, allow_unicode=True)
+
+    @agentc_tool()
+    async def set_column_widths(
+        self,
+        context: 'InteractionContext',
+        widths: Dict[str, float],
+        sheet_name: str = 'Sheet'
+    ) -> str:
+        """
+        Set column widths for readability.
+        
+        Args:
+            widths: Dictionary like {"A": 15, "B": 100, "C": 25}
+            sheet_name: Sheet name (default: 'Sheet')
+            
+        Returns:
+            YAML with operation result
+        """
+        error_response = self._validate_workbook_loaded()
+        if error_response:
+            return error_response
+
+        try:
+            workbook = self.workbook_manager.get_workbook()
+            result = self.layout_formatter.set_column_widths(workbook, sheet_name, widths)
+            return yaml.dump(result.to_dict(), default_flow_style=False, sort_keys=False, allow_unicode=True)
+        except Exception as e:
+            return yaml.dump({
+                'success': False,
+                'error': f"EXCEL_FMT_009: {str(e)}",
+                'error_code': 'EXCEL_FMT_009'
+            }, default_flow_style=False, sort_keys=False, allow_unicode=True)
+
+    @agentc_tool()
+    async def set_row_heights(
+        self,
+        context: 'InteractionContext',
+        heights: Dict[int, float],
+        sheet_name: str = 'Sheet'
+    ) -> str:
+        """
+        Set row heights for better spacing.
+        
+        Args:
+            heights: Dictionary like {1: 25, 2: 15, 3: 30}
+            sheet_name: Sheet name (default: 'Sheet')
+            
+        Returns:
+            YAML with operation result
+        """
+        error_response = self._validate_workbook_loaded()
+        if error_response:
+            return error_response
+
+        try:
+            workbook = self.workbook_manager.get_workbook()
+            result = self.layout_formatter.set_row_heights(workbook, sheet_name, heights)
+            return yaml.dump(result.to_dict(), default_flow_style=False, sort_keys=False, allow_unicode=True)
+        except Exception as e:
+            return yaml.dump({
+                'success': False,
+                'error': f"EXCEL_FMT_009: {str(e)}",
+                'error_code': 'EXCEL_FMT_009'
+            }, default_flow_style=False, sort_keys=False, allow_unicode=True)
+
+    @agentc_tool()
+    async def auto_fit_columns(
+        self,
+        context: 'InteractionContext',
+        sheet_name: str = 'Sheet',
+        columns: Optional[List[str]] = None
+    ) -> str:
+        """
+        Auto-size columns to fit content.
+        
+        Args:
+            sheet_name: Sheet name (default: 'Sheet')
+            columns: List like ['A', 'B', 'C'], None for all
+            
+        Returns:
+            YAML with operation result
+        """
+        error_response = self._validate_workbook_loaded()
+        if error_response:
+            return error_response
+
+        try:
+            workbook = self.workbook_manager.get_workbook()
+            result = self.layout_formatter.auto_fit_columns(workbook, sheet_name, columns)
+            return yaml.dump(result.to_dict(), default_flow_style=False, sort_keys=False, allow_unicode=True)
+        except Exception as e:
+            return yaml.dump({
+                'success': False,
+                'error': f"EXCEL_FMT_009: {str(e)}",
+                'error_code': 'EXCEL_FMT_009'
+            }, default_flow_style=False, sort_keys=False, allow_unicode=True)
+
+    @agentc_tool()
+    async def freeze_panes(
+        self,
+        context: 'InteractionContext',
+        cell: str = 'A2',
+        sheet_name: str = 'Sheet'
+    ) -> str:
+        """
+        Freeze rows/columns to stay visible when scrolling.
+        
+        Args:
+            cell: Freeze at cell (e.g., 'A2' freezes row 1, 'B2' freezes row 1 + column A)
+            sheet_name: Sheet name (default: 'Sheet')
+            
+        Returns:
+            YAML with operation result
+        """
+        error_response = self._validate_workbook_loaded()
+        if error_response:
+            return error_response
+
+        try:
+            workbook = self.workbook_manager.get_workbook()
+            result = self.layout_formatter.freeze_panes(workbook, sheet_name, cell)
+            return yaml.dump(result.to_dict(), default_flow_style=False, sort_keys=False, allow_unicode=True)
+        except Exception as e:
+            return yaml.dump({
+                'success': False,
+                'error': f"EXCEL_FMT_009: {str(e)}",
+                'error_code': 'EXCEL_FMT_009'
+            }, default_flow_style=False, sort_keys=False, allow_unicode=True)
+
+    @agentc_tool()
+    async def merge_cells(
+        self,
+        context: 'InteractionContext',
+        cell_range: str,
+        sheet_name: str = 'Sheet'
+    ) -> str:
+        """
+        Merge cells (for titles, labels).
+        
+        Args:
+            cell_range: Range like 'A1:C1' or 'A1:A3'
+            sheet_name: Sheet name (default: 'Sheet')
+            
+        Returns:
+            YAML with operation result
+        """
+        error_response = self._validate_workbook_loaded()
+        if error_response:
+            return error_response
+
+        try:
+            workbook = self.workbook_manager.get_workbook()
+            result = self.layout_formatter.merge_cells(workbook, sheet_name, cell_range)
+            return yaml.dump(result.to_dict(), default_flow_style=False, sort_keys=False, allow_unicode=True)
+        except Exception as e:
+            return yaml.dump({
+                'success': False,
+                'error': f"EXCEL_FMT_009: {str(e)}",
+                'error_code': 'EXCEL_FMT_009'
+            }, default_flow_style=False, sort_keys=False, allow_unicode=True)
+
+    @agentc_tool()
+    async def add_hyperlink(
+        self,
+        context: 'InteractionContext',
+        cell: str,
+        url: str,
+        display_text: Optional[str] = None,
+        sheet_name: str = 'Sheet'
+    ) -> str:
+        """
+        Add clickable hyperlink to cell.
+        
+        Args:
+            cell: Cell like 'A1'
+            url: URL like 'https://example.com'
+            display_text: Text to show (default: URL)
+            sheet_name: Sheet name (default: 'Sheet')
+            
+        Returns:
+            YAML with operation result
+        """
+        error_response = self._validate_workbook_loaded()
+        if error_response:
+            return error_response
+
+        try:
+            workbook = self.workbook_manager.get_workbook()
+            result = self.data_formatter.add_hyperlink(workbook, sheet_name, cell, url, display_text)
+            return yaml.dump(result.to_dict(), default_flow_style=False, sort_keys=False, allow_unicode=True)
+        except Exception as e:
+            return yaml.dump({
+                'success': False,
+                'error': f"EXCEL_FMT_009: {str(e)}",
+                'error_code': 'EXCEL_FMT_009'
+            }, default_flow_style=False, sort_keys=False, allow_unicode=True)
+
+    @agentc_tool()
+    async def add_comment(
+        self,
+        context: 'InteractionContext',
+        cell: str,
+        comment_text: str,
+        author: str = 'User',
+        sheet_name: str = 'Sheet'
+    ) -> str:
+        """
+        Add comment/note to cell.
+        
+        Args:
+            cell: Cell like 'A1'
+            comment_text: Comment text
+            author: Author name (default: 'User')
+            sheet_name: Sheet name (default: 'Sheet')
+            
+        Returns:
+            YAML with operation result
+        """
+        error_response = self._validate_workbook_loaded()
+        if error_response:
+            return error_response
+
+        try:
+            workbook = self.workbook_manager.get_workbook()
+            result = self.data_formatter.add_comment(workbook, sheet_name, cell, comment_text, author)
+            return yaml.dump(result.to_dict(), default_flow_style=False, sort_keys=False, allow_unicode=True)
+        except Exception as e:
+            return yaml.dump({
+                'success': False,
+                'error': f"EXCEL_FMT_009: {str(e)}",
+                'error_code': 'EXCEL_FMT_009'
+            }, default_flow_style=False, sort_keys=False, allow_unicode=True)
+
+    @agentc_tool()
+    async def add_data_validation(
+        self,
+        context: 'InteractionContext',
+        cell_range: str,
+        validation_type: str,
+        formula1: Optional[str] = None,
+        formula2: Optional[str] = None,
+        operator: Optional[str] = None,
+        allow_blank: bool = True,
+        show_dropdown: bool = True,
+        error_title: Optional[str] = None,
+        error_message: Optional[str] = None,
+        sheet_name: str = 'Sheet'
+    ) -> str:
+        """
+        Add data validation (dropdowns, number ranges, date ranges).
+        
+        Args:
+            cell_range: Range like 'A2:A100'
+            validation_type: 'list', 'whole', 'decimal', 'date', 'time', 'textLength'
+            formula1: Value (e.g., '"Yes,No,Maybe"' for list, '0' for min)
+            formula2: Second value (for 'between')
+            operator: 'between', 'greaterThan', 'lessThan', 'equal', etc.
+            allow_blank: Allow blank cells
+            show_dropdown: Show dropdown arrow (for list)
+            error_title: Error dialog title
+            error_message: Error dialog message
+            sheet_name: Sheet name (default: 'Sheet')
+            
+        Returns:
+            YAML with operation result
+        """
+        error_response = self._validate_workbook_loaded()
+        if error_response:
+            return error_response
+
+        try:
+            workbook = self.workbook_manager.get_workbook()
+            result = self.data_formatter.add_data_validation(
+                workbook, sheet_name, cell_range, validation_type,
+                formula1, formula2, operator, allow_blank,
+                show_dropdown, error_title, error_message
+            )
+            return yaml.dump(result.to_dict(), default_flow_style=False, sort_keys=False, allow_unicode=True)
+        except Exception as e:
+            return yaml.dump({
+                'success': False,
+                'error': f"EXCEL_FMT_009: {str(e)}",
+                'error_code': 'EXCEL_FMT_009'
+            }, default_flow_style=False, sort_keys=False, allow_unicode=True)
+
+    @agentc_tool()
+    async def set_number_format(
+        self,
+        context: 'InteractionContext',
+        cell_range: str,
+        format_code: str,
+        sheet_name: str = 'Sheet'
+    ) -> str:
+        """
+        Apply number formatting (currency, percentages, dates).
+        
+        Args:
+            cell_range: Range like 'A2:A100'
+            format_code: Excel format like '$#,##0.00', '0%', 'mm/dd/yyyy'
+            sheet_name: Sheet name (default: 'Sheet')
+            
+        Returns:
+            YAML with operation result
+        """
+        error_response = self._validate_workbook_loaded()
+        if error_response:
+            return error_response
+
+        try:
+            workbook = self.workbook_manager.get_workbook()
+            result = self.table_formatter.set_number_format(workbook, sheet_name, cell_range, format_code)
+            return yaml.dump(result.to_dict(), default_flow_style=False, sort_keys=False, allow_unicode=True)
+        except Exception as e:
+            return yaml.dump({
+                'success': False,
+                'error': f"EXCEL_FMT_008: {str(e)}",
+                'error_code': 'EXCEL_FMT_008'
+            }, default_flow_style=False, sort_keys=False, allow_unicode=True)
+
+    @agentc_tool()
+    async def apply_alternating_rows(
+        self,
+        context: 'InteractionContext',
+        start_row: int,
+        color1: str = 'FFFFFF',
+        color2: str = 'F0F0F0',
+        end_row: Optional[int] = None,
+        sheet_name: str = 'Sheet'
+    ) -> str:
+        """
+        Apply alternating row colors (zebra striping).
+        
+        Args:
+            start_row: First row (typically 2 to skip headers)
+            color1: First color hex (default: 'FFFFFF' white)
+            color2: Second color hex (default: 'F0F0F0' light gray)
+            end_row: Last row, None for all rows with data
+            sheet_name: Sheet name (default: 'Sheet')
+            
+        Returns:
+            YAML with operation result
+        """
+        error_response = self._validate_workbook_loaded()
+        if error_response:
+            return error_response
+
+        try:
+            workbook = self.workbook_manager.get_workbook()
+            result = self.table_formatter.apply_alternating_rows(
+                workbook, sheet_name, start_row, end_row, color1, color2
+            )
+            return yaml.dump(result.to_dict(), default_flow_style=False, sort_keys=False, allow_unicode=True)
+        except Exception as e:
+            return yaml.dump({
+                'success': False,
+                'error': f"EXCEL_FMT_009: {str(e)}",
+                'error_code': 'EXCEL_FMT_009'
+            }, default_flow_style=False, sort_keys=False, allow_unicode=True)
+
+    @agentc_tool()
+    async def format_as_table(
+        self,
+        context: 'InteractionContext',
+        cell_range: str,
+        table_name: str,
+        style_name: str = 'TableStyleMedium2',
+        sheet_name: str = 'Sheet'
+    ) -> str:
+        """
+        Format range as Excel table with professional styling.
+        
+        Args:
+            cell_range: Range including headers (e.g., 'A1:D10')
+            table_name: Unique table name (e.g., 'SalesTable')
+            style_name: Style like 'TableStyleMedium2', 'TableStyleLight1'
+            sheet_name: Sheet name (default: 'Sheet')
+            
+        Returns:
+            YAML with operation result
+        """
+        error_response = self._validate_workbook_loaded()
+        if error_response:
+            return error_response
+
+        try:
+            workbook = self.workbook_manager.get_workbook()
+            result = self.table_formatter.format_as_table(
+                workbook, sheet_name, cell_range, table_name, style_name
+            )
+            return yaml.dump(result.to_dict(), default_flow_style=False, sort_keys=False, allow_unicode=True)
+        except Exception as e:
+            return yaml.dump({
+                'success': False,
+                'error': f"EXCEL_FMT_009: {str(e)}",
+                'error_code': 'EXCEL_FMT_009'
+            }, default_flow_style=False, sort_keys=False, allow_unicode=True)
+
+    @agentc_tool()
+    async def format_header_row(
+        self,
+        context: 'InteractionContext',
+        sheet_name: str = 'Sheet',
+        row: int = 1,
+        bg_color: str = 'ADD8E6',
+        font_bold: bool = True,
+        font_size: int = 11,
+        horizontal_align: str = 'center'
+    ) -> str:
+        """
+        Quick format for header rows with professional styling.
+        
+        Args:
+            sheet_name: Sheet name (default: 'Sheet')
+            row: Row number (default: 1)
+            bg_color: Background hex (default: 'ADD8E6' light blue)
+            font_bold: Bold text (default: True)
+            font_size: Font size (default: 11)
+            horizontal_align: Alignment (default: 'center')
+            
+        Returns:
+            YAML with operation result
+        """
+        error_response = self._validate_workbook_loaded()
+        if error_response:
+            return error_response
+
+        try:
+            workbook = self.workbook_manager.get_workbook()
+            result = self.table_formatter.format_header_row(
+                workbook, sheet_name, row, bg_color, font_bold, font_size, horizontal_align
+            )
+            return yaml.dump(result.to_dict(), default_flow_style=False, sort_keys=False, allow_unicode=True)
+        except Exception as e:
+            return yaml.dump({
+                'success': False,
+                'error': f"EXCEL_FMT_009: {str(e)}",
+                'error_code': 'EXCEL_FMT_009'
             }, default_flow_style=False, sort_keys=False, allow_unicode=True)
