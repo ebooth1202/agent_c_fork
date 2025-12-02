@@ -242,3 +242,4 @@ class LayoutFormatter:
                 recommendation='Check range is valid and not already merged',
                 context_data={'error_details': str(e)}
             )
+

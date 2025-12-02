@@ -192,3 +192,4 @@ class DataFormatter:
                 user_friendly=f'Error: {str(e)}',
                 context_data={'error_details': str(e)}
             )
+

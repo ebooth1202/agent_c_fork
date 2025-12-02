@@ -38,3 +38,4 @@ def parse_cell_range(cell_range: str) -> Tuple[str, Optional[str]]:
         start, end = cell_range.split(':')
         return start.strip().upper(), end.strip().upper()
     return cell_range.strip().upper(), None
+

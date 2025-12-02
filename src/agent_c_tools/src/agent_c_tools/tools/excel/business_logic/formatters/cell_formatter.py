@@ -168,3 +168,4 @@ class CellFormatter:
                 recommendation='Check range is valid',
                 context_data={'error_details': str(e)}
             )
+

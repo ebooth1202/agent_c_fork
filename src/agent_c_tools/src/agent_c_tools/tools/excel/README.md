@@ -1,207 +1,151 @@
-# Excel Tools for Agent C Framework
+# Excel Tools
 
-A comprehensive Excel manipulation toolset designed for high-volume operations and multi-agent workflows.
+Comprehensive Excel manipulation toolset for data operations, formatting, and multi-agent workflows.
 
-## Overview
+## Capabilities
 
-The Excel Tools provide powerful Excel file manipulation capabilities specifically designed for:
-- **High-volume data writing** (thousands to millions of records)
-- **Multi-agent concurrent operations** with conflict resolution
-- **Memory-efficient processing** for large datasets
-- **Generic data processing** from any source
-- **Bulk operations and batch processing**
+### Workbook Management
+- Create, load, and save Excel workbooks
+- Multi-sheet support with sheet creation and copying
+- UNC path support for workspace integration
 
-## Key Features
+### Data Operations
+- **Append records** - Add data to end of sheet (safe for concurrent use)
+- **Write cells** - Update specific cells individually or in batches
+- **Write ranges** - Write 2D arrays to cell ranges
+- **Read data** - Extract data with optional row ranges and headers
+- **Auto-conversion** - Strings convert to numbers automatically
+- **Formula support** - Write Excel formulas (e.g., `=SUM(A1:A10)`)
 
-### 🚀 **Concurrent-Safe Operations**
-- **Row Reservation System**: Agents can reserve specific row ranges to prevent conflicts
-- **Append-Only Operations**: Multiple agents can safely append data simultaneously
-- **Automatic Conflict Resolution**: Tool handles coordination transparently
-- **Progress Tracking**: Real-time progress updates for long-running operations
+### Formatting
+- **Cell formatting** - Colors, fonts, borders, alignment
+- **Column/row sizing** - Set widths/heights or auto-fit to content
+- **Number formats** - Currency, percentages, dates, custom formats
+- **Headers** - Quick professional header styling
+- **Alternating rows** - Zebra striping for readability
+- **Tables** - Apply Excel table styles with built-in filtering
 
-### 💾 **Memory-Efficient Processing**
-- **Chunked Processing**: Large datasets processed in configurable batches
-- **Streaming Operations**: Avoid loading entire workbooks into memory
-- **Smart Caching**: Large datasets cached when they exceed token limits
-- **Automatic Cleanup**: Memory management for long-running operations
+### Advanced Features
+- **Freeze panes** - Lock header rows/columns when scrolling
+- **Merge cells** - Combine cells for titles and labels
+- **Hyperlinks** - Add clickable links to cells
+- **Comments** - Add cell notes and annotations
+- **Data validation** - Dropdown lists, number ranges, date constraints
 
-### 📊 **Enterprise Scale**
-- **High Volume**: Designed for thousands to millions of records
-- **Multi-Sheet Support**: Automatic sheet partitioning for large datasets
-- **Operation Tracking**: Monitor and debug large operations
-- **Error Recovery**: Robust error handling for partial failures
+### Multi-Agent Coordination
+- **Row reservations** - Reserve row ranges to prevent write conflicts
+- **Append-only safety** - Multiple agents can append data concurrently
+- **Next available row** - Coordinate write positions across agents
+- **Operation tracking** - Monitor long-running operations
 
-## Core Methods
+### Performance
+- **Chunked processing** - Handle thousands to millions of records efficiently
+- **Memory management** - Automatic caching for large datasets (>35k tokens)
+- **Progress tracking** - Real-time updates for long operations
+- **Cancellation support** - Graceful handling of cancelled operations
 
-### Workbook Operations
+## Example Usage
+
+### Basic Workflow
 ```python
-# Create new workbook
-await excel_tool.create_workbook()
+# Create and populate
+await excel.create_workbook()
+await excel.append_records(
+    records=[{"Name": "Alice", "Age": 30}, {"Name": "Bob", "Age": 25}],
+    headers=["Name", "Age"]
+)
 
-# Load existing workbook
-await excel_tool.load_workbook(path="//workspace/data/file.xlsx")
+# Format
+await excel.format_header_row()
+await excel.set_column_widths(widths={"A": 20, "B": 12})
+await excel.format_cells(cell_range="B2:B3", format_code="0")
 
-# Save workbook
-await excel_tool.save_workbook(path="//workspace/output/result.xlsx", create_backup=True)
+# Save
+await excel.save_workbook(path="//workspace/output/people.xlsx")
 ```
 
-### Sheet Management
+### Update Existing File
 ```python
-# List all sheets
-await excel_tool.list_sheets()
-
-# Create new sheet
-await excel_tool.create_sheet(sheet_name="DataSheet", index=0)
-
-# Read sheet data with caching for large datasets
-await excel_tool.read_sheet_data(
-    sheet_name="DataSheet", 
-    start_row=1, 
-    include_headers=True,
-    max_rows=10000
-)
+# Load and modify
+await excel.load_workbook(path="//workspace/data/report.xlsx")
+await excel.write_cell(cell="A1", value="Updated Report Title")
+await excel.write_cells(cells={"C5": 100, "C6": "=C5*1.1", "D5": "Updated"})
+await excel.save_workbook(path="//workspace/data/report.xlsx")
 ```
 
-### High-Volume Writing
+### Multi-Agent Coordination
 ```python
-# Simple append (safe for concurrent use)
-await excel_tool.append_records(
-    records=data_rows,
-    sheet_name="Results", 
-    headers=["Name", "Age", "City"],
-    chunk_size=10000
-)
+# Agent reserves rows
+reservation = await excel.reserve_rows(row_count=100, agent_id="agent_1")
 
-# Coordinated multi-agent writing
-reservation = await excel_tool.reserve_rows(
-    row_count=1000, 
-    sheet_name="Results",
-    agent_id="data_agent_1"
-)
-
-await excel_tool.write_to_reservation(
+# Agent writes to reserved space
+await excel.write_to_reservation(
     reservation_id=reservation["reservation_id"],
     records=processed_data
 )
 ```
 
-### Operation Monitoring
+### Professional Formatting
 ```python
-# Get next available row for coordination
-await excel_tool.get_next_available_row(sheet_name="Results")
-
-# Monitor operation status
-await excel_tool.get_operation_status(operation_id="excel_op_123456")
-
-# Load cached data for large datasets
-await excel_tool.load_cached_data(cache_key="excel_data_789012")
+# Create formatted report
+await excel.create_workbook()
+await excel.append_records(records=sales_data, headers=["Product", "Sales", "Growth"])
+await excel.format_header_row(bg_color="4472C4", font_size=12)
+await excel.set_number_format(cell_range="B2:B100", format_code="$#,##0.00")
+await excel.set_number_format(cell_range="C2:C100", format_code="0.0%")
+await excel.apply_alternating_rows(start_row=2, color1="FFFFFF", color2="F2F2F2")
+await excel.freeze_panes(cell="A2")
 ```
 
-## Multi-Agent Workflow Example
+## Error Codes
 
-Here's how multiple agents can safely write to the same Excel file:
+### Data Operations (EXCEL_DATA_xxx)
+- `EXCEL_DATA_001` - Sheet not found
+- `EXCEL_DATA_002` - Write operation failed
+- `EXCEL_DATA_003` - Invalid cell reference
 
-```python
-# Agent 1: Data Processing Agent
-async def data_processor_agent():
-    # Process data from any source
-    processed_data = process_data_source("data_file.csv")
+### Sheet Operations (EXCEL_SHEET_xxx)
+- `EXCEL_SHEET_001` - No workbook loaded
+- `EXCEL_SHEET_002` - Sheet not found
+- `EXCEL_SHEET_003` - Sheet name conflict
+- `EXCEL_SHEET_004` - Copy operation failed
+- `EXCEL_SHEET_005` - General sheet error
 
-    # Convert to Excel format
-    excel_records = [[row['name'], row['value'], row['date']] for row in processed_data]
-
-    # Safely append to shared workbook
-    result = await excel_tool.append_records(
-        records=excel_records,
-        sheet_name="Processed_Data",
-        agent_id="processor_1"
-    )
-
-    return result
-
-# Agent 2: Validation Agent  
-async def validator_agent():
-    # Reserve space for validation results
-    reservation = await excel_tool.reserve_rows(
-        row_count=100,
-        sheet_name="Validation_Results",
-        agent_id="validator_1"
-    )
-
-    # Process validation
-    validation_results = perform_data_validation()
-
-    # Write to reserved space
-    result = await excel_tool.write_to_reservation(
-        reservation_id=reservation["reservation_id"],
-        records=validation_results
-    )
-
-    return result
-```
-
-## Configuration Options
-
-### Performance Tuning
-- **chunk_size**: Records per batch (default: 10,000)
-- **max_rows**: Maximum rows to read at once (default: 10,000)
-
-### Memory Management
-- **MAX_EXCEL_TOKEN_SIZE**: Token limit before caching (35,000)
-- **MAX_ROWS_PER_SHEET**: Rows per sheet limit (1,000,000)
-- **Cache expiration**: 1 hour for cached data
-
-## Error Handling
-
-The tool provides comprehensive error handling:
-- **Validation errors**: Missing parameters, invalid sheet names
-- **Concurrency errors**: Reservation conflicts, write collisions
-- **Memory errors**: Dataset too large, token limits exceeded
-- **File errors**: Path not found, permission denied, corrupted files
-
-All errors are returned as JSON responses with clear error messages.
-
-## Integration with Other Tools
-
-The Excel tool integrates seamlessly with:
-- **WorkspaceTools**: File I/O using UNC paths
-- **DataframeTools**: Convert between Excel and pandas DataFrames
-- **CobolTools**: Specialized legacy data processing
-- **VisualizationTools**: Export charts and graphs to Excel
-
-## Best Practices
-
-### For High-Volume Operations
-1. Use chunked processing for large datasets
-2. Monitor memory usage and use caching when needed
-3. Implement progress tracking for user feedback
-4. Handle cancellation gracefully
-
-### For Multi-Agent Scenarios
-1. Use `append_records()` for simple concurrent writing
-2. Use row reservations for guaranteed positioning
-3. Coordinate through operation status monitoring
-4. Implement retry logic for failed operations
-
-### For Data Integration
-1. Ensure consistent data formatting across sources
-2. Use appropriate batch sizes for memory efficiency
-3. Validate data integrity after operations
-4. Handle null/empty values consistently
+### Formatting (EXCEL_FMT_xxx)
+- `EXCEL_FMT_002` - Sheet not found
+- `EXCEL_FMT_003` - Invalid cell range
+- `EXCEL_FMT_004` - Invalid color code
+- `EXCEL_FMT_006` - Invalid alignment
+- `EXCEL_FMT_007` - Invalid border style
+- `EXCEL_FMT_008` - Invalid number format
+- `EXCEL_FMT_009` - General formatting error
 
 ## Dependencies
 
-- **pandas**: DataFrame operations and Excel I/O
-- **openpyxl**: Advanced Excel file manipulation
-- **agent_c_core**: Base toolset framework
-- **WorkspaceTools**: File system integration
+- `openpyxl` - Excel file manipulation
+- `WorkspaceTools` - File I/O operations
+
+## Architecture
+
+```
+excel/
+├── tool.py - Tool interface (thin delegation layer)
+├── business_logic/
+│   ├── workbook_manager.py - Workbook lifecycle management
+│   ├── concurrency_manager.py - Multi-agent coordination
+│   ├── excel_operations.py - Data read/write operations
+│   └── formatters/
+│       ├── cell_formatter.py - Cell-level formatting
+│       ├── layout_formatter.py - Columns, rows, freeze, merge
+│       ├── data_formatter.py - Validation, comments, hyperlinks
+│       └── table_formatter.py - Tables, alternating rows, headers
+├── models.py - Data models and results
+└── tests/ - Comprehensive test suite
+```
 
 ## Thread Safety
 
-The Excel tool is designed for concurrent use:
-- **Write operations**: Protected by async locks
-- **Row reservations**: Atomic reservation system
-- **Memory management**: Thread-safe caching
-- **Progress tracking**: Safe across multiple agents
-
-This tool is production-ready for enterprise-scale data processing projects and high-volume data migration scenarios from any source system.
+- Write operations protected by async locks
+- Row reservations use atomic operations
+- Memory caching is thread-safe
+- Safe for concurrent multi-agent use
